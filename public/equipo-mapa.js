@@ -1,12 +1,14 @@
 // Oficina de equipo · el mapa con todas las personas y sus agentes, y el chat común. Es la versión de varias personas de iso.js:
 // el mismo dibujo (iso-cuadro.js) y los mismos datos (iso-mapa.js), pero quién está, dónde y qué se escribió lo dice el servidor en vivo (GET /api/vivo, en equipo.js).
 // Tu avatar lo mueves tú (flechas, WASD, tocar una casilla, una sala o un asiento) y se guarda con POST /api/avatar; los demás caminan cuando el servidor avisa.
-// Cada agente conectado va al lado del avatar de su persona; si ella no está en línea y él sigue escuchando, trabaja sentado en su escritorio del Equipo.
+// Cada agente conectado va al lado del avatar de su persona, sin tapar a nadie, ni su nombre, ni a otro agente (equipo-sitios.js elige la casilla; su rótulo va bajo sus pies;
+// si la sala está llena, sale justo afuera o guarda el rótulo);
+// si ella no está en línea y él sigue escuchando, trabaja sentado en su escritorio del Equipo.
 // Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
 // Todo texto que viene del servidor entra con textContent.
-import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js';
+import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js'; import { alLado, reparte, tapa } from './equipo-sitios.js';
 import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
-const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'], AL_LADO = [[1, 0.5], [-0.5, 1], [1, -0.5], [-1, 0.5], [0.5, 1.5], [-1, -0.5], [0, 1.5], [1.5, 0], [-1.5, 0], [0, -1.5]];
+const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'];
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };
 const corto = (n) => String(n ?? '').trim().split(/\s+/)[0] || '?', reloj = (s) => new Date(s).toTimeString().slice(0, 5);
@@ -57,7 +59,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function rehace() {
     for (const el of [...placas.values(), ...botones.values()]) el.remove(); placas.clear(); botones.clear();
     for (const r of R.values()) { if (!r.ve) continue; const mio = r.pid === yo.id, de = G.get(r.pid)?.f.nombre ?? '';
-      const b = h('button', { type: 'button', class: `iso-agente${r.solo && r.n < PUESTOS.length ? ' sentado' : ''}${r.escucha ? '' : ' duerme'}`, 'aria-label': `${r.nombre}, agente de ${mio ? 'ti' : de}. ${r.escucha ? 'Escuchando' : 'No está escuchando'}`, title: `${r.nombre} · agente de ${mio ? 'ti' : de}`, onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null, r.nombre, !r.escucha && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(r.k, b); capa.append(b); }
+      const b = h('button', { type: 'button', class: `iso-agente${r.solo ? (r.n < PUESTOS.length ? ' sentado' : '') : ' al-lado'}${r.mudo && !r.solo ? ' mudo' : ''}${r.escucha ? '' : ' duerme'}`, 'aria-label': `${r.nombre}, agente de ${mio ? 'ti' : de}. ${r.escucha ? 'Escuchando' : 'No está escuchando'}`, title: `${r.nombre} · agente de ${mio ? 'ti' : de}`, onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null, r.nombre, !r.escucha && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(r.k, b); capa.append(b); }
     for (const a of G.values()) { if (!seVe(a)) continue; const el = h('div', { class: `iso-placa eq-placa${a.id === yo.id ? ' yo' : ''}`, 'aria-hidden': 'true' }, h('b', null, a.id === yo.id ? 'Tú' : corto(a.f.nombre)), h('span', null)); placas.set(a.id, el); capa.append(el); }
   }
   const ocupados = () => { const o = new Map(); for (const a of G.values()) { if (a.id === yo.id || !a.f.enLinea) continue; const id = a.asiento?.id ?? a.voy?.id ?? a.f.avatar.asiento; if (id) o.set(id, a.f.nombre); } return o; };
@@ -146,16 +148,21 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   });
 
   // ---------- los agentes: cada uno al lado de su persona, y la sigue cuando se detiene
-  function sitio(a, k, tomados) {
-    const base = a.asiento ? centro(...(junto(a.asiento.x, a.asiento.y) ?? celdaDe(a.x, a.y))) : a.ruta.length ? centro(...a.ruta.at(-1)) : [a.x, a.y], s = salaEn(...base), mia = celdaDe(...base).join();
-    for (let n = 0; n < AL_LADO.length; n++) { const [dx, dy] = AL_LADO[(k + n) % AL_LADO.length], c = celdaDe(base[0] + dx, base[1] + dy), [x, y] = centro(...c); if (celdaLibre(...c) && salaEn(x, y) === s && c.join() !== mia && !tomados.has(c.join()) && Math.abs(x - base[0] - dx) < 0.5 && Math.abs(y - base[1] - dy) < 0.5) return c; }
-    return celdaDe(...base);
-  }
+  // dónde se ve (o se va a ver, si viene caminando) cada persona: sentada en su asiento, o de pie donde termina su camino
+  const donde = (a) => (a.asiento ? { x: a.asiento.x, y: a.asiento.y } : a.ruta.length ? (([x, y]) => ({ x, y }))(centro(...a.ruta.at(-1))) : { x: a.x, y: a.y });
+  // Los agentes de «a» buscan su sitio; los de los demás se quedan donde están, salvo el que ahora quedaría tapando a alguien (porque «a» llegó a pararse ahí), que se corre.
   function siguen(a, brusco = false) {
-    const tomados = new Set([...R.values()].filter((r) => r.pid !== a.id && r.meta).map((r) => r.meta.join())); let k = 0;
-    for (const r of R.values()) { if (r.pid !== a.id) continue; if (r.solo) { r.ruta = []; r.puesto = false; continue; } const c = sitio(a, k++, tomados); tomados.add(c.join()); r.meta = c;
-      const [x, y] = centro(...c); if (Math.hypot(x - r.x, y - r.y) < 0.05) continue; const ruta = !brusco && !quieto && activo() && r.ve && r.puesto ? camino(libre, celdaDe(r.x, r.y), c) : null;
-      if (ruta && ruta.length < 60) { r.ruta = ruta; anda(); } else { r.ruta = []; r.x = x; r.y = y; } r.puesto = true; }
+    const personas = [...G.values()].filter(seVe).map(donde), puestos = [], mover = [], aXY = (r) => (([x, y]) => ({ x, y, mudo: r.mudo }))(centro(...r.meta));
+    for (const r of R.values()) { if (r.pid === a.id) { if (r.solo) { r.ruta = []; r.puesto = false; r.meta = null; r.mudo = false; } else mover.push(r); continue; } if (r.solo || !r.ve || !r.meta) continue; const m = aXY(r); if (personas.some((p) => tapa(m, p))) mover.push(r); else puestos.push(m); }
+    const va = (r, p, suyo) => {
+      const q = G.get(r.pid), c = p ? celdaDe(...p) : celdaDe(q.x, q.y), [x, y] = centro(...c); r.meta = c; r.mudo = Boolean(p?.mudo); botones.get(r.k)?.classList.toggle('mudo', r.mudo);
+      if (Math.hypot(x - r.x, y - r.y) < 0.05) { r.ruta = []; r.puesto = true; return; } const ruta = !(brusco && suyo) && !quieto && activo() && r.ve && r.puesto ? camino(libre, celdaDe(r.x, r.y), c) : null;
+      if (ruta && ruta.length < 60) { r.ruta = ruta; anda(); } else { r.ruta = []; r.x = x; r.y = y; } r.puesto = true; };
+    let apretado = false; const sitios = new Map();
+    for (const r of mover) { const q = G.get(r.pid); if (!q) continue; const p = alLado(donde(q), { personas, agentes: puestos, libre }); sitios.set(r, p); if (p) puestos.push({ x: p[0], y: p[1], mudo: p.mudo }); apretado ||= !p?.limpio || p.mudo || p.fuera; }
+    // si alguno no cupo en su sala con su rótulo y sin tocar a nadie, se reparten todos de nuevo, juntos: así caben más
+    if (apretado) { const todos = [...R.values()].filter((r) => !r.solo && r.ve && G.get(r.pid)), S = reparte(todos.map((r) => donde(G.get(r.pid))), { personas, libre }); todos.forEach((r, i) => va(r, S[i], r.pid === a.id)); return; }
+    for (const [r, p] of sitios) va(r, p, true);
   }
   function agentesDe(a) {
     const foto = () => [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.solo}:${r.n}:${r.escucha}:${r.nombre}`).join('|'), antes = foto(), L = (a.f.agentes ?? []).slice(0, 3), ids = new Set(L.map((x) => `${a.id}:${x.id}`));
