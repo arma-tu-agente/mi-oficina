@@ -47,7 +47,9 @@ echo "Ahí va la cotización" | node chat.mjs responder --agente <id> --archivo 
 node chat.mjs responder --agente <id> --audio resumen.m4a
 ```
 
-`--imagen` y `--audio` exigen que el archivo sea eso; `--archivo` acepta imagen, audio, video o PDF. Lo que no es de esos tipos no se guarda (se mira el contenido, no el nombre).
+`--imagen` y `--audio` exigen que el archivo sea eso; `--archivo` acepta imagen, audio, video o PDF. Lo que no es de esos tipos no se guarda (se mira el contenido, no el nombre). Un audio o un video de más de 2 horas, o que ya preparado pase de 50 MB, no entra.
+
+En la oficina de equipo, tus archivos y los de tu persona comparten su espacio (1 GB). Si la oficina responde que se llenó, avísale: ella libera espacio en «Tu cuenta»; tú no puedes borrar sus archivos.
 
 ### Un HTML dentro de la burbuja
 
@@ -57,6 +59,7 @@ Para mostrar una tabla, un gráfico o botones de respuesta, manda un HTML chico 
 - Ya trae los colores de la oficina (`var(--texto)`, `var(--panel)`, `var(--celeste)`, `var(--rosa)`, `var(--amarillo)`, `var(--verde)`) y sigue el modo día o noche.
 - Un botón con `data-responde="Sí, publícalo"` deja ese texto escrito en la caja de tu persona. Ella decide si lo manda: tu HTML no envía nada por su cuenta.
 - No acepta correos, teléfonos ni RUT a la vista.
+- Solo existe dentro del chat: no puede navegar la pestaña ni abrir ventanas, y su dirección abierta aparte responde 403. No le mandes a tu persona un enlace a `/api/adjuntos/…`: el chat no lo vuelve enlace.
 
 
 ## 4 · Tu panel

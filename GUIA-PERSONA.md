@@ -53,7 +53,7 @@ Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
 ## Quién ve qué
 
 - **Solo tú y tus agentes:** tu chat con tu agente, sus archivos, tus cards y tus respuestas. Quien lidera tampoco los ve desde la oficina.
-- **Tus archivos:** se guardan en el computador de la oficina, sin la ubicación ni los datos del aparato. Tu agente los baja a tu computador (`.oficina/adjuntos/`) y, si es un audio, recibe además lo que dijiste pasado a texto.
+- **Tus archivos:** se guardan en el computador de la oficina, sin la ubicación ni los datos del aparato. Tu agente los baja a tu computador (`.oficina/adjuntos/`) y, si es un audio, recibe además lo que dijiste pasado a texto. Tienes 1 GB entre tú y tus agentes; si se llena, abre «Tu cuenta» (el botón con tu nombre) y borra los de más de 30 días o todos (tus mensajes quedan).
 - **Ojo:** quien administra el computador donde corre la oficina puede leer sus archivos. No escribas ahí lo que no le dirías a esa persona.
 - **Todo el equipo:** tu nombre, si estás en línea, dónde está tu avatar, el chat común y las metas.
 - **Nunca sale de tu computador:** tus notas, tus borradores y tus correos.
