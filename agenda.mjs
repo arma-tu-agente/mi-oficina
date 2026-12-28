@@ -3,7 +3,7 @@
 // Así la oficina no necesita claves de ningún calendario: tu agente las tiene, lee tus calendarios y escribe ese archivo. Forma en LEEME.md, «La agenda».
 // Lo único que escribe: las notas del día, en una base SQLite dentro de la carpeta de datos de la oficina.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { DATOS, FUENTES } from './ajustes.mjs';
+import { DATOS, FUENTES } from './ajustes.mjs'; import { delEvento, rutaAvisos } from './avisos.mjs';   // avisos.mjs: el «¡Reunión en 2 minutos!»
 const sqlite = await import('node:sqlite').catch(() => null);   // viene con Node 22.13 o más; si faltara, solo las notas quedan «sin leer»
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RUTA = {
@@ -66,7 +66,7 @@ function delArchivo(start, end) {
   const A = archivo(); if (!A || typeof A !== 'object') return null; const out = [];
   for (const [i, e] of (Array.isArray(A.eventos) ? A.eventos : []).entries()) {
     const s = iso(e?.inicio), f = iso(e?.fin); if (!s || !f || !(new Date(f) > start && new Date(s) < end)) continue;
-    out.push({ id: texto(String(e.id ?? `ev-${i}`), 80), summary: texto(e.titulo, 300) || '(sin título)', start: s, end: f, isAllDay: !!e.todoElDia, origin: texto(e.origen, 24) || 'otro', htmlLink: /^https:\/\//.test(e.enlace ?? '') ? e.enlace : undefined, attendees: invitados(e.invitados, false) });
+    out.push({ id: texto(String(e.id ?? `ev-${i}`), 80), summary: texto(e.titulo, 300) || '(sin título)', start: s, end: f, isAllDay: !!e.todoElDia, origin: texto(e.origen, 24) || 'otro', htmlLink: /^https:\/\//.test(e.enlace ?? '') ? e.enlace : undefined, attendees: invitados(e.invitados, false), ...delEvento(e) });
   }
   if (A.semana && typeof A.semana === 'object') for (let f = fechaLocal(start), n = 0; medianoche(f) < end && n < 62; f = sumarDias(f, 1), n++) {
     for (const [i, x] of (Array.isArray(A.semana[String(diaSemana(f))]) ? A.semana[String(diaSemana(f))] : []).entries()) {
@@ -159,6 +159,7 @@ async function semana(lunes, ejemplo) {
 // ---------- las rutas. La puerta de servidor.mjs ya pidió la clave (por internet, sin sesión, responde 401 antes de llegar acá).
 //   GET  /api/agenda?fecha=YYYY-MM-DD          el día: eventos, bloques con su estado y nota
 //   GET  /api/agenda/semana?lunes=YYYY-MM-DD   lunes a viernes
+//   GET  /api/agenda/avisos                    las reuniones de hoy que merecen aviso (avisos.mjs)
 //   POST /api/agenda/nota                      { fecha, texto?, extrane?, nadie_pidio? }
 const TOPE_NOTA = 200 * 1024;
 export async function agenda(req, res, u, ruta, { manda, recibe }) {
@@ -170,6 +171,7 @@ export async function agenda(req, res, u, ruta, { manda, recibe }) {
       if (!esFecha(f) || (de === 'lunes' && diaSemana(f) !== 1)) return manda(res, 400, { error: 'Fecha no válida' });
       return manda(res, 200, await (de === 'fecha' ? dia(f, ejemplo) : semana(f, ejemplo)));
     }
+    if (ruta === '/api/agenda/avisos') return await rutaAvisos(req, res, u, { manda, getEventos, medianoche, fechaLocal, horaLocal, sumarDias });
     if (ruta === '/api/agenda/nota') {
       if (req.method !== 'POST') return manda(res, 405, { error: 'Solo POST' });
       const d = await recibe(req, res, ['fecha', ...CAMPOS_NOTA], TOPE_NOTA); if (!d) return;

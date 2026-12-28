@@ -1,0 +1,25 @@
+/* Aviso de reuniones (avisos.js): la tarjeta de «¡Reunión en 2 minutos!» y el panel de la campana */
+.av { position: fixed; z-index: 70; inset: calc(var(--barra-alta, 52px) + 10px + env(safe-area-inset-top)) auto auto 50%; transform: translateX(-50%); width: min(600px, calc(100vw - 20px)); max-height: calc(100dvh - 90px); overflow-y: auto; margin: 0; padding: 16px 18px 12px;
+  color: var(--blanco); background: var(--noche); border: 4px solid var(--amarillo); border-radius: 8px; box-shadow: 0 0 0 4px #0b1630cc, 0 18px 50px #000c; animation: av-entra .28s steps(5); }
+.av.ya { border-color: var(--rosa); }
+@keyframes av-entra { from { opacity: 0; transform: translate(-50%, -24px); } }
+.av-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 12px; }
+.av h2 { margin: 0; font: 400 25px/1.15 var(--px); color: var(--amarillo); } .av.ya h2 { color: #ff8dbb; }
+.av-cuenta { font: 400 34px/1 var(--px); color: var(--blanco); font-variant-numeric: tabular-nums; } .av-cuenta:empty { display: none; } .av.ya .av-cab { grid-template-columns: minmax(0, 1fr) 44px; }
+.av-x { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; background: none; border: 2px solid var(--linea); border-radius: 5px; color: var(--blanco); font-size: 26px; line-height: 1; cursor: pointer; }
+.av-filas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.av-filas li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; min-height: 60px; padding: 8px 8px 8px 14px; background: var(--consola); border-radius: 6px; }
+.av-filas time { font-size: 21px; font-weight: 900; color: var(--celeste); } .av-filas b { font-size: 19px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.av-entra { min-height: 48px; display: grid; place-items: center; padding: 0 22px; background: var(--amarillo); color: var(--noche); border-radius: 5px; font-size: 18px; font-weight: 900; text-decoration: none; }
+.av-pie { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.av-son, .av-per { min-height: 44px; display: inline-flex; align-items: center; gap: 9px; padding: 0; background: none; border: 0; color: var(--gris); font-size: 15px; font-weight: 800; text-align: left; cursor: pointer; } .av-per { color: var(--celeste); text-decoration: underline; text-underline-offset: 3px; } .av-per[hidden] { display: none; }
+.av-son i { flex: none; width: 38px; height: 22px; background: var(--consola); border: 2px solid var(--gris); border-radius: 4px; position: relative; } .av-son i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; background: var(--gris); border-radius: 2px; } .av-son[aria-checked=true] i { border-color: var(--amarillo); } .av-son[aria-checked=true] i::after { left: 19px; background: var(--amarillo); }
+.av :focus-visible, .av-panel :focus-visible { outline: 3px solid var(--celeste); outline-offset: 2px; }
+.av-voz { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.av-panel { position: fixed; inset: calc(var(--barra-alta, 52px) + 8px) 12px auto auto; width: min(340px, calc(100vw - 24px)); margin: 0; padding: 14px 16px 10px; background: var(--noche); color: var(--blanco); border: 2px solid var(--celeste); border-radius: 6px; box-shadow: 0 10px 26px #000a; } .av-panel:popover-open { display: grid; justify-items: start; gap: 4px; }
+.av-panel p { margin: 0; } .av-px { font: 400 15px/1.2 var(--px); color: var(--amarillo); } .av-viene { font-size: 15.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; } .av-nota { font-size: 14px; font-weight: 700; color: var(--gris); } .av-nota[hidden] { display: none; }
+@media (max-width: 599px) {
+  .av { padding: 12px 12px 6px; } .av-cab { gap: 8px; } .av h2 { font-size: 20px; } .av-cuenta { font-size: 25px; } .av-filas { margin-top: 10px; }
+  .av-filas li:has(.av-entra) { grid-template-columns: auto minmax(0, 1fr); padding: 10px 12px; } .av-filas .av-entra { grid-column: 1 / -1; margin-top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .av { animation: none; } }

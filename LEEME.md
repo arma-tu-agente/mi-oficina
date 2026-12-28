@@ -82,15 +82,28 @@ La oficina **no se conecta a ningún calendario** ni guarda claves: tu agente le
   "semana":  { "1": [ ["10:00", "10:45", "Reunión de avance", "cliente", ["Ana"]] ] } }
 ```
 
+Para el aviso de reuniones, un evento puede traer además `"video"` (el enlace de la videollamada), `"descripcion"`, `"lugar"`, `"cancelada": true` o `"rechazada": true`.
+
 `origen` es una de las claves de `origenes` en tu `config/bloques.json` (le da el color). `semana` es una semana tipo por día (0 = domingo). Las notas del día se guardan en una base SQLite dentro de `OFICINA_DATOS` (usa `node:sqlite`, que viene sin opciones extra desde Node 22.13; al partir avisa una vez que es experimental).
 
 Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus («En reunión») y vuelve al Lobby al terminar, salvo que lo hayas movido a mano en los últimos 30 minutos o hayas dicho hasta qué hora estás en Focus.
+
+### Aviso de reuniones
+
+Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualquier pantalla, con cuenta regresiva y «Entrar» si trae videollamada. Se va solo 2 minutos después de empezar.
+
+- **Qué avisa** (`avisos.mjs`): eventos con invitados o con videollamada. **Qué no:** los bloques del ritmo, lo de todo el día o de 12 horas o más, lo que anotaste solo para ti, títulos como «Almuerzo» o «Deep work», y lo rechazado o cancelado.
+- **Enlace:** solo https de Meet, Zoom, Teams o Webex, y solo si apunta a una reunión.
+- **En la página** (`public/avisos.js`): la campana de la barra muestra la próxima, silencia el sonido y pide el permiso para avisar en otra ventana. No suena durante una llamada ni mientras se graba.
+- **Modo Grabar:** avisa, pero dice solo «Reunión» y la hora, sin enlace.
+- **En una oficina de equipo está apagado:** la agenda es de una sola persona.
 
 ## Decidir y conversar
 
 - **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. Tu agente lee ese archivo. En el panel de la pestaña Agente hay además «Más info»: le pide al agente que te cuente más en el chat, y la tarjeta sigue pendiente.
 - **Metas:** de 1 a 4, arriba en Hoy, Oficina y Agente, con una sola fecha para todas, la del sprint. Las publica tu agente (ver `CONECTAR-UN-AGENTE.md`, «Metas»).
 - **Chat:** una conversación por agente, en `mensajes.jsonl` (modo 600, solo se agregan líneas): `{id, cuando, de: 'dueno'|'agente', firma, texto}` y `{id, visto}`. El agente la lee y la responde con `chat.mjs` (ver `CONECTAR-UN-AGENTE.md`). «Enviado» es guardado en tu computador; «Visto», que el agente ya lo leyó.
+- **Archivos en el chat:** con el clip, pegando, arrastrando o grabando un audio. Imágenes, audios, videos y PDF, hasta 5 por mensaje y 25 MB cada uno, en `adjuntos/` dentro de `OFICINA_DATOS` (modo 600). Se guardan sin metadatos (ubicación, aparato). Qué es cada archivo se decide por su contenido. Los audios se transcriben en este computador si está instalado el oído de la llamada. Para audio y video hace falta `ffmpeg`; HEIC y las miniaturas, solo en macOS. Tu agente puede responder con archivos y con un HTML chico, que se muestra aislado (ver `CONECTAR-UN-AGENTE.md`, «Archivos»).
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 
 ## Llamada (opcional)
