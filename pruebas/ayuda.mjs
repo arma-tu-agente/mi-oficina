@@ -7,10 +7,10 @@ const puertoLibre = () => new Promise((ok) => { const s = net.createServer(); s.
 export const corre = (args, { env = {}, cwd = RAIZ, entrada = null } = {}) => new Promise((ok) => { const h = execFile('node', args, { cwd, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env }, timeout: 120000 }, (e, salida, error) => ok({ codigo: e ? e.code ?? 1 : 0, salida, error })); if (entrada != null) h.stdin.end(entrada); else h.stdin.end(); });
 
 // una oficina corriendo. publico: el dominio (para probar lo que llega «de internet»: se le habla con http.request y la cabecera Host)
-export async function oficina({ publico = '', datos = null } = {}) {
+export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), 'oficina-prueba-')), puerto = await puertoLibre(), dir = datos ?? path.join(tmp, 'datos');
   fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(tmp, 'fuentes'), { recursive: true });
-  const env = { OFICINA_DATOS: dir, OFICINA_FUENTES: path.join(tmp, 'fuentes'), OFICINA_PUERTO: String(puerto), OFICINA_PUBLICO: publico, OFICINA_DUENO: 'Dueña de Prueba' };
+  const env = { OFICINA_DATOS: dir, OFICINA_FUENTES: path.join(tmp, 'fuentes'), OFICINA_PUERTO: String(puerto), OFICINA_PUBLICO: publico, OFICINA_DUENO: 'Dueña de Prueba', ...mas };
   const o = { tmp, datos: dir, puerto, env, base: `http://127.0.0.1:${puerto}`, publico, registro: '', hijo: null };
   o.equipo = (...args) => corre(['equipo.mjs', ...args], { env });
   o.prende = async () => {
@@ -26,7 +26,7 @@ export async function oficina({ publico = '', datos = null } = {}) {
 // una oficina de equipo ya partida, con quien lidera adentro
 export async function oficinaDeEquipo(op = {}) {
   const o = await oficina(op), r = await o.equipo('iniciar', 'Pastelería Ficticia', '--lider', 'Marta Ficticia'); if (r.codigo) throw new Error(r.error);
-  await o.prende(); o.marta = navegador(o); const e = await o.marta.unirse(o.enlace(r.salida), 'clave-de-marta-1'); if (e.status !== 303) throw new Error(`la líder no pudo entrar: ${e.status}`); return o;
+  await o.prende(); o.salidaIniciar = r.salida; o.marta = navegador(o); const e = await o.marta.unirse(o.enlace(r.salida), 'clave-de-marta-1'); if (![200, 303].includes(e.status)) throw new Error(`la líder no pudo entrar: ${e.status}`); return o;
 }
 
 // ---------- un navegador de mentira: guarda su cookie y manda el origen, como uno de verdad
@@ -41,7 +41,8 @@ export function navegador(o) {
   n.pide = pide; n.get = (ruta, cabeceras) => pide(ruta, { cabeceras });
   n.post = (ruta, d, cabeceras = {}) => pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', Origin: origen, ...cabeceras }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) });
   n.form = (ruta, campos, cabeceras = {}) => pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origen, ...cabeceras }, cuerpo: new URLSearchParams(campos).toString() });
-  n.unirse = (token, clave) => n.form('/unirse', { token, clave, otra: clave });
+  // crear la clave con la invitación. prueba: la clave anterior o el código de recuperación (solo con un enlace nuevo). Deja en n.codigo el código de recuperación que muestra la página.
+  n.unirse = async (token, clave, prueba = null) => { const r = await n.form('/unirse', { token, clave, otra: clave, ...(prueba != null ? { prueba } : {}) }); const c = /data-codigo="([A-Z0-9-]+)"/.exec(r.texto)?.[1]; if (c) n.codigo = c; return r; };
   n.entra = (usuario, clave) => n.form('/entrar', { usuario, clave });
   // el flujo en vivo: junta los eventos que van llegando
   n.vivo = () => new Promise((ok, mal) => {
@@ -57,7 +58,7 @@ export function navegador(o) {
 // invita a alguien y lo deja adentro, con su navegador
 export async function suma(o, nombre, clave, rol = 'equipo') {
   const r = await o.marta.post('/api/equipo/invitar', { nombre, rol }); if (r.status !== 200) throw new Error(`no se pudo invitar: ${r.texto}`);
-  const n = navegador(o), token = r.json.enlace.split('#')[1], e = await n.unirse(token, clave); if (e.status !== 303) throw new Error(`no pudo unirse: ${e.status} ${e.texto}`);
+  const n = navegador(o), token = r.json.enlace.split('#')[1], e = await n.unirse(token, clave); if (![200, 303].includes(e.status)) throw new Error(`no pudo unirse: ${e.status} ${e.texto}`);
   n.usuario = r.json.persona.id; n.enlace = r.json.enlace; n.token = token; return n;
 }
 // ---------- un agente de mentira: habla con su credencial, sin cookie y sin origen
@@ -71,5 +72,11 @@ export function conCredencial(o, credencial, mas = {}) {
   return { credencial, ...mas, get: (ruta) => n.pide(ruta, { cabeceras: A }), post: (ruta, d, cab = {}) => n.pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', ...A, ...cab }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) }) };
 }
 export const uuid = () => crypto.randomUUID();
+// un pedido que se queda a medias: manda las cabeceras y un pedazo del cuerpo, y lo termina cuando se llame a sigue(). Para probar que el permiso se revisa al final.
+export function aMedias(o, ruta, d, cabeceras = {}) {
+  const b = JSON.stringify(d); let r;
+  const fin = new Promise((ok) => { r = http.request({ host: '127.0.0.1', port: o.puerto, path: ruta, method: 'POST', headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-proto': 'https' } : {}), 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(b), ...cabeceras } }, (res) => { let t = ''; res.on('data', (x) => { t += x; }); res.on('end', () => { let json = null; try { json = JSON.parse(t); } catch {} ok({ status: res.statusCode, texto: t, json }); }); }); r.on('error', () => ok({ status: 0, texto: 'cortado', json: null })); r.write(b.slice(0, 6)); });
+  return { fin, sigue: () => { try { r.end(b.slice(6)); } catch {} return fin; } };
+}
 // todos los archivos de una carpeta, para buscar lo que no debería estar
 export function archivos(dir) { const L = []; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) L.push(...archivos(f)); else L.push(f); } return L; }
