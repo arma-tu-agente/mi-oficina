@@ -139,7 +139,8 @@ http.createServer(async (req, res) => {
   try {
     const deRed = Boolean(req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for']); req.publico = Boolean(PUBLICO) && req.headers.host === PUBLICO;
     if (req.publico !== deRed || (!req.publico && !MIOS.has(req.headers.host ?? ''))) return manda(res, 403, { error: 'No' });   // corta páginas ajenas que apunten a este puerto
-    const u = new URL(req.url, `http://${HOST}`), ruta = decodeURIComponent(u.pathname);
+    let u; try { u = new URL(req.url, `http://${HOST}`); } catch { return manda(res, 400, { error: 'No' }); }   // «//» y parecidas no son una dirección
+    const ruta = decodeURIComponent(u.pathname);
     // la oficina de equipo tiene su propia puerta y su propia lista de rutas: nadie entra sin identificarse, tampoco desde este computador
     if (modo() === 'roto') return manda(res, 503, { error: ROTO }, undefined, { 'Retry-After': '60' });   // sin cuentas legibles, la oficina de equipo no se abre como si fuera de una sola persona
     if (esEquipo()) { if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); } return await rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }); }

@@ -185,7 +185,7 @@ describe('asientos y movimiento', () => {
 
 describe('rutas de archivos', () => {
   test('no se sale de public/', async () => {
-    for (const r of ['/../equipo.mjs', '/..%2Fequipo.mjs', '/%2e%2e%2fequipo.mjs', '/..%2f..%2fdatos%2fequipo%2fpersonas.json', '/equipo/personas.json', '/.git/config', '/.env', '/arte/../../servidor.mjs', '/arte/%2e%2e/%2e%2e/servidor.mjs', '/fuentes/..%2F..%2Fpackage.json', '//etc/passwd', '/%00', '/equipo.js%00.png', '/..', '/%c0%ae%c0%ae/equipo.mjs', '/candado.css/../../equipo.mjs']) {
+    for (const r of ['/../equipo.mjs', '/..%2Fequipo.mjs', '/%2e%2e%2fequipo.mjs', '/..%2f..%2fdatos%2fequipo%2fpersonas.json', '/equipo/personas.json', '/.git/config', '/.env', '/arte/../../servidor.mjs', '/arte/%2e%2e/%2e%2e/servidor.mjs', '/fuentes/..%2F..%2Fpackage.json', '//etc/passwd', '/%00', '/equipo.js%00.png', '/..', '/%c0%ae%c0%ae/equipo.mjs', '/candado.css/../../equipo.mjs', '//', '//[', '//:0x']) {   // las tres últimas no son una dirección válida: 400, no un error del servidor
       for (const quien of [ana, navegador(o)]) { const x = await quien.get(r), portada = x.status === 200 && r === '/..' && x.texto.includes('<title>Mi oficina</title>');   // «/..» es «/»: la portada, y nada más
         assert.ok([400, 404, 303].includes(x.status) || portada, `${r}: ${x.status}`); assert.ok(!/scrypt|"clave"|"sal"|ofa_|node:fs/.test(x.texto), `${r} entrega algo que no debe`); }
     }
