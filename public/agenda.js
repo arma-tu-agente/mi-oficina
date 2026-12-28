@@ -1,5 +1,5 @@
 // Agenda · el calendario como una pieza que se monta donde haga falta: montaAgenda(elemento, { ejemplo }).
-// El día en una línea de tiempo (a la izquierda los bloques del ritmo, a la derecha las reuniones), la semana de lunes a viernes y, en un modal, las notas del día.
+// El día en una línea de tiempo (solo eventos, a todo el ancho), la semana de lunes a viernes y, en un modal, las notas del día.
 // Moverse de día es instantáneo: cada día queda en memoria y el anterior y el siguiente se traen por adelantado. Flechas en pantalla y teclas ← →.
 // Todo texto entra con textContent. Se arma una sola vez: volver a montarla en otro elemento conserva el día, el desplazamiento y lo escrito.
 // Modo Grabar (ejemplo: true): el servidor entrega una agenda inventada, nunca la real, y acá no se guarda nada.
@@ -135,25 +135,24 @@ function crea({ ejemplo = false, dia = null, vista: v0 = null } = {}) {
     leyendaCaja.replaceChildren(...Object.entries(d.origenes).map(([k, n]) => h('li', { class: `o-${clase(k)}` }, h('i'), n)));
   }
   function pintaDia() {
-    const d = D, ahora = min(d.ahora), B = d.bloques, EV = d.eventos;
+    const d = D, ahora = min(d.ahora), EV = d.eventos;
     // la fecha en corto para que la cabecera quepa en una fila también con «Hoy»: «Lun 28 dic · 9»; lo largo y «Leído» van al pasar el mouse
     titulo.textContent = `${corta(d.titulo)} · ${EV.length}`; ponTitulo(`${d.titulo}${d.esHoy ? ' (hoy)' : ''} · ${EV.length ? plural(EV.length, 'reunión', 'reuniones') : 'sin reuniones'}`, d); comunes(d);
     // ahora y lo que sigue, de un vistazo (solo hoy)
     tarjeta.hidden = !d.esHoy;
     if (d.esHoy) {
-      const enCurso = EV.find((e) => e.ini <= ahora && ahora < e.fin), b = B.find((x) => x.activo), sigue = EV.find((e) => e.ini > ahora), bSig = B.find((x) => min(x.inicio) > ahora), fila = (rot, fuerte, resto) => h('p', { class: 'ag' }, h('span', { class: 'px' }, rot), h('span', null, h('b', null, fuerte), resto && h('span', { class: 'menor' }, ` ${resto}`)));
-      tarjeta.replaceChildren(enCurso ? fila('Ahora', enCurso.titulo, `hasta las ${enCurso.horaFin}`) : b ? fila('Ahora', b.titulo, `quedan ${dura(b.quedan)}`) : fila('Ahora', B.length ? 'Fuera de bloque' : 'Día sin bloques'),
-        sigue ? fila('Sigue', sigue.titulo, `${sigue.hora}, en ${dura(sigue.ini - ahora)}`) : bSig ? fila('Sigue', bSig.titulo, bSig.inicio) : fila('Sigue', 'Nada más por hoy'));
+      const enCurso = EV.find((e) => e.ini <= ahora && ahora < e.fin), sigue = EV.find((e) => e.ini > ahora), fila = (rot, fuerte, resto) => h('p', { class: 'ag' }, h('span', { class: 'px' }, rot), h('span', null, h('b', null, fuerte), resto && h('span', { class: 'menor' }, ` ${resto}`)));
+      tarjeta.replaceChildren(enCurso ? fila('Ahora', enCurso.titulo, `hasta las ${enCurso.horaFin}`) : fila('Ahora', sigue ? `Libre hasta las ${sigue.hora}` : 'Libre el resto del día'),
+        sigue ? fila('Sigue', sigue.titulo, `${sigue.hora}, en ${dura(sigue.ini - ahora)}`) : fila('Sigue', 'Nada más por hoy'));
     }
-    // la línea de tiempo: a la izquierda los bloques del ritmo, a la derecha las reuniones
-    let lo = B.length ? Math.min(...B.map((x) => min(x.inicio))) : 480, hi = B.length ? Math.max(...B.map((x) => min(x.fin))) : 1200;
+    // la línea de tiempo: de 9 a 18, y más si hay eventos antes o después
+    let lo = 540, hi = 1080;
     for (const e of EV) { lo = Math.min(lo, e.ini); hi = Math.max(hi, e.fin); } if (d.esHoy) { lo = Math.min(lo, ahora); hi = Math.max(hi, ahora); }
     const ini = Math.max(0, Math.floor(lo / 60) * 60 - 30), fin = Math.min(1440, Math.ceil(hi / 60) * 60 + 30), y = (m) => `${((m - ini) * PX).toFixed(1)}px`;
-    const lienzo = h('div', { class: `cal-lienzo${B.length ? '' : ' sin-bloques'}`, estilo: { height: y(fin) } });
+    const lienzo = h('div', { class: 'cal-lienzo', estilo: { height: y(fin) } });
     for (let hh = Math.ceil(ini / 60); hh * 60 <= fin; hh++) lienzo.append(h('div', { class: 'cal-hora', estilo: { top: y(hh * 60) } }, h('span', null, String(hh).padStart(2, '0'))));
-    for (const b of B) { const alto = (min(b.fin) - min(b.inicio)) * PX - 1; lienzo.append(h('div', { class: `cal-bloque f-${clase(b.foco)}${b.activo ? ' activo' : ''}${b.pasado ? ' pasado' : ''}${alto < 34 ? ' bajo' : ''}`, estilo: { top: y(min(b.inicio)), height: `${alto.toFixed(1)}px` }, title: b.detalle || null }, h('span', null, b.titulo))); }
     for (const c of carriles(EV)) {
-      const e = c.e, alto = Math.max(20, (c.b - c.a) * PX - 2), boton = h('button', { type: 'button', class: `cal-ev o-${clase(e.origen)}${e.viejo ? ' viejo' : ''}${alto < 38 ? ' bajo' : ''}`, 'aria-label': `${e.hora}, ${e.titulo}, ${e.donde}`, estilo: { top: y(c.a), height: `${alto.toFixed(1)}px`, left: `calc(var(--ev0) + (100% - var(--ev0) - 6px) * ${(c.carril / c.cols).toFixed(4)})`, width: `calc((100% - var(--ev0) - 6px) * ${(1 / c.cols).toFixed(4)} - ${c.carril < c.cols - 1 ? 3 : 0}px)` } }, h('span', { class: 'h' }, e.viejo && marca(), e.hora), h('b', null, e.titulo));
+      const e = c.e, alto = Math.max(20, (c.b - c.a) * PX - 2), boton = h('button', { type: 'button', class: `cal-ev o-${clase(e.origen)}${e.viejo ? ' viejo' : ''}${alto < 38 ? ' bajo' : ''}`, 'aria-label': `${e.hora}, ${e.titulo}, ${e.donde}`, estilo: { top: y(c.a), height: `${alto.toFixed(1)}px`, left: `calc(var(--g) + (100% - var(--g) - 6px) * ${(c.carril / c.cols).toFixed(4)})`, width: `calc((100% - var(--g) - 6px) * ${(1 / c.cols).toFixed(4)} - ${c.carril < c.cols - 1 ? 3 : 0}px)` } }, h('span', { class: 'h' }, e.viejo && marca(), e.hora), h('b', null, e.titulo));
       boton.addEventListener('click', () => detalle(e, boton)); lienzo.append(boton);
     }
     if (d.esHoy && ahora >= ini && ahora <= fin) lienzo.append(h('div', { class: 'cal-ya', estilo: { top: y(ahora) } }, h('span', null, d.ahora)));
@@ -166,7 +165,7 @@ function crea({ ejemplo = false, dia = null, vista: v0 = null } = {}) {
     titulo.textContent = `${corta(s.titulo)} · ${total}`; ponTitulo(`${s.titulo}${s.esta ? ' (esta semana)' : ''} · ${total ? plural(total, 'reunión', 'reuniones') : 'sin reuniones'}`, s); comunes(s);
     lista.replaceChildren(...s.dias.map((d) => h('li', { class: `cal-d${d.esHoy ? ' es' : ''}` },
       h('button', { type: 'button', class: 'cal-dh', 'aria-label': `${d.nombre} ${d.numero}: ver el día`, onclick: () => irA(d.fecha) }, h('span', { class: 'px' }, d.nombre.slice(0, 3)), h('b', null, String(d.numero)), h('span', { class: 'menor' }, d.eventos.length ? plural(d.eventos.length, 'reunión', 'reuniones') : 'Libre')),
-      d.eventos.length ? h('ul', null, d.eventos.map((e) => { const b = h('button', { type: 'button', class: `cal-se o-${clase(e.origen)}${e.viejo ? ' viejo' : ''}` }, h('span', { class: 'h' }, e.hora), h('b', null, e.viejo && marca(), e.titulo), h('small', null, e.donde, !e.bloque && h('em', null, ' · fuera de bloque'))); b.addEventListener('click', () => detalle(e, b)); return h('li', null, b); })) : null)));
+      d.eventos.length ? h('ul', null, d.eventos.map((e) => { const b = h('button', { type: 'button', class: `cal-se o-${clase(e.origen)}${e.viejo ? ' viejo' : ''}` }, h('span', { class: 'h' }, e.hora), h('b', null, e.viejo && marca(), e.titulo), h('small', null, e.donde)); b.addEventListener('click', () => detalle(e, b)); return h('li', null, b); })) : null)));
   }
   function pinta() {
     const sem = vista === 'semana', d = sem ? S : D;

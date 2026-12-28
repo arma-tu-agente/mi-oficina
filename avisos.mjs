@@ -21,10 +21,15 @@ const primera = (L) => { for (const x of L) { const s = x && sala(x); if (s) ret
 
 // ---------- lo que agenda.mjs le agrega a cada evento al leerlo del archivo: { video, cancelada, rechazada }
 // e: el evento como viene en eventos.json. «video» (o «enlace», «lugar», «descripcion») puede traer la sala; «cancelada» y «rechazada» son opcionales.
-const CANCELADA = /^[\s[(]*(cancell?ed|cancelad[oa]|declined|rechazad[oa])\b/i;   // muchos calendarios lo escriben en el título
-export const delEvento = (e) => ({ video: primera([e?.video, e?.enlace, ...enTexto(e?.lugar), ...enTexto(e?.descripcion)]), cancelada: e?.cancelada === true || CANCELADA.test(e?.titulo ?? ''), rechazada: e?.rechazada === true });
+const CANCELADA = /^[\s[(]*(cancell?ed|cancelad[oa]|declined|rechazad[oa])\b/i;   // muchos calendarios lo escriben en el título: con esto no hay aviso
+const TITULO_CANCELADA = /^[\s[(]*(cancell?ed|cancelad[oa])\s*[:\])]/i;   // «Cancelado: Comité», «[Cancelada] Comité»: con esto, además, sale del calendario
+/** Cancelada por su estado o por su título (no todos los calendarios dejan el estado). No se muestra ni cuenta. */
+export const esCancelada = (e) => !!e.cancelada || TITULO_CANCELADA.test(e.summary ?? '');
+/** Lo que se lee en pantalla: sin título es «Ocupado». El resumen de adentro no cambia, para no callar su aviso (BLOQUE) ni juntar dos distintos. */
+export const tituloVisible = (e) => (/^\s*(\(sin título\)|\(no title\))?\s*$/i.test(e.summary ?? '') ? 'Ocupado' : e.summary);
+export const delEvento = (e) => ({ video: primera([e?.video, e?.enlace, ...enTexto(e?.lugar), ...enTexto(e?.descripcion)]), cancelada: e?.cancelada === true || TITULO_CANCELADA.test(e?.titulo ?? ''), rechazada: e?.rechazada === true });
 
-// ---------- ¿es una reunión de verdad? Los bloques del ritmo (config/bloques.json) no llegan acá: no son eventos.
+// ---------- ¿es una reunión de verdad?
 // Avisa si hay invitados o videollamada. Lo que anotaste solo para ti («Corte de pelo», «Block») no trae ninguno de los dos.
 const BLOQUE = /^\s*(deep work( \+ reuniones)?|trabajo profundo|focus( time)?|foco|almuerzo|lunch( break)?|colaci[oó]n|block|bloque|busy|ocupado|home|no disponible|out of office|ooo)\s*$/i;
 const MEDIO_DIA = 12 * 36e5;
@@ -43,7 +48,7 @@ export function paraAvisar(eventos) {
     const ini = Date.parse(e.start), titulo = limpia(e.summary), t = titulo.toLowerCase(), opaco = OPACO.test(titulo), origenes = e.origenes ?? [e.origin];
     const ya = L.find((x) => x.ini === ini && ((x.video && x.video === (e.video ?? null)) || (!opaco && x.t === t)));
     if (ya) { ya.video ??= e.video ?? null; ya.origenes = [...new Set([...ya.origenes, ...origenes])]; continue; }
-    L.push({ clave: claveDe(`${ini}|${opaco ? e.id : t}`), ini, fin: Date.parse(e.end), titulo, t, video: e.video ?? null, origenes });
+    L.push({ clave: claveDe(`${ini}|${opaco ? e.id : t}`), ini, fin: Date.parse(e.end), titulo: limpia(tituloVisible(e)), t, video: e.video ?? null, origenes });
   }
   return L.sort((a, b) => a.ini - b.ini).map(({ t, ...x }) => x);
 }
