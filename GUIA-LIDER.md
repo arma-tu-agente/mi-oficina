@@ -35,13 +35,13 @@ node servidor.mjs
 
 Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre).
 
-**3 · Crea tu clave (1 min).** Abre el enlace del paso 1 y elige una clave de 10 letras o más. Ya estás adentro.
+**3 · Crea tu clave (1 min).** Abre el enlace del paso 1 y elige una clave de 10 letras o más. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un lugar tuyo. Ya estás adentro.
 
 **4 · Deja la oficina a tu gusto (3 min).** En la pestaña **Equipo**:
 
 - **La oficina:** el nombre, el nombre de cada sala y el estado que toma quien entra en ella.
 - **Las metas:** de 1 a 4, con una fecha. Quedan arriba, para todos.
-- **Lo común de la empresa:** qué hace, cómo trabaja y sus límites. El agente de cada persona lo lee al conectarse. No pongas claves ni datos de clientes: lo ve todo el equipo.
+- **Lo común de la empresa:** qué hace, cómo trabaja y sus límites. El agente de cada persona lo lee al conectarse, como contexto: no le da órdenes ni lo autoriza a nada (eso lo hace cada persona con su agente). Todos ven quién lo cambió y cuándo. No pongas claves ni datos de clientes: lo ve todo el equipo.
 
 **5 · Invita a tu equipo (2 min).** En **Equipo → Invitar a alguien**, escribe el nombre y copia el enlace. Mándaselo por un canal privado, junto con la [guía de cada persona](GUIA-PERSONA.md). El enlace sirve una vez y vence en 72 horas.
 
@@ -52,6 +52,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 | Tú, que lideras | Sí o no |
 |---|---|
 | Invitar, mandar un enlace nuevo, quitar el acceso y decidir quién más lidera | Sí |
+| Entrar a la cuenta de otra persona con un enlace nuevo y leer lo suyo | **No**: sin su clave anterior o su código, esa cuenta parte de cero y queda marcada |
 | Cambiar el nombre, las salas, las metas y lo común de la empresa | Sí |
 | Leer el chat de otra persona con su agente, sus cards o sus respuestas | **No** |
 | Cambiar el personaje o mover el avatar de otra persona | No |
@@ -62,7 +63,14 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 
 **Equipo → Quitar su acceso** (dos toques). Al tiro se cierran sus sesiones, se corta su página y su agente deja de entrar. Lo que escribió en el chat común queda; su chat privado queda guardado en la carpeta de datos, y nadie lo ve desde la oficina.
 
-¿Alguien olvidó su clave? **Enlace nuevo**: crea una clave nueva y se cierran sus sesiones anteriores. Sus agentes siguen conectados.
+## Cuando alguien olvida su clave
+
+**Equipo → Enlace nuevo** y se lo mandas por un canal privado. Con ese enlace crea otra clave:
+
+- **Con su código de recuperación** (o su clave anterior): sigue con su chat, sus cards y sus agentes.
+- **Sin ninguno de los dos:** su cuenta parte de cero. Lo anterior se archiva y no se ve en la página, sus agentes se desconectan (los conecta de nuevo con un código) y su cuenta queda marcada como «restablecida», con la fecha, a la vista de todo el equipo.
+
+Por eso el enlace nuevo no te sirve para leer el chat de nadie: si lo abres tú, encuentras una cuenta vacía, y la persona se entera al entrar.
 
 ## Lo mismo, desde la terminal
 
@@ -81,10 +89,10 @@ Siempre con `OFICINA_DATOS` (y `OFICINA_PUBLICO`, si sale a internet) puestas. N
 
 - La oficina escucha solo en `127.0.0.1`. Para que llegue el equipo, pon delante un túnel o un proxy con **HTTPS** y el dominio en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
 - Desde el dominio, todo pide sesión: sin clave no se ve nada.
-- Respalda la carpeta de datos. Ahí están los chats, las metas y las cuentas (de las claves, solo su huella).
+- Respalda la carpeta de datos. Ahí están los chats, las metas y las cuentas (de las claves, solo su huella). Si se pierde `equipo/personas.json`, la oficina se cierra con un error en vez de abrirse sin cuentas: restaura el respaldo.
 
 ## Si ya tenías una oficina para ti
 
-No se pierde nada. Al correr `iniciar`, tu chat, tus paneles y tu personaje pasan a tu persona, y los archivos originales quedan donde estaban. Los agentes que ya tenías se conectan de nuevo con un código, y su conversación sigue. Mientras no corras `iniciar`, la oficina sigue siendo de una persona, igual que siempre. En una oficina de equipo no están las pantallas Hoy, Operaciones ni Studio: leen archivos de una sola persona.
+No se pierde nada. Al correr `iniciar`, tu chat, tus paneles y tu personaje pasan a tu persona, y los archivos originales quedan donde estaban. El chat de la sala y las metas de antes eran solo tuyos y ahora serían de todos: por eso se guardan en tu archivo (`personas/<tu-usuario>/archivo/antes-de-equipo/`) y el chat común y las metas parten de cero. La terminal te lo avisa; si quieres las mismas metas, publícalas de nuevo. Los agentes que ya tenías se conectan de nuevo con un código, y su conversación sigue. Mientras no corras `iniciar`, la oficina sigue siendo de una persona, igual que siempre. En una oficina de equipo no están las pantallas Hoy, Operaciones ni Studio: leen archivos de una sola persona.
 
 El detalle de permisos y el modelo de amenazas están en [EQUIPO.md](EQUIPO.md).

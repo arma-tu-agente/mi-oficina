@@ -131,6 +131,7 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas |
 | `enlinea.mjs`, `enlinea-cli.mjs` | el avatar y el chat de la sala |
 | `equipo.mjs`, `equipo-rutas.mjs`, `vivo.mjs` | la oficina de equipo: personas, permisos, rutas y lo que pasa en vivo |
+| `public/equipo-mapa.js`, `public/equipo-sitios.js` | el mapa del equipo y dónde se para cada agente para no tapar a nadie |
 | `conexion.mjs` | el cliente con que un agente se conecta por la dirección (va copiado en mi-agente) |
 | `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |

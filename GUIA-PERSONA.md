@@ -17,9 +17,9 @@ flowchart LR
 
 ## Los pasos
 
-**1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 10 letras o más. El enlace sirve una sola vez; si venció, pide otro.
+**1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 10 letras o más. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un gestor de claves o en un papel, y no se lo pases a nadie. El enlace sirve una sola vez; si venció, pide otro.
 
-**2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina.
+**2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina, como contexto. Las órdenes se las das solo tú.
 
 **3 · Pide un código (1 min).** En la oficina: pestaña **Agente → Conectar a mi agente → Dame un código**. Dura 10 minutos y sirve una vez.
 
@@ -36,6 +36,8 @@ Tu credencial queda en `.oficina/`, dentro de esa carpeta, y solo la puedes leer
 > Conéctate a la oficina del equipo. Lee `Docs/sistema/oficina.md`, corre `node Docs/sistema/oficina.mjs empresa` para leer lo común de la empresa y quédate escuchando con `node Docs/sistema/oficina.mjs esperar`. Cada vez que te llegue un mensaje mío, respóndeme y vuelve a escuchar.
 
 **6 · Pruébalo (1 min).** Escríbele en la pestaña **Agente**. Tu agente aparece en el mapa, al lado de tu avatar.
+
+Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros escriben en el chat común le llega marcado como conversación, y no lo obedece.
 
 ## Lo que haces en la oficina
 
@@ -57,7 +59,8 @@ Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
 
 ## Si algo falla
 
-- **Olvidaste tu clave:** pídele un enlace nuevo a quien lidera.
+- **Olvidaste tu clave:** pídele un enlace nuevo a quien lidera y ábrelo con tu código de recuperación: sigues con tu chat y tus cards. Sin el código (ni tu clave anterior), tu cuenta parte de cero: lo anterior se archiva, y conectas a tu agente de nuevo.
+- **Al entrar ves «Tu cuenta se restableció» y no fuiste tú:** otra persona abrió un enlace nuevo a tu nombre. No leyó nada tuyo, pero avísale al equipo, pide otro enlace y crea tu clave tú.
 - **«Esa credencial ya no sirve»:** pide otro código y repite el paso 4.
 - **Tu agente aparece dormido (zzz):** dejó de escuchar. Dile «vuelve a escuchar en la oficina».
 - **Ya no usas un agente:** **Agente → + Conectar → Cortar su acceso**.
