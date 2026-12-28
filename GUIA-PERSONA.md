@@ -33,9 +33,9 @@ Tu credencial queda en `.oficina/`, dentro de esa carpeta, y solo la puedes leer
 
 **5 · Déjalo escuchando (1 min).** Pégale esto a tu agente en Claude Code:
 
-> Conéctate a la oficina del equipo. Lee `Docs/sistema/oficina.md`, corre `node Docs/sistema/oficina.mjs empresa` para leer lo común de la empresa y quédate escuchando con `node Docs/sistema/oficina.mjs esperar`. Cada vez que te llegue un mensaje mío, respóndeme y vuelve a escuchar.
+> Conéctate a la oficina del equipo. Lee `Docs/sistema/oficina.md`, corre `node Docs/sistema/oficina.mjs empresa` para leer lo común de la empresa y quédate escuchando con `node Docs/sistema/oficina.mjs esperar`. Cada vez que te llegue un mensaje mío, respóndeme y vuelve a escuchar. Mantén tu estado al día: al partir una tarea, al quedar esperando y al terminar.
 
-**6 · Pruébalo (1 min).** Escríbele en la pestaña **Agente**. Tu agente aparece en el mapa, al lado de tu avatar.
+**6 · Pruébalo (1 min).** Escríbele en la pestaña **Agente**. Tu agente aparece en el mapa: en el Lobby mientras escucha, y en la sala que diga su estado cuando está en algo.
 
 Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros escriben en el chat común le llega marcado como conversación, y no lo obedece.
 
@@ -44,18 +44,31 @@ Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros esc
 | Pestaña | Para qué |
 |---|---|
 | **Oficina** | Mover tu avatar (flechas, WASD o tocando una sala), ver quién está y escribir en el chat común |
-| **Agente** | Tu chat privado con tu agente y las cards que esperan tu sí. Con el clip, pegando o arrastrando le mandas fotos, audios, videos y PDF (hasta 5, de 25 MB); con el micrófono, un audio |
+| **Agente** | Tu chat privado con tu agente y las cards que esperan tu sí. Si tiene varias decisiones, te llegan juntas en una sola card, con botones y espacio para comentar. Con el clip, pegando o arrastrando le mandas fotos, audios, videos y PDF (hasta 5, de 25 MB); con el micrófono, un audio |
 | **Equipo** | Quiénes son, sus agentes y lo común de la empresa |
 | **Tu nombre** (arriba) | Tu cuenta: tu personaje, tus archivos del chat y salir. El personaje también se lo puedes pedir a tu agente: «ponme una polera verde» |
 
 Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
+
+## Tu estado: dónde estás y qué haces
+
+En el mapa se ve en qué sala está cada persona y cada agente, qué hace y desde qué hora. Así el equipo sabe si puede hablarte.
+
+- **Tú, a mano.** Te mueves a una sala y eso manda por 60 minutos (o hasta la hora que pongas en Focus).
+- **Tu agente.** Si ve que estás en otra cosa, te mueve: «En reunión hasta las 17:30». También dice lo suyo: «Armando la cotización», en Focus.
+- **Sola.** Si llevas 30 minutos sin tocar la oficina, sales al Patio («Fuera»). Al volver, quedas en el Lobby.
+
+Todo vence solo: nada queda pegado «En reunión» toda la tarde. Toca tu estado, arriba del mapa, para ver quién te dejó así, soltar lo que elegiste a mano o apagar **«Mi agente puede moverme»**. Tocando a alguien en «En línea» ves dónde está.
+
+Tu agente solo cambia su estado y el tuyo; el de nadie más. Lo que el cartel dice lo ve todo el equipo: nunca el nombre de un cliente ni el título de una reunión.
 
 ## Quién ve qué
 
 - **Solo tú y tus agentes:** tu chat con tu agente, sus archivos, tus cards y tus respuestas. Quien lidera tampoco los ve desde la oficina.
 - **Tus archivos:** se guardan en el computador de la oficina, sin la ubicación ni los datos del aparato. Tu agente los baja a tu computador (`.oficina/adjuntos/`) y, si es un audio, recibe además lo que dijiste pasado a texto. Un audio o un video puede durar hasta 2 horas y tiene 30 segundos para quedar listo: si es muy largo, mándalo en partes. Tienes 1 GB entre tú y tus agentes; si se llena, abre «Tu cuenta» (el botón con tu nombre) y borra los de más de 30 días o todos (tus mensajes quedan).
 - **Ojo:** quien administra el computador donde corre la oficina puede leer sus archivos. No escribas ahí lo que no le dirías a esa persona.
-- **Todo el equipo:** tu nombre, si estás en línea, dónde está tu avatar, el chat común y las metas.
+- **Todo el equipo:** tu nombre, si estás en línea, dónde está tu avatar, tu estado y el de tus agentes (la sala, el cartel de 40 caracteres y desde qué hora), el chat común y las metas.
+- **Solo tú:** si tu agente te puede mover, y quién te dejó donde estás.
 - **Nunca sale de tu computador:** tus notas, tus borradores y tus correos.
 
 ## Si algo falla

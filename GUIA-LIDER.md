@@ -56,7 +56,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 | Entrar a la cuenta de otra persona con un enlace nuevo y leer lo suyo | **No**: sin su clave anterior o su código, esa cuenta parte de cero y queda marcada |
 | Cambiar el nombre, las salas, las metas y lo común de la empresa | Sí |
 | Leer el chat de otra persona con su agente, sus archivos, sus cards o sus respuestas | **No** |
-| Cambiar el personaje o mover el avatar de otra persona | No |
+| Cambiar el personaje, el estado o mover el avatar de otra persona, o decidir si su agente la mueve | No |
 
 **Dilo claro a tu equipo:** desde la oficina, nadie lee el chat privado de otra persona; tú tampoco. Pero quien administra el computador donde corre la oficina puede abrir sus archivos, porque los chats se guardan como texto, sin cifrar. Si ese computador es tuyo, esa persona eres tú.
 

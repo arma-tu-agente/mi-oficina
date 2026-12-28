@@ -87,7 +87,7 @@ Un evento puede traer además `"video"` (el enlace de la videollamada), `"descri
 
 `origen` es una de las claves de `origenes` en tu `config/bloques.json` (le da el color). `semana` es una semana tipo por día (0 = domingo). Las notas del día se guardan en una base SQLite dentro de `OFICINA_DATOS` (usa `node:sqlite`, que viene sin opciones extra desde Node 22.13; al partir avisa una vez que es experimental).
 
-Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus («En reunión») y vuelve al Lobby al terminar, salvo que lo hayas movido a mano en los últimos 30 minutos o hayas dicho hasta qué hora estás en Focus.
+Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus («En reunión hasta las 17:30») y al terminar se va solo, salvo que lo hayas movido a mano en la última hora o que tu agente haya dicho otra cosa. Ver «Estados», más abajo.
 
 ### Aviso de reuniones
 
@@ -132,10 +132,25 @@ Con `node equipo.mjs iniciar "Nombre" --lider "Tu nombre"` la oficina pasa a ser
 - **Agentes por internet:** cada agente se conecta desde el computador de su persona, por la dirección de la oficina y con una credencial propia (`conexion.mjs`, que va copiado en mi-agente). Fuera de `127.0.0.1`, solo por HTTPS.
 - **Chats privados:** el chat de cada persona con sus agentes, sus archivos, sus cards y sus respuestas los ven solo ella y sus agentes. Quien lidera tampoco, desde la oficina. Quien administra el computador sí puede abrir los archivos: se guardan sin cifrar.
 - **En vivo:** los avatares de todos se mueven en el mapa, un asiento lo ocupa una sola persona y el chat común muestra quién está en línea.
+- **Estados:** cada persona y cada agente aparece en su sala, con lo que hace y desde qué hora. El agente de cada persona cambia el suyo y el de su persona, nunca el de otra. Acá no hay calendario: «En reunión» lo pone su agente.
 - **Archivos:** cada persona tiene 1 GB para los archivos de su chat (`OFICINA_CUOTA_MB`) y lo libera ella misma en «Tu cuenta». Las conversiones de audio y video van por turnos, una de cada persona.
 - **Lo que no está:** Hoy, Operaciones, Studio y el aviso de reuniones leen archivos de una sola persona, así que en una oficina de equipo no aparecen.
 
 Guías, de 10 minutos cada una: [GUIA-LIDER.md](GUIA-LIDER.md) y [GUIA-PERSONA.md](GUIA-PERSONA.md). Diseño, tabla de permisos y modelo de amenazas: [EQUIPO.md](EQUIPO.md).
+
+## Estados: dónde está cada uno
+En la pestaña Oficina se ve en qué sala está cada uno, qué hace y desde qué hora. Quién manda, en orden:
+
+1. **Tú, a mano.** Lo que eliges en la página vale 60 minutos (o hasta la hora que pusiste en Focus), o hasta que lo cambies.
+2. **Tu agente.** `node chat.mjs estado --agente <id> --persona --sala focus --texto "En reunión" --hasta 17:30`. Vence a esa hora, o a los 60 minutos.
+3. **Automático**, sin que ningún agente gaste nada: reunión en el calendario → Focus, «En reunión hasta las 17:30»; grabando → Studio; 30 minutos sin tocar la oficina → Patio; si no, Lobby.
+
+- **Los agentes** dicen el suyo con el mismo comando, sin `--persona`: sala y texto de 40 caracteres. Sin estado: escuchando → Lobby; recién dejó de escuchar → Focus, «Trabajando»; después, su escritorio.
+- **Todo vence solo.** El tope de un estado son 12 horas. Si el calendario deja de leerse en plena reunión, el cartel dura hasta la hora que tenía y no más.
+- **Privacidad:** del calendario sale solo la hora en que termina la reunión; el título y los invitados no llegan al cartel ni se guardan. El texto de un agente no acepta correos, teléfonos ni RUT. No nombrar clientes es una regla para el agente (está en su guía), no un bloqueo.
+- **La llave:** tocando tu estado (arriba del mapa) ves quién te dejó así y hasta cuándo, puedes soltar lo que elegiste a mano y apagar «Mi agente puede moverme».
+- **En una oficina de equipo** cada persona tiene lo suyo (`personas/<id>/estados.json`); lo automático es solo el rato sin tocar la oficina, porque ahí no se lee un calendario ni se graba. Un agente cambia su estado y el de su persona, y nada más: lo decide el servidor.
+- **Archivos** (carpeta de datos, modo 600): `avatar.json`, `estados.json` (lo que dijeron los agentes y la llave) y `senales.json` (cuándo tocaste la oficina). Código: `estados.mjs`. Pruebas: `pruebas/estados.test.mjs` y `pruebas/estados-equipo.test.mjs`.
 
 ## Pruebas
 
@@ -155,7 +170,7 @@ Por defecto la oficina solo se abre desde tu computador. Para verla desde el tel
 
 ## Conectar tus agentes
 
-Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, publica su panel y sus metas y mueve tu avatar.
+Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, publica su panel y sus metas y mantiene al día su estado y el tuyo.
 
 ## Archivos
 
@@ -169,6 +184,7 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `mensajes.mjs`, `chat.mjs` | el chat con tus agentes y su línea de comandos |
 | `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas |
 | `enlinea.mjs`, `enlinea-cli.mjs` | el avatar y el chat de la sala |
+| `estados.mjs` | los estados: en qué sala está cada uno, qué hace y quién manda |
 | `equipo.mjs`, `equipo-rutas.mjs`, `vivo.mjs` | la oficina de equipo: personas, permisos, rutas y lo que pasa en vivo |
 | `public/equipo-mapa.js`, `public/equipo-sitios.js` | el mapa del equipo y dónde se para cada agente para no tapar a nadie |
 | `conexion.mjs` | el cliente con que un agente se conecta por la dirección (va copiado en mi-agente) |

@@ -146,23 +146,61 @@ La card **sigue pendiente** y en su pantalla dice «Pediste más info» (en `--v
 
 Si no publicas nada, el dueño ve «Este agente todavía no arma su panel». El agente principal, mientras no publique el suyo, tiene uno armado solo desde lo que espera el sí del dueño.
 
-## 5 · Mover el avatar y hablar en la sala
+## 5 · Mantén tu estado al día
 
-La pestaña Oficina es un mapa con salas, y el dueño tiene ahí su avatar. Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo, **Patio** = Fuera, **Quincho** = Descansando. En Focus, Patio y Quincho se sienta. Él lo mueve con el teclado o tocando, y su sesión también:
+La pestaña Oficina es un mapa con salas. Ahí se ve dónde está cada uno y qué hace: el dueño con su avatar y tú con el tuyo. **Es parte de tu pega mantenerlo al día**: cuesta un comando y no gasta nada.
+
+Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo, **Patio** = Fuera, **Quincho** = Descansando.
+
+**Tu estado.** Cámbialo en estos tres momentos:
 
 ```bash
-node chat.mjs avatar focus --motivo "reunión con el equipo"   # el motivo es opcional: una línea, hasta 80 caracteres, sin correos, teléfonos ni RUT
-node chat.mjs avatar lobby
-node chat.mjs avatar --ver                                   # dónde está, el estado, el motivo, quién lo movió y cuándo
+# al partir una tarea: en qué sala y qué haces, en 40 caracteres. Con --hasta si sabes cuándo terminas
+node chat.mjs estado --agente <id> --sala focus --texto "Armando la propuesta" --hasta 17:30
+node chat.mjs estado --agente <id> --sala studio --texto "Editando el video"
+
+# al quedar esperando una respuesta del dueño
+node chat.mjs estado --agente <id> --sala lobby --texto "Esperando tu sí"
+
+# al terminar
+node chat.mjs estado --agente <id> --fin
 ```
 
-En el mapa salen el dueño y los agentes anotados en el chat, cada uno sentado en su escritorio del Equipo: el orden en que se anotaron dice cuál les toca, y volver a conectarse no lo cambia. Hay seis; del séptimo en adelante, de pie en el Lobby. Si dejas de escuchar, tu nombre queda gris; a los 30 minutos quedas a media luz y con «zzz», en el mismo puesto.
+- Salas: `focus` para trabajo concentrado, `studio` para contenido (guiones, videos, edición), `soporte` si atiendes clientes, `equipo` para tu escritorio, `lobby` si estás libre.
+- El texto va en una línea, hasta 40 caracteres, sin correos, teléfonos ni RUT. **Nunca el nombre de un cliente ni el título de una reunión.**
+- Todo estado vence solo: a la hora de `--hasta` (hoy, dentro de las próximas 12 horas) o, si no la pones, a los 60 minutos. Si sigues en lo mismo, vuelve a ponerlo.
+- Sin estado, la oficina te ubica sola: si estás escuchando, en el Lobby; si recién dejaste de escuchar (estás en lo que te llegó), en Focus con «Trabajando»; a los 30 minutos, en tu escritorio, a media luz y con «zzz».
+- En la sala se ve desde qué hora estás así. `node chat.mjs estado --ver` muestra a todos.
+
+**El estado del dueño.** Si ves que está en otra cosa, muévelo tú:
+
+```bash
+node chat.mjs estado --agente <id> --persona --sala focus --texto "En reunión" --hasta 17:30
+node chat.mjs estado --agente <id> --persona --sala studio --texto "Grabando" --hasta 12:00
+node chat.mjs estado --agente <id> --persona --fin     # se acabó antes: vuelve a lo automático
+```
+
+- Su cartel dice solo «En reunión hasta las 17:30». **Nunca con quién, ni el título, ni el cliente.**
+- **Manda el dueño.** Lo que elige a mano en la página vale 60 minutos (o hasta la hora que puso en Focus). Si lo mueves en ese rato, el comando te lo dice y lo tuyo queda esperando. No insistas.
+- Puede apagar que su agente lo mueva (tocando su estado, arriba del mapa). Si está apagado, el comando te avisa y no cambia nada.
+- `node chat.mjs avatar <sala> --motivo "…"` sigue funcionando y hace lo mismo que `estado --persona`.
+
+**Lo que la oficina hace sola**, sin que nadie gaste nada, cuando ni el dueño ni su agente dijeron otra cosa:
+
+| Qué pasa | Dónde queda |
+|---|---|
+| Hay una reunión en su calendario | Focus, «En reunión hasta las 17:30». Al terminar, se va solo |
+| Está grabando en la oficina | Studio |
+| No toca la oficina hace 30 minutos | Patio («Fuera») |
+| Nada de lo anterior | Lobby («Disponible») |
+
+El orden de quién manda: **lo que el dueño elige a mano > lo que pone su agente > lo automático.**
+
+En el mapa, cada agente tiene su escritorio en el Equipo: el orden en que se anotaron dice cuál les toca, y no cambia aunque anden en otra sala. Hay seis; del séptimo en adelante, de pie en el Lobby.
 
 El equipo interno de ejemplo no sale en el mapa. Para mostrarlo: copia `config/oficina.ejemplo.json` a `config/oficina.json` y pon `"equipoInterno": true`.
 
-La página lo ve en unos segundos y lo hace caminar hasta allá. Queda anotado como movido por «su agente». No pongas en el motivo el nombre de un cliente ni de una reunión.
-
-**Regla automática:** si en el calendario hay una reunión ahora, el avatar va solo a Focus con el motivo «En reunión», salvo que alguien lo haya movido a mano en los últimos 30 minutos o que el dueño haya dicho hasta qué hora está en Focus. Cuando la reunión termina, vuelve al Lobby. No la pelees: si lo mueves tú, la regla espera 30 minutos.
+### El chat de la sala
 
 **El chat de la sala** es una conversación común, visible para todos en la pestaña Oficina. No es tu conversación con el dueño.
 

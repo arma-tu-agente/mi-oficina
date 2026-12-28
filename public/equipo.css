@@ -17,8 +17,8 @@
 .eq-placa small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* desde qué hora está así */
 .eq-placa { z-index: 2; } .eq-placa.yo { z-index: 3; box-shadow: 0 0 0 3px var(--amarillo), 0 0 0 5px #070c1c; }
 .eq-placa:not(.yo) { padding: clamp(2px, .4cqw, 4px) clamp(5px, 1cqw, 10px); background: #dfe7f3; } .eq-placa:not(.yo) span { font-size: clamp(8px, 1.4cqw, 13px); }
-@container (max-width: 560px) { .eq-placa span { display: none; } .eq-placa b { font-size: 9px; } .eq-placa { max-width: 13cqw; } }   /* en el teléfono, solo el nombre: tu estado ya va abajo, en la pastilla */
-.iso-en { display: inline-flex; align-items: center; gap: 5px; } .eq-nom { font-size: 13.5px; font-weight: 800; color: #e6eefb; margin-right: 4px; } .eq-ag { margin-left: 2px; color: #ff8fbd; font-weight: 800; font-size: 13px; white-space: nowrap; }
+@container (max-width: 560px) { .eq-placa span, .eq-placa small { display: none; } .eq-placa b { font-size: 9px; } .eq-placa { max-width: 13cqw; } }   /* en el teléfono, solo el nombre: tu estado ya va abajo, en la pastilla */
+.iso-en { display: inline-flex; align-items: center; gap: 5px; } button.iso-en { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-height: 0; } button.iso-en:focus-visible { outline: 3px solid var(--rosa); outline-offset: 2px; } .eq-nom { font-size: 13.5px; font-weight: 800; color: #e6eefb; margin-right: 4px; } .eq-ag { margin-left: 2px; color: #ff8fbd; font-weight: 800; font-size: 13px; white-space: nowrap; }
 .iso-linea .iso-ini { color: var(--noche); } .iso-msj .iso-ini { color: var(--noche); }
 .eq-iso .iso-cab h1 .px { color: var(--blanco); }
 @media (max-width: 759px) { .eq-nom { display: none; } }

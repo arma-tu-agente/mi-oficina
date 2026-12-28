@@ -9,7 +9,7 @@ Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo!
 ## Qué puedes hacer
 
 - **Hoy:** ver tu calendario, tus metas y lo que espera tu sí. Dos minutos antes de cada reunión, la oficina te avisa.
-- **Oficina:** mover tu avatar por las salas (disponible, en focus, grabando), y escribirle a todo el equipo. Tu personaje se cambia por partes: pídeselo a tu agente («ponme una polera verde»).
+- **Oficina:** ver dónde está cada uno y qué hace, mover tu avatar por las salas (disponible, en focus, grabando), y escribirle a todo el equipo. Tu agente mantiene tu estado al día: «En reunión hasta las 17:30». Tu personaje se cambia por partes: pídeselo a tu agente («ponme una polera verde»).
 - **Operaciones:** ver qué hizo cada agente y qué le toca después.
 - **Studio:** ordenar tus videos, ideas y guiones.
 - **Agente:** conversar con cada agente, mandarle fotos, audios, videos y PDF, y responder sus cards con «Dale», «Cambiar», «Más info» o «Después».

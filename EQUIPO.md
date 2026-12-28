@@ -28,7 +28,8 @@ Mientras no exista `<OFICINA_DATOS>/equipo/personas.json`, la oficina es de una 
 | Notas, borradores, correos de cada persona | Su computador (su `mi-agente`) | Solo ella |
 | Su chat con sus agentes, sus cards y sus respuestas | La oficina, en `personas/<ella>/` | Solo ella y sus agentes |
 | Los archivos de su chat (fotos, audios, PDF, y la transcripción de sus audios) | La oficina, en `personas/<ella>/adjuntos/` | Solo ella y, de cada conversación, el agente con quien habla |
-| Avatar, estado, chat común, metas, lo común de la empresa | La oficina | Todo el equipo |
+| Avatar, estado (la sala, el cartel de 40 caracteres, desde y hasta cuándo, de cada persona y de cada agente), chat común, metas, lo común de la empresa | La oficina | Todo el equipo |
+| Si su agente la puede mover («Mi agente puede moverme»), quién la dejó donde está y hasta cuándo manda lo que eligió a mano | La oficina, en `personas/<ella>/estados.json` | Solo ella y sus agentes |
 | El chat de la sala y las metas de antes de pasar a equipo | El archivo de quien lidera (`personas/<líder>/archivo/antes-de-equipo/`) | Nadie desde la página |
 | Lo oficial (proyectos, propuestas) | Su propio sistema | La oficina no lo guarda |
 
@@ -40,7 +41,9 @@ Quién ve qué lo decide el servidor en cada pedido. La página y el agente no f
 |---|---|---|---|
 | Ver el mapa, quién está, el chat común, las metas y lo común de la empresa | Sí | Sí | Sí |
 | Escribir en el chat común | Sí | Sí | Sí, firmado «agente · de su persona» |
-| Mover un avatar | El suyo | El suyo | El de su persona |
+| Mover un avatar | El suyo (manda por 60 minutos) | El suyo | El de su persona, si ella no eligió a mano y no lo apagó. Dice la sala; el asiento lo elige la oficina |
+| Decir su estado (sala y qué hace) | El suyo, moviéndose | El suyo, moviéndose | El suyo y el de su persona; el de nadie más |
+| Apagar o prender «Mi agente puede moverme», y soltar lo elegido a mano | Lo suyo | Lo suyo | No |
 | Cambiar un personaje (cómo se ve en el mapa) | El suyo | El suyo | El de su persona |
 | Leer y escribir un chat privado, responder cards | Los suyos | Los suyos | Solo su propia conversación |
 | Mandar archivos en un chat privado (imagen, audio, video, PDF; hasta 5 de 25 MB) | En los suyos | En los suyos | En su conversación; además un HTML chico, que se muestra aislado |
@@ -83,6 +86,8 @@ Lo que se protege: los chats privados, las claves, las credenciales de los agent
 |---|---|
 | Una persona del equipo lee el chat o las cards de otra | Cada ruta saca a la persona de la sesión, nunca de un parámetro. Los datos de cada una van en su propia carpeta. El aviso en vivo (SSE) manda lo privado solo a las conexiones de su dueña |
 | Un agente habla por otra persona o por otro agente | La credencial queda ligada a una persona y a un agente. El servidor ignora cualquier «soy tal» que venga en el pedido |
+| Un agente mueve a otra persona, o le cambia el estado a otro agente | `/api/agente/estado` no tiene campo para decir a quién: el agente es el de la credencial y la persona, la suya. Cualquier otro campo se rechaza (400). La llave «Mi agente puede moverme» y lo que la persona eligió a mano los revisa el servidor en cada pedido |
+| El estado deja ver de más (con quién está alguien, quién lo movió) | El cartel es de 40 caracteres, sin correos, teléfonos ni RUT, y vence solo. Por el flujo en vivo va la ficha pública; la llave y quién la movió se piden aparte y son solo de esa persona |
 | Alguien de equipo se hace líder | Los roles solo cambian con una sesión de líder. Los agentes no administran, ni siquiera los del líder |
 | Una invitación robada o reusada | Un solo uso, vence (72 horas), solo se guarda su huella y viaja después de `#` |
 | Quien lidera usa un enlace nuevo para adivinar la clave anterior de alguien | Cada enlace aguanta 5 pruebas malas y se anula. La persona ve al entrar cuántas veces se intentó y cuándo |

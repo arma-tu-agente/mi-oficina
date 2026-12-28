@@ -79,7 +79,9 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       // el cartel: lo que dejó el servidor (su agente: «En reunión hasta las 17:30») o, si no hay, el estado de la sala. Y desde qué hora está así.
       const el = placas.get(a.id); if (!el) continue; const s = salaEn(a.x, a.y) ?? laSala('lobby'), v = a.f.avatar, suyo = v.sala === s.id && !a.mio, mot = suyo && v.motivo ? v.motivo : '';
       const hs = a.hasta && Date.parse(a.hasta) > Date.now() && (s.id === 'focus' || suyo) ? reloj(a.hasta) : '', t = mot ? `${mot}${hs ? ` hasta las ${hs}` : ''}` : `${estadoSala(s.id)}${hs ? ` · hasta las ${hs}` : ''}`, desde = suyo && v.desde ? `desde las ${reloj(v.desde)}` : '';
-      el.children[1].replaceChildren(h('i', { class: 'iso-pto', estilo: { background: colorSala(s.id) } }), t); el.lastChild.textContent = a.f.enLinea || a === yoa ? desde : `${desde ? `${desde} · ` : ''}sin la oficina abierta`;
+      // sobre su cabeza cabe poco: el cartel en una línea y, debajo, las horas («de 17:05 a 17:30», o «desde las 17:05»). La frase entera va en tu estado (arriba) y al tocar a alguien en «En línea».
+      const horas = hs ? (desde ? `de ${reloj(v.desde)} a ${hs}` : `hasta las ${hs}`) : desde; a.dice = `${t} · ${nombreSala(s.id)}${desde ? ` · ${desde}` : ''}`;
+      el.children[1].replaceChildren(h('i', { class: 'iso-pto', estilo: { background: colorSala(s.id) } }), mot || estadoSala(s.id)); el.lastChild.textContent = a.f.enLinea || a === yoa ? horas : 'sin la oficina abierta';
       if (a === yoa) { pastilla.children[1].textContent = `${t} · ${nombreSala(s.id)}`; pastilla.lastChild.textContent = desde ? `· ${desde}` : ''; pastilla.firstChild.style.background = colorSala(s.id); pastilla.style.borderColor = colorSala(s.id);
         letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button[data-sala]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
         if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); } }
@@ -239,7 +241,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   }
   function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); atajos.scrollLeft = 0; }
   function humea() { asando = performance.now(); const sigue = () => { if (!asando) return; if (performance.now() - asando > 7000) asando = 0; if (!andando) cuadro(); if (asando) setTimeout(sigue, quieto ? 7100 : 80); }; sigue(); }
-  function abreGlobo(t, ...hijos) { delete globo.dataset.de; globo.setAttribute('aria-label', t); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, t), ...hijos); globo.hidden = false; }
+  function abreGlobo(t, ...hijos) { delete globo.dataset.de; globo.setAttribute('aria-label', t); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, t), ...hijos.filter(Boolean)); globo.hidden = false; }
   function cierraGlobo() { globo.hidden = true; globo.replaceChildren(); }
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !globo.hidden) { cierraGlobo(); lienzo.focus({ preventScroll: true }); } });
   function computador(id) { sienta(yoA(), id, true, preguntaHora); }
@@ -317,7 +319,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     function linea() {
       const L = [...G.values()].map((a) => a.f).filter((f) => f.enLinea).sort((a, b) => (a.id === yo.id ? -1 : b.id === yo.id ? 1 : a.nombre.localeCompare(b.nombre))), ag = [...R.values()].filter((r) => r.escucha);
       const firma = `${L.map((f) => f.id + colorDe(f.personaje)).join()}|${ag.map((r) => r.k).join()}`; if (enLinea.dataset.firma === firma) return; enLinea.dataset.firma = firma;
-      enLinea.replaceChildren(h('span', null, 'En línea'), ...L.slice(0, 10).map((f) => h('span', { class: 'iso-en', title: f.id === yo.id ? `${f.nombre} (tú)` : f.nombre }, inicial(f.nombre, f.personaje), h('span', { class: 'eq-nom' }, f.id === yo.id ? 'Tú' : corto(f.nombre)))),
+      enLinea.replaceChildren(h('span', null, 'En línea'), ...L.slice(0, 10).map((f) => h('button', { type: 'button', class: 'iso-en', title: f.id === yo.id ? `${f.nombre} (tú)` : f.nombre, 'aria-label': `${f.nombre}: ver dónde está`, onclick: () => avisa(`${f.id === yo.id ? 'Tú' : corto(f.nombre)}: ${G.get(f.id)?.dice ?? 'en la oficina'}`) }, inicial(f.nombre, f.personaje), h('span', { class: 'eq-nom' }, f.id === yo.id ? 'Tú' : corto(f.nombre)))),
         ag.length ? h('span', { class: 'eq-ag', title: ag.map((r) => `${r.nombre} · de ${G.get(r.pid)?.f.nombre ?? ''}`).join('\n') }, `+ ${ag.length} ${ag.length === 1 ? 'agente' : 'agentes'}`) : null);
     }
     async function manda() {
