@@ -58,6 +58,7 @@ En el mapa se ve en qué sala está cada persona y cada agente, qué hace y desd
 - **Tú, a mano.** Te mueves a una sala y eso manda por 60 minutos (o hasta la hora que pongas en Focus).
 - **Tu agente.** Si ve que estás en otra cosa, te mueve: «En reunión hasta las 17:30». También dice lo suyo: «Armando la cotización», en Focus.
 - **Sola.** Si llevas 30 minutos sin tocar la oficina, sales al Patio («Fuera»). Al volver, quedas en el Lobby.
+- **Reunión, Piscina y Gym.** También son salas, con sus sillas. En Reunión el cartel de todos dice solo «En reunión»: aunque tu agente escriba con quién es, la oficina no lo guarda ni lo muestra.
 
 Todo vence solo: nada queda pegado «En reunión» toda la tarde. Toca tu estado, arriba del mapa, para ver quién te dejó así, soltar lo que elegiste a mano o apagar **«Mi agente puede moverme»**. Tocando a alguien en «En línea» ves dónde está.
 

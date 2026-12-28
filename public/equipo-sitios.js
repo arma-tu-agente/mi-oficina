@@ -9,7 +9,7 @@ const TX = 8, TY = 4, piso = (x, y) => [Math.round((x - y) * TX), Math.round((x 
 const PLACA = { ancho: 53, alto: 32, aire: 3 }, ROTULO = { ancho: 42, alto: 12 };
 let medidas = null;
 function medir() {
-  const d = dueno(0, false, null, {}), r = robot('marca', false), S = Object.fromEntries(['escritorio', 'mesa', 'reposera'].map((p) => { const s = duenoSentado(p, {}); return [p, [-s.ancla[0], -s.ancla[1], s.w - s.ancla[0], s.h - s.ancla[1]]]; }));
+  const d = dueno(0, false, null, {}), r = robot('marca', false), S = Object.fromEntries([...new Set(ASIENTOS.map((a) => a.pose))].map((p) => { const s = duenoSentado(p, {}); return [p, [-s.ancla[0], -s.ancla[1], s.w - s.ancla[0], s.h - s.ancla[1]]]; }));
   return { parada: [-d.w / 2, 1 - d.h, d.w / 2, 1], sentada: S, agente: [-r.w / 2 - 2, 1 - r.h, r.w / 2 + 2, 1] };
 }
 // las cajas [izquierda, arriba, derecha, abajo] de una persona: su figura (de pie, o sentada si está justo en un asiento) y su nombre encima
@@ -57,8 +57,10 @@ export function reparte(pedidos, { personas = [], libre = null, radio = 9, tope 
   for (const fuera of [false, true]) {
     const T = pedidos.map((p) => candidatas(p, personas, libre, radio, fuera)), C = T.map((L) => L.filter((c) => !c.mal).slice(0, fuera ? 36 : 20)), CM = T.map((L) => L.filter((c) => !c.malM).slice(0, fuera ? 36 : 20).map((c) => ({ ...c, cajas: [c.cajas[0]], mudo: true })));
     for (const m of grupos) { const ya = []; let mejor = null; if (nodos > tope) break;
-      const baja = (k, costo) => { if (nodos++ > tope || (mejor && costo >= mejor.costo)) return; if (k === n) { mejor = { costo, ya: [...ya] }; return; }
-        for (const c of m >> k & 1 ? CM[k] : C[k]) { if (ya.some((q) => q.k === c.k || choque(c.cajas, q.cajas))) continue; ya.push(c); baja(k + 1, costo + c.costo); ya.pop(); } };
+      // primero quien tiene menos sitios donde ir: así un intento que no resulta se descarta pronto
+      const L = pedidos.map((_, k) => (m >> k & 1 ? CM[k] : C[k])), orden = L.map((_, k) => k).sort((a, b) => L[a].length - L[b].length); if (L.some((x) => !x.length)) continue;
+      const baja = (i, costo) => { if (nodos++ > tope || (mejor && costo >= mejor.costo)) return; if (i === n) { mejor = { costo, ya: [...ya] }; return; }
+        for (const c of L[orden[i]]) { if (ya.some((q) => q && (q.k === c.k || choque(c.cajas, q.cajas)))) continue; ya[orden[i]] = c; baja(i + 1, costo + c.costo); ya[orden[i]] = null; } };
       baja(0, 0); if (mejor) return mejor.ya.map((c) => Object.assign([c.x, c.y], { mudo: Boolean(c.mudo), fuera, limpio: true })); }
   }
   const puestos = []; return pedidos.map((p) => { const c = alLado(p, { personas, agentes: puestos, libre, radio }); if (c) puestos.push({ x: c[0], y: c[1], mudo: c.mudo }); return c; });

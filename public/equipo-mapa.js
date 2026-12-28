@@ -8,9 +8,9 @@
 // de esa sala (LUGARES, en iso-mapa.js); y el que no dice nada ni está escuchando, apagado en su escritorio del Equipo.
 // Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
 // Todo texto que viene del servidor entra con textContent.
-import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js'; import { alLado, reparte, tapa } from './equipo-sitios.js';
+import { preparaMundo, componer, pintaAgua, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js'; import { alLado, reparte, tapa } from './equipo-sitios.js';
 import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LUGARES, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
-const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'];
+const OX = 118, OY = 70, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'];
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };
 const corto = (n) => String(n ?? '').trim().split(/\s+/)[0] || '?', reloj = (s) => new Date(s).toTimeString().slice(0, 5);
@@ -24,11 +24,11 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   // ---------- los nodos: se crean una vez y se reusan
   const lienzo = h('canvas', { class: 'iso-lienzo', width: ANCHO, height: ALTO, tabindex: '0', 'aria-label': 'Mapa de la oficina. Muévete con las flechas o WASD, o toca una sala.' });
   const g = lienzo.getContext('2d'), capa = h('div', { class: 'iso-capa' });
-  const letreros = SALAS.map((s) => { const b = h('button', { type: 'button', class: `iso-letrero${s.suelto ? ' suelto' : ''}`, 'data-sala': s.id, onclick: () => irASala(s.id) }, h('b', null), h('span', null, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('em', null))); const [x, y, z] = s.letrero; Object.assign(b.style, enPantalla(x, y, z + (s.suelto ? 0 : 4))); return b; });
+  const letreros = SALAS.map((s) => { const b = h('button', { type: 'button', class: `iso-letrero${s.suelto ? ' suelto' : ''}${s.flecha ? ' flecha' : ''}`, 'data-sala': s.id, onclick: () => irASala(s.id) }, h('b', null), h('span', null, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('em', null))); const [x, y, z] = s.letrero; Object.assign(b.style, enPantalla(x, y, z + (s.suelto ? 0 : 4))); return b; });
   const mapa = h('div', { class: 'iso-mapa' }, lienzo, capa);
   const titulo = h('span', { class: 'px' }), cuantos = h('span', { class: 'iso-cuantos' }), pastilla = h('button', { type: 'button', class: 'iso-estado', title: 'Tu estado: quién lo dejó así y hasta cuándo', onclick: () => (globo.hidden || globo.dataset.de !== 'estado' ? verEstado() : cierraGlobo()) }, h('i', { class: 'iso-pto' }), h('span', { role: 'status' }), h('small', null));
   const cab = h('div', { class: 'iso-cab' }, h('h1', null, titulo, cuantos), pastilla);
-  const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'quincho', 'patio', 'studio', 'soporte', 'equipo'].map((id) => h('button', { type: 'button', 'data-sala': id, onclick: () => irASala(id) }, h('i', { class: 'iso-pto', estilo: { background: colorSala(id) } }), h('b', null))));
+  const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'reunion', 'quincho', 'patio', 'piscina', 'gym', 'studio', 'soporte', 'equipo'].map((id) => h('button', { type: 'button', 'data-sala': id, onclick: () => irASala(id) }, h('i', { class: 'iso-pto', estilo: { background: colorSala(id) } }), h('b', null))));
   const pista = h('span', null), globo = h('div', { class: 'iso-globo', role: 'dialog', hidden: true });
   const izq = h('section', { class: 'iso-izq', 'aria-label': 'La oficina' }, cab, mapa, atajos, h('p', { class: 'iso-ayuda' }, h('span', { class: 'con-teclado' }, 'Muévete con las flechas o WASD · '), pista), globo);
   const sala = creaSala(), raiz = h('div', { class: 'iso eq-iso' }, izq, sala.nodo);
@@ -52,11 +52,24 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   }
   function cuadro() {
     if (!M) { M = preparaMundo(OX, OY); poneToques(); }
-    const P = componer(M, gente(), asando ? quieto ? 0.6 : (performance.now() - asando) / 1000 : null); g.putImageData(M.P.img, 0, 0);
+    const P = componer(M, gente(), asando ? quieto ? 0.6 : (performance.now() - asando) / 1000 : null, quieto ? 0 : performance.now() / 1000); g.putImageData(M.P.img, 0, 0);
     for (const r of P) {
       if (r.id.startsWith('p:')) { const el = placas.get(r.id.slice(2)); if (el) { el.style.left = pc(r.x + r.w / 2, ANCHO); el.style.top = pc(r.y - 3, ALTO); } }
       else { const b = botones.get(r.id.slice(2)); if (b) Object.assign(b.style, { left: pc(r.x - 2, ANCHO), top: pc(r.y, ALTO), width: pc(r.w + 4, ANCHO), height: pc(r.h - 2, ALTO) }); }
     }
+    despeja();
+  }
+  // Dos personas juntas (en la mesa de Reunión, en las reposeras) tendrían una placa encima de la otra. Las que se pisan se apilan hacia arriba, sin la hora, y solo la de más abajo apunta a su persona.
+  // Se mide solo cuando algo cambió: dónde están, qué dicen o el ancho del mapa.
+  let firmaP = '';
+  function despeja() {
+    const L = [...placas.values()].filter((el) => el.style.left), f = `${capa.clientWidth}|${L.map((el) => `${el.style.left}${el.style.top}${el.textContent}`).join('|')}`; if (f === firmaP) return; firmaP = f;
+    for (const el of L) { el.classList.remove('junta', 'sube'); el.style.removeProperty('--sube'); } if (L.length < 2 || !capa.clientWidth) return;
+    const caja = (el) => { const r = el.getBoundingClientRect(); return { el, l: r.left, r: r.right, t: r.top, b: r.bottom }; }, pisa = (a, b) => a.l < b.r + 6 && b.l < a.r + 6 && a.t < b.b + 6 && b.t < a.b + 6;   // 6: el borde oscuro de cada una
+    let C = L.map(caja); const J = C.filter((a) => C.some((b) => b !== a && pisa(a, b))); if (!J.length) return;
+    for (const a of J) a.el.classList.add('junta'); C = L.map(caja); const puestas = [];
+    for (const a of C.sort((x, y) => y.b - x.b)) { let sube = 0; for (let n = 0; n < 12; n++) { const q = puestas.find((b) => pisa({ ...a, t: a.t - sube, b: a.b - sube }, b)); if (!q) break; sube = a.b - q.t + 8; }
+      if (sube) { a.el.classList.add('sube'); a.el.style.setProperty('--sube', `${Math.round(sube)}px`); } puestas.push({ ...a, t: a.t - sube, b: a.b - sube }); }
   }
   // las placas (el nombre sobre cada persona) y los botones de los agentes: se rehacen solo cuando cambia quién está
   function rehace() {
@@ -80,12 +93,13 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       const el = placas.get(a.id); if (!el) continue; const s = salaEn(a.x, a.y) ?? laSala('lobby'), v = a.f.avatar, suyo = v.sala === s.id && !a.mio, mot = suyo && v.motivo ? v.motivo : '';
       const hs = a.hasta && Date.parse(a.hasta) > Date.now() && (s.id === 'focus' || suyo) ? reloj(a.hasta) : '', t = mot ? `${mot}${hs ? ` hasta las ${hs}` : ''}` : `${estadoSala(s.id)}${hs ? ` · hasta las ${hs}` : ''}`, desde = suyo && v.desde ? `desde las ${reloj(v.desde)}` : '';
       // sobre su cabeza cabe poco: el cartel en una línea y, debajo, las horas («de 17:05 a 17:30», o «desde las 17:05»). La frase entera va en tu estado (arriba) y al tocar a alguien en «En línea».
-      const horas = hs ? (desde ? `de ${reloj(v.desde)} a ${hs}` : `hasta las ${hs}`) : desde; a.dice = `${t} · ${nombreSala(s.id)}${desde ? ` · ${desde}` : ''}`;
+      const horas = hs ? (desde ? `de ${reloj(v.desde)} a ${hs}` : `hasta las ${hs}`) : desde; const corto = s.solo && (!mot || mot === estadoSala(s.id)) ? t : `${t} · ${nombreSala(s.id)}`; a.dice = `${corto}${desde ? ` · ${desde}` : ''}`;   // Reunión, Piscina y Gym se nombran solas: «En reunión», no «En reunión · Reunión»
       el.children[1].replaceChildren(h('i', { class: 'iso-pto', estilo: { background: colorSala(s.id) } }), mot || estadoSala(s.id)); el.lastChild.textContent = a.f.enLinea || a === yoa ? horas : 'sin la oficina abierta';
-      if (a === yoa) { pastilla.children[1].textContent = `${t} · ${nombreSala(s.id)}`; pastilla.lastChild.textContent = desde ? `· ${desde}` : ''; pastilla.firstChild.style.background = colorSala(s.id); pastilla.style.borderColor = colorSala(s.id);
+      if (a === yoa) { pastilla.children[1].textContent = corto; pastilla.lastChild.textContent = desde ? `· ${desde}` : ''; pastilla.firstChild.style.background = colorSala(s.id); pastilla.style.borderColor = colorSala(s.id);
         letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button[data-sala]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
         if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); } }
     }
+    despeja();
     toques.forEach((b, id) => { const de = O.get(id); b.classList.toggle('ocupado', Boolean(de)); b.setAttribute('aria-disabled', String(Boolean(de))); if (b.dataset.texto) b.title = de ? `Ocupado: ahí está ${de}` : b.dataset.texto; });
     const n = [...G.values()].filter((a) => a.f.enLinea).length, ag = [...R.values()].filter((r) => r.escucha || r.estado).length;
     cuantos.textContent = `${n} en línea${ag ? ` · ${ag} ${ag === 1 ? 'agente' : 'agentes'}` : ''}`; sala.linea();
@@ -224,7 +238,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function fuera(id) { if (!G.has(id)) return; quita(id); rehace(); cuadro(); pintaEstado(); }
 
   // ---------- las cosas que se tocan: los asientos, los computadores de Focus, la cafetera y la parrilla
-  const PISTA = { focus: 'toca un computador para decir hasta qué hora', quincho: 'toca la cafetera, la parrilla o una silla', patio: 'toca una reposera' };
+  const PISTA = { focus: 'toca un computador para decir hasta qué hora', quincho: 'toca la cafetera, la parrilla o una silla', patio: 'toca una reposera', piscina: 'toca el agua, el flotador o una reposera', reunion: 'toca una silla', gym: 'toca el rack, las mancuernas o la banca' };
   const mueble = (t) => M.piezas.find((z) => z.m?.tipo === t).m, toques = new Map();
   const COSAS = {
     cafetera: { texto: 'Servirte un café', corto: 'Café', sala: 'quincho', hace: () => { const a = yoA(), m = mueble('barra'); irA(a, junto(m.x + 0.6, m.y + 1.2), true, () => { a.mano = 'taza'; avisa('Un café para ti'); }); } },
@@ -234,12 +248,14 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function poneToques() {
     const pon = (z, id, texto, hace, clase = '') => { const b = h('button', { type: 'button', class: `iso-toque ${clase}`, 'aria-label': texto, title: texto, 'data-texto': texto, onclick: () => { hace(); lienzo.focus({ preventScroll: true }); }, estilo: { left: pc(z.x, ANCHO), top: pc(z.y, ALTO), width: pc(z.w, ANCHO), height: pc(z.hh, ALTO) } }); toques.set(id, b); capa.insertBefore(b, capa.firstChild); };
     const de = (t) => M.piezas.filter((z) => z.m?.tipo === t), asientoDe = (z) => ASIENTOS.find((a) => a.x >= z.m.x && a.x < z.m.x + (z.m.tipo === 'reposera' ? 2.4 : 1.8) && Math.abs(a.y - z.m.y) < 0.9);
-    const L = [...de('respaldo'), ...de('reposera')].map((z) => [z, asientoDe(z)]).filter(([, a]) => a).map(([z, a]) => [z, a.id, a.sala === 'patio' ? 'Recostarte en la reposera' : 'Sentarte acá', () => sienta(yoA(), a.id, true)]);
+    const L = [...de('respaldo'), ...de('reposera')].map((z) => [z, asientoDe(z)]).filter(([, a]) => a).map(([z, a]) => [z, a.id, a.pose === 'reposera' ? 'Recostarte en la reposera' : 'Sentarte acá', () => sienta(yoA(), a.id, true)]);
+    for (const [id, texto] of [['nado-1', 'Nadar'], ['nado-2', 'Nadar']]) { const a = elAsiento(id), P = M.P; L.push([{ x: P.sx(a.x, a.y) - 13, y: P.sy(a.x, a.y) - 9, w: 26, hh: 18 }, id, texto, () => sienta(yoA(), id, true)]); }
+    for (const [t, id, texto] of [['flotador', 'flotador', 'Subirte al flotador'], ['rack', 'sentadilla', 'Hacer sentadillas'], ['mancuernas', 'mancuernas', 'Tomar las mancuernas'], ['banca', 'banca', 'Usar la banca']]) L.push([de(t)[0], id, texto, () => sienta(yoA(), id, true)]);
     for (const z of de('puesto').filter((p) => p.m.y < 6)) { const a = ASIENTOS.find((q) => q.sala === 'focus' && Math.abs(q.x - 0.5 - z.m.x) < 0.1); L.push([z, `pc-${a.id}`, 'Computador: hasta qué hora estás en Focus', () => computador(a.id)]); }
     L.push([de('barra')[0], 'cafetera', COSAS.cafetera.texto, COSAS.cafetera.hace], [de('parrilla')[0], 'parrilla', COSAS.parrilla.texto, COSAS.parrilla.hace]);
     L.sort((a, b) => M.piezas.indexOf(b[0]) - M.piezas.indexOf(a[0])).forEach((x) => pon(...x));
   }
-  function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); atajos.scrollLeft = 0; }
+  function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); const actual = [...atajos.children].find((b) => b.dataset.sala === id); requestAnimationFrame(() => { atajos.scrollLeft = atajos.querySelector('.cosa') || !actual ? 0 : actual.offsetLeft - 10; }); }   // la sala donde estás queda a la vista
   function humea() { asando = performance.now(); const sigue = () => { if (!asando) return; if (performance.now() - asando > 7000) asando = 0; if (!andando) cuadro(); if (asando) setTimeout(sigue, quieto ? 7100 : 80); }; sigue(); }
   function abreGlobo(t, ...hijos) { delete globo.dataset.de; globo.setAttribute('aria-label', t); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, t), ...hijos.filter(Boolean)); globo.hidden = false; }
   function cierraGlobo() { globo.hidden = true; globo.replaceChildren(); }
@@ -265,12 +281,15 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     const a = f.avatar, POR = { quieto: 'Salió solo: no tocas la oficina hace rato.', libre: 'Salió solo: nada te ocupa el tiempo.' };
     const quien = mio.fuente === 'mano' ? `Lo elegiste tú${mio.vence ? `. Manda hasta las ${reloj(mio.vence)}` : ''}.` : mio.fuente === 'agente' ? `Lo puso ${mio.quien ?? 'tu agente'}${a.hasta ? `, hasta las ${reloj(a.hasta)}` : ''}.` : POR[mio.regla] ?? 'Salió solo.';
     const llave = h('input', { type: 'checkbox', checked: mio.agenteMueve !== false, onchange: (e) => cambiaEstado({ agenteMueve: e.target.checked }) });
-    abreGlobo('Tu estado', h('p', { class: 'iso-de' }, h('b', null, `${a.motivo || estadoSala(a.sala)} · ${nombreSala(a.sala)}`), a.desde && h('span', null, `Desde las ${reloj(a.desde)}. `), h('span', null, quien)),
+    abreGlobo('Tu estado', h('p', { class: 'iso-de' }, h('b', null, laSala(a.sala)?.solo && (!a.motivo || a.motivo === estadoSala(a.sala)) ? estadoSala(a.sala) : `${a.motivo || estadoSala(a.sala)} · ${nombreSala(a.sala)}`), a.desde && h('span', null, `Desde las ${reloj(a.desde)}. `), h('span', null, quien)),
       mio.fuente === 'mano' && h('button', { type: 'button', class: 'boton chico', onclick: () => cambiaEstado({ suelta: true }) }, 'Soltar: que siga solo'),
       h('label', { class: 'iso-llave' }, llave, h('span', null, 'Mi agente puede moverme')),
       h('p', { class: 'iso-nota' }, 'Lo que eliges a mano manda por 60 minutos. Después, lo que diga tu agente y, si no dice nada, sales al Patio cuando llevas un rato sin tocar la oficina. Tu estado lo ve todo el equipo.'));
     globo.dataset.de = 'estado';
   }
+  // el agua se mueve sola, a 6 cuadros por segundo y repintando solo la piscina. Se detiene fuera del mapa, con la pestaña tapada, al caminar (ahí ya se repinta todo) y con «menos movimiento».
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => despeja()).observe(capa);
+  if (!quieto) setInterval(() => { if (!M || andando || document.hidden || !activo()) return; const r = pintaAgua(M, performance.now() / 1000); if (r) g.putImageData(M.P.img, 0, 0, ...r); }, 160);
   setInterval(() => { if (activo() && G.size) pintaEstado(); }, 30000);   // la hora de Focus se borra sola cuando pasa
 
   return { nodo: raiz, hola, persona, fuera, sala: (m) => sala.pon(m, true), oficina(o) { oficina = o; pintaNombres(); pintaEstado(); }, muestra() { if (G.size) { cuadro(); pintaEstado(); } sala.baja(); }, personas: () => [...G.values()].map((a) => a.f) };
@@ -320,7 +339,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       const L = [...G.values()].map((a) => a.f).filter((f) => f.enLinea).sort((a, b) => (a.id === yo.id ? -1 : b.id === yo.id ? 1 : a.nombre.localeCompare(b.nombre))), ag = [...R.values()].filter((r) => r.escucha);
       const firma = `${L.map((f) => f.id + colorDe(f.personaje)).join()}|${ag.map((r) => r.k).join()}`; if (enLinea.dataset.firma === firma) return; enLinea.dataset.firma = firma;
       enLinea.replaceChildren(h('span', null, 'En línea'), ...L.slice(0, 10).map((f) => h('button', { type: 'button', class: 'iso-en', title: f.id === yo.id ? `${f.nombre} (tú)` : f.nombre, 'aria-label': `${f.nombre}: ver dónde está`, onclick: () => avisa(`${f.id === yo.id ? 'Tú' : corto(f.nombre)}: ${G.get(f.id)?.dice ?? 'en la oficina'}`) }, inicial(f.nombre, f.personaje), h('span', { class: 'eq-nom' }, f.id === yo.id ? 'Tú' : corto(f.nombre)))),
-        ag.length ? h('span', { class: 'eq-ag', title: ag.map((r) => `${r.nombre} · de ${G.get(r.pid)?.f.nombre ?? ''}`).join('\n') }, `+ ${ag.length} ${ag.length === 1 ? 'agente' : 'agentes'}`) : null);
+        ag.length ? h('span', { class: 'eq-ag', title: ag.map((r) => `${r.nombre} · de ${G.get(r.pid)?.f.nombre ?? ''}`).join('\n') }, `+ ${ag.length} ${ag.length === 1 ? 'agente' : 'agentes'}`) : '');
     }
     async function manda() {
       const t = campo.value.trim(); if (!t || enviando) return; enviando = true; envia.disabled = true;
