@@ -1,6 +1,7 @@
 // La oficina de equipo: quién es quién. Personas, invitaciones, sesiones, credenciales de los agentes y el registro. Diseño y permisos: EQUIPO.md.
 // Todo vive en <OFICINA_DATOS>/equipo (carpeta 700, archivos 600). De claves, invitaciones, sesiones y credenciales solo se guarda la huella.
-//   personas.json      { version, oficina: { nombre, salas, empresa: { por, nombre, cuando } }, personas: [{ id, nombre, rol, estado, clave: { sal, h } | null, recupera, personaje, creada, restablecida?, aviso? }] }
+//   personas.json      { version, oficina: { nombre, salas, empresa: { por, nombre, cuando } }, personas: [{ id, nombre, rol, estado, clave: { sal, h } | null, recupera, personaje, creada, restablecida?, claveCambiada?, aviso? }] }
+//   conocidos.json     [{ persona, tipo: 'ap' | 'ip', h, cuando }]: los aparatos y las redes desde donde cada persona ya entró bien (solo huellas). No dan acceso: le guardan el turno al entrar.
 //                      recupera: la huella del código de recuperación de esa persona (se le muestra una vez, al crear su clave)
 //   invitaciones.json  [{ h, persona, vence, creada }]            un solo uso
 //   sesiones.json      [{ h, persona, vence, creada }]
@@ -61,7 +62,7 @@ export const activa = (id) => { const p = persona(id); return p?.estado === 'act
 // lo que los demás pueden saber de alguien
 const personajeDe = (p) => limpia(Number.isInteger(p.personaje) ? DE_PARTIDA[p.personaje] : p.personaje);
 export const publica = (p) => ({ id: p.id, nombre: p.nombre, rol: p.rol, personaje: personajeDe(p) });
-// lo que solo ve ella: además, el aviso pendiente (su cuenta se restableció sin su clave ni su código)
+// lo que solo ve ella: además, el aviso pendiente (su clave se cambió con un enlace, su cuenta se restableció, o alguien probó su clave anterior con un enlace)
 export const propia = (p) => ({ ...publica(p), usuario: p.id, aviso: p.aviso ?? null });
 export function quitaAviso(id) { return cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p) delete p.aviso; }); }
 const lideres = (L) => L.filter((p) => p.rol === 'lider' && p.estado !== 'quitada');
@@ -104,11 +105,12 @@ const fallos = new Map(), VENTANA = 15 * 6e4, LENTO = Number(process.env.OFICINA
 const vivos = (k) => { const v = (fallos.get(k) ?? []).filter((t) => Date.now() - t < VENTANA); if (v.length) fallos.set(k, v); else fallos.delete(k); return v; };
 const cuenta = (k) => vivos(k).length;
 // Las credenciales de los agentes van aparte y con más holgura (son de 256 bits: no se adivinan): así un agente anulado que insiste no deja afuera a quienes comparten su conexión.
-const llaves = (tipo, ip, quien) => (tipo === 'credencial' ? [[`cred:${ip}`, 30]] : [[`${tipo}:${ip}:${quien}`, 5], [`${tipo}:ip:${ip}`, 20]]);
+// Un aparato conocido (ya entró bien a esa cuenta y trae su galleta de aparato) tiene su propia cuenta, de 5: lo que hagan otros contra su nombre, o desde su misma red, no lo deja afuera.
+const llaves = (tipo, ip, quien) => (tipo === 'credencial' ? [[`cred:${ip}`, 30]] : tipo === 'aparato' ? [[`ap:${quien}`, 5]] : [[`${tipo}:${ip}:${quien}`, 5], [`${tipo}:ip:${ip}`, 20]]);
 export const frenado = (tipo, ip, quien = '') => llaves(tipo, ip, quien).some(([k, n]) => cuenta(k) >= n);
 // anota el intento y devuelve cómo borrarlo (si al final era bueno)
 function reserva(tipo, ip, quien = '') {
-  const t = Date.now() + Math.random(), K = [...llaves(tipo, ip, quien).map(([k]) => k), ...(tipo === 'credencial' ? [] : [`${tipo}:cuenta:${quien}`, `${tipo}:todos`])];
+  const t = Date.now() + Math.random(), K = [...llaves(tipo, ip, quien).map(([k]) => k), ...(tipo === 'credencial' || tipo === 'aparato' ? [] : [`${tipo}:cuenta:${quien}`, `${tipo}:todos`])];
   for (const k of K) fallos.set(k, [...vivos(k), t]); return () => { for (const k of K) { const v = (fallos.get(k) ?? []).filter((x) => x !== t); if (v.length) fallos.set(k, v); else fallos.delete(k); } };
 }
 const falla = (tipo, ip, quien = '') => { reserva(tipo, ip, quien); };
@@ -173,6 +175,12 @@ function archiva(id, cuando) {
 }
 const NO_VALE = 'Este enlace ya se usó o venció. Pídele uno nuevo a quien lidera la oficina.', MUCHOS = { error: 'Muchos intentos. Espera 15 minutos.', frenado: true };
 const PRUEBA_MAL = 'Esa clave anterior o ese código de recuperación no calzan. Revísalo, o deja el campo vacío para partir de cero.';
+const PRUEBAS = 5, ANULADO = 'Este enlace se anuló: van 5 intentos con una clave anterior o un código que no calzan. Pide un enlace nuevo a quien lidera.';
+// suma (o resta) una prueba al enlace y devuelve cuántas van; null si el enlace ya no existe
+function cuentaPrueba(h, d) { const L = lee('invitaciones.json', []) ?? [], x = L.find((i) => i.h === h); if (!x) return null; x.pruebas = Math.max(0, (x.pruebas ?? 0) + d); guarda('invitaciones.json', L); return x.pruebas; }
+function anulaEnlace(h, id) { guarda('invitaciones.json', (lee('invitaciones.json', []) ?? []).filter((i) => i.h !== h)); registra('enlace-anulado', { quien: id, por: 'pruebas' }); }
+// la persona se entera al entrar: alguien probó su clave anterior o su código con un enlace nuevo (pudo ser ella)
+function avisaIntento(id) { const cuando = sello(); cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p) p.aviso = { ...(p.aviso ?? { que: 'intentos', cuando }), intentos: (p.aviso?.intentos ?? 0) + 1, ultimo: cuando }; }); }
 // prueba: (solo si ya tenía clave) su clave anterior o su código de recuperación. Devuelve además el código de recuperación nuevo: se muestra una sola vez.
 export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
   if (frenado('invitacion', ip)) return MUCHOS;
@@ -186,9 +194,11 @@ export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
     if (tenia && trae) {
       if (prueba.length > 200) return { error: PRUEBA_MAL }; if (frenado('prueba', ip, id)) return MUCHOS;
       const suelta = reserva('prueba', ip, id); if (!(await calma('prueba', id))) { suelta(); return LLENO; }
+      // cada enlace aguanta 5 pruebas malas y se anula: con él no se adivina la clave anterior de nadie. Se cuenta antes de probar (dos a la vez no pasan las dos) y se avisa a la persona.
+      const van = cuentaPrueba(i.x.h, 1); if (van == null) return { error: NO_VALE }; if (van > PRUEBAS) { anulaEnlace(i.x.h, id); return { error: ANULADO }; }
       const c = soloLetras(prueba), ok = (c.length === 20 && i.p.recupera && igual(huella(c), i.p.recupera)) || igual(await scrypt(prueba.trim(), i.p.clave.sal), i.p.clave.h);
-      if (!ok) { registra('prueba-no-vale', { quien: id }); return { error: PRUEBA_MAL }; }
-      suelta(); conserva = true;
+      if (!ok) { registra('prueba-no-vale', { quien: id, van }); avisaIntento(id); if (van >= PRUEBAS) { anulaEnlace(i.x.h, id); return { error: ANULADO }; } return { error: `${PRUEBA_MAL} Te quedan ${PRUEBAS - van} ${PRUEBAS - van === 1 ? 'intento' : 'intentos'} con este enlace.` }; }
+      suelta(); cuentaPrueba(i.x.h, -1); conserva = true;
     }
     const sal = crypto.randomBytes(16).toString('hex'), h = await scrypt(clave, sal), codigo = alAzar(20), cuando = sello();
     // se gasta acá, de una vez: si dos pedidos llegan juntos, el segundo ya no la encuentra
@@ -198,7 +208,8 @@ export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
       const p = b.personas.find((x) => x.id === id); if (!p || p.estado === 'quitada') return { error: 'Esa persona ya no está en la oficina.' };
       if (tenia && conserva && p.clave?.h !== i.p.clave.h) return { error: NO_VALE };   // su clave cambió mientras tanto: lo que se probó ya no vale
       p.clave = { sal, h }; p.estado = 'activa'; p.activada ??= cuando; p.recupera = huella(codigo);
-      if (!conserva) { p.restablecida = cuando; p.aviso = { que: 'restablecida', cuando }; }
+      // todo cambio de clave por enlace se avisa a la persona al entrar y queda a la vista del equipo con su fecha, también si conservó su historial
+      if (tenia) { const intentos = p.aviso?.intentos ? { intentos: p.aviso.intentos, ultimo: p.aviso.ultimo } : {}; if (conserva) { p.claveCambiada = cuando; p.aviso = { que: 'clave-cambiada', cuando, ...intentos }; } else { p.restablecida = cuando; delete p.claveCambiada; p.aviso = { que: 'restablecida', cuando, ...intentos }; } }
     });
     if (r.error) return r;
     guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== id));
@@ -207,10 +218,20 @@ export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
       for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k);
       registra('restablecida', { quien: id, archivados: n });
     }
-    registra('clave-creada', { quien: id, ...(tenia ? { conserva } : {}) });
-    return { persona: id, galleta: nuevaSesion(id, publico), codigo: enGrupos(codigo), tenia, restablecida: tenia && !conserva };
+    registra('clave-creada', { quien: id, ...(tenia ? { conserva } : {}) }); olvida(id); recuerda('ip', id, ip);   // los aparatos de antes dejan de ser conocidos: parte de nuevo desde este
+    return { persona: id, galleta: [nuevaSesion(id, publico), nuevoAparato(id, publico)], codigo: enGrupos(codigo), tenia, restablecida: tenia && !conserva };
   } catch (e) { if (e.lleno) return LLENO; throw e; }
 }
+
+// ---------- aparatos y redes que ya entraron bien: se les guarda el turno (no hacen la fila de los desconocidos ni comparten su cuenta de intentos)
+const galletaAparato = (publico) => (publico ? '__Host-oficina-equipo-aparato' : `oficina-equipo-aparato-${PUERTO}`);
+const hc = (tipo, id, valor) => huella(`${tipo}:${id}:${valor}`);
+const conoce = (tipo, id, valor) => { const h = hc(tipo, id, valor); return (lee('conocidos.json', []) ?? []).some((c) => c.persona === id && c.tipo === tipo && igual(c.h, h)); };
+function recuerda(tipo, id, valor) { const L = lee('conocidos.json', []) ?? [], h = hc(tipo, id, valor); if (L.some((c) => c.persona === id && c.tipo === tipo && c.h === h)) return; const suyos = L.filter((c) => c.persona === id && c.tipo === tipo).slice(-7); guarda('conocidos.json', [...L.filter((c) => !(c.persona === id && c.tipo === tipo)), ...suyos, { persona: id, tipo, h, cuando: sello() }]); }
+const olvida = (id) => { const L = lee('conocidos.json', []) ?? []; if (L.some((c) => c.persona === id)) guarda('conocidos.json', L.filter((c) => c.persona !== id)); };
+// la galleta de aparato que trae el pedido (o ''), y una nueva para quien acaba de entrar bien
+export function aparatoDe(req, publico) { const n = galletaAparato(publico), c = (req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(`${n}=`))?.slice(n.length + 1); return c && /^[A-Za-z0-9_-]{43}$/.test(c) ? c : ''; }
+function nuevoAparato(id, publico) { const t = crypto.randomBytes(32).toString('base64url'); recuerda('ap', id, t); return `${galletaAparato(publico)}=${t}; Path=/; HttpOnly; ${publico ? 'Secure; SameSite=Lax' : 'SameSite=Strict'}; Max-Age=${365 * 86400}`; }
 
 // ---------- sesiones de las personas (la página)
 export const galleta = (publico) => (publico ? '__Host-oficina-equipo' : `oficina-equipo-${PUERTO}`);
@@ -220,16 +241,19 @@ function nuevaSesion(id, publico) {
   const suyas = L.filter((s) => s.persona === id).slice(-4), otras = L.filter((s) => s.persona !== id);   // hasta 5 aparatos por persona
   guarda('sesiones.json', [...otras, ...suyas, { h: huella(t), persona: id, vence: Date.now() + 30 * DIA, creada: sello() }]); return receta(publico, t, 30 * 86400);
 }
-export async function entra(usuario, clave, ip, publico) {
+// aparato: la galleta de aparato que trae el pedido (aparatoDe). Devuelve { galleta } (la de sesión y, si el aparato es nuevo, la suya), { frenado, corto? } o {}.
+export async function entra(usuario, clave, ip, publico, aparato = '') {
   const u = typeof usuario === 'string' ? usuario.trim().toLowerCase() : '', k = esUsuario(u) ? u : 'otro';
-  if (frenado('entrar', ip, k)) return { frenado: true };
-  const suelta = reserva('entrar', ip, k);   // el intento se cuenta antes de probarlo; si la clave es la buena, se descuenta
+  // ¿viene de un aparato o de una red desde donde esa persona ya entró bien? El aparato cuenta aparte; los dos se saltan la fila de los desconocidos.
+  const ap = aparato && k !== 'otro' && conoce('ap', k, aparato) ? hc('ap', k, aparato).slice(0, 16) : null, suyo = Boolean(ap) || (k !== 'otro' && conoce('ip', k, ip)), [tipo, quien] = ap ? ['aparato', ap] : ['entrar', k];
+  if (frenado(tipo, ip, quien)) return { frenado: true };
+  const suelta = reserva(tipo, ip, quien);   // el intento se cuenta antes de probarlo; si la clave es la buena, se descuenta
   try {
-    if (!(await calma('entrar', k))) { suelta(); return { frenado: true, corto: true }; }
+    if (!suyo && !(await calma('entrar', k))) { suelta(); return { frenado: true, corto: true }; }
     const p = esUsuario(u) ? activa(u) : null, ok = typeof clave === 'string' && clave.length <= 200;
     // sin esa persona se calcula igual, con una sal cualquiera: así no se nota quién existe
-    const h = ok ? await scrypt(clave, p?.clave?.sal ?? '00000000000000000000000000000000') : null, q = p ? activa(p.id) : null;   // se mira de nuevo: pudo salir o cambiar su clave mientras tanto
-    if (q?.clave && h && q.clave.sal === p.clave?.sal && igual(h, q.clave.h)) { suelta(); registra('entra', { quien: q.id }); return { galleta: nuevaSesion(q.id, publico) }; }
+    const h = ok ? await scrypt(clave, p?.clave?.sal ?? '00000000000000000000000000000000', suyo) : null, q = p ? activa(p.id) : null;   // se mira de nuevo: pudo salir o cambiar su clave mientras tanto
+    if (q?.clave && h && q.clave.sal === p.clave?.sal && igual(h, q.clave.h)) { suelta(); registra('entra', { quien: q.id }); recuerda('ip', q.id, ip); return { galleta: [nuevaSesion(q.id, publico), ...(ap ? [] : [nuevoAparato(q.id, publico)])] }; }
   } catch (e) { suelta(); if (e.lleno) return { frenado: true, corto: true }; throw e; }
   registra('clave-no-vale', { usuario: k }); return {};
 }
@@ -248,12 +272,12 @@ export function quitar(id, por = 'líder') {
   const r = cambia((b) => {
     const p = b.personas.find((x) => x.id === id); if (!p || p.estado === 'quitada') return { error: 'Esa persona no está en la oficina.' };
     if (p.rol === 'lider' && lideres(b.personas).length < 2) return { error: 'Es la única persona que lidera: antes nombra a otra.' };
-    p.estado = 'quitada'; p.clave = null; p.quitada = sello();
+    p.estado = 'quitada'; p.clave = null; p.quitada = sello(); delete p.aviso;
   });
   if (r.error) return r;
   guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== id)); guarda('invitaciones.json', (lee('invitaciones.json', []) ?? []).filter((s) => s.persona !== id));
   guarda('agentes.json', (lee('agentes.json', []) ?? []).map((a) => (a.persona === id ? { ...a, h: null, anulada: sello() } : a)));
-  for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k);
+  for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k); olvida(id);
   registra('quitar', { por, sobre: id }); return { ok: true };
 }
 export function cambiaRol(id, rol, por = 'líder') {
@@ -268,9 +292,9 @@ export function cambiaRol(id, rol, por = 'líder') {
 // cómo se ve en el mapa: cada persona cambia solo el suyo (ella desde la página, o su agente). textos: ['polera=verde', …]
 export function ponPersonaje(id, textos) { const r = revisa(textos); if (r.error) return r; let nuevo = null; const x = cambia((b) => { const p = b.personas.find((y) => y.id === id); if (!p) return { error: 'No está.' }; p.personaje = nuevo = limpia({ ...personajeDe(p), ...r.cambios }); }); return x?.error ? x : { personaje: nuevo, cambios: r.cambios }; }
 // lo que ve quien lidera: además, si la invitación sigue viva
-export function lista() { const I = lee('invitaciones.json', []) ?? []; return personas().filter((p) => p.estado !== 'quitada').map((p) => ({ ...publica(p), estado: p.estado, restablecida: p.restablecida ?? null, invitacion: I.find((i) => i.persona === p.id && i.vence > Date.now())?.vence ?? null })); }
+export function lista() { const I = lee('invitaciones.json', []) ?? []; return personas().filter((p) => p.estado !== 'quitada').map((p) => ({ ...publica(p), estado: p.estado, restablecida: p.restablecida ?? null, claveCambiada: p.claveCambiada ?? null, invitacion: I.find((i) => i.persona === p.id && i.vence > Date.now())?.vence ?? null })); }
 // lo que ve el resto del equipo de cada cuenta: quién es y, si su cuenta se restableció sin su clave ni su código, cuándo
-export const aLaVista = () => personas().filter((p) => p.estado === 'activa').map((p) => ({ ...publica(p), restablecida: p.restablecida ?? null }));
+export const aLaVista = () => personas().filter((p) => p.estado === 'activa').map((p) => ({ ...publica(p), restablecida: p.restablecida ?? null, claveCambiada: p.claveCambiada ?? null }));
 
 // ---------- los agentes: una credencial por agente, ligada a su persona. Acá solo queda su huella (256 bits al azar: no hace falta scrypt).
 const esAgenteId = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
@@ -291,8 +315,14 @@ const palabras = (t, uno = 'i') => String(t).normalize('NFKD').replace(/\p{M}/gu
 export function nombreDeAgenteOk(nombre, pid) {
   if (/[·•∙⋅‧・|:;<>\[\]{}«»"]/u.test(nombre)) return 'El nombre del agente va sin puntos medios, dos puntos ni corchetes.';
   if ([...nombre.normalize('NFKD')].some((c) => /\p{L}/u.test(c) && !/\p{Script=Latin}/u.test(c))) return 'El nombre del agente va con letras de nuestro alfabeto.';
-  const mias = new Set(palabras(persona(pid)?.nombre ?? '')), ajenas = new Set(personas().filter((p) => p.id !== pid && p.estado !== 'quitada').flatMap((p) => [...palabras(p.nombre), p.id]).filter((w) => w.length >= 3 && !mias.has(w)));
-  for (const w of [...palabras(nombre), ...palabras(nombre, 'l')]) { if (CARGOS.has(w)) return `Un agente no puede llamarse «${w}»: se confundiría con un cargo de la oficina.`; if (ajenas.has(w)) return 'Ese nombre se confunde con el de otra persona de la oficina. Elige otro.'; }
+  const otras = personas().filter((p) => p.id !== pid && p.estado !== 'quitada'), mias = new Set(palabras(persona(pid)?.nombre ?? '')), ajenas = new Set(otras.flatMap((p) => [...palabras(p.nombre), p.id]).filter((w) => w.length >= 3 && !mias.has(w)));
+  const enteros = otras.map((p) => palabras(p.nombre).join('')).filter((w) => w.length >= 4), CONFUNDE = 'Ese nombre se confunde con el de otra persona de la oficina. Elige otro.';
+  // Se compara también sin espacios y partiendo donde cambia a mayúscula: «Ma rta», «M-a-r-t-a» y «MartaUno» son «Marta» para quien lee.
+  for (const uno of ['i', 'l']) {
+    const T = palabras(String(nombre).replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2'), uno), junto = T.join('');
+    for (let i = 0; i < T.length; i++) for (let j = i + 1, w = ''; j <= T.length && j - i <= 12; j++) { w += T[j - 1]; if (CARGOS.has(w)) return `Un agente no puede llamarse «${w}»: se confundiría con un cargo de la oficina.`; if (ajenas.has(w)) return CONFUNDE; }
+    if (enteros.some((w) => junto.includes(w)) || [...ajenas].some((w) => w.length >= 4 && junto.includes(w))) return CONFUNDE;
+  }
   return null;
 }
 // el agente cambia el código por su credencial. Si ese agente ya existía, la credencial anterior deja de servir.

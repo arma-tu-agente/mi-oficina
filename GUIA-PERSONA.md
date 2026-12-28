@@ -60,6 +60,7 @@ Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
 ## Si algo falla
 
 - **Olvidaste tu clave:** pídele un enlace nuevo a quien lidera y ábrelo con tu código de recuperación: sigues con tu chat y tus cards. Sin el código (ni tu clave anterior), tu cuenta parte de cero: lo anterior se archiva, y conectas a tu agente de nuevo.
+- **Al entrar ves «Tu clave se cambió con un enlace» o «Alguien probó tu clave anterior»:** la oficina te avisa de todo lo que pase con un enlace nuevo a tu nombre. Si no fuiste tú, avísale al equipo.
 - **Al entrar ves «Tu cuenta se restableció» y no fuiste tú:** otra persona abrió un enlace nuevo a tu nombre. No leyó nada tuyo, pero avísale al equipo, pide otro enlace y crea tu clave tú.
 - **«Esa credencial ya no sirve»:** pide otro código y repite el paso 4.
 - **Tu agente aparece dormido (zzz):** dejó de escuchar. Dile «vuelve a escuchar en la oficina».

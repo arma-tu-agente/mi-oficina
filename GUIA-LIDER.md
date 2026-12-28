@@ -70,7 +70,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 - **Con su código de recuperación** (o su clave anterior): sigue con su chat, sus cards y sus agentes.
 - **Sin ninguno de los dos:** su cuenta parte de cero. Lo anterior se archiva y no se ve en la página, sus agentes se desconectan (los conecta de nuevo con un código) y su cuenta queda marcada como «restablecida», con la fecha, a la vista de todo el equipo.
 
-Por eso el enlace nuevo no te sirve para leer el chat de nadie: si lo abres tú, encuentras una cuenta vacía, y la persona se entera al entrar.
+Por eso el enlace nuevo no te sirve para leer el chat de nadie: si lo abres tú, encuentras una cuenta vacía, y la persona se entera al entrar. Tampoco sirve para adivinar su clave anterior: a los 5 intentos el enlace se anula y ella ve cuántas veces se probó. Todo cambio de clave con un enlace queda con su fecha a la vista del equipo.
 
 ## Lo mismo, desde la terminal
 

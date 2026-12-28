@@ -125,7 +125,7 @@ function creaEquipo() {
         h('button', { type: 'button', class: 'boton suave chico', onclick: async () => { const r = await pide('/api/equipo/reinvitar', { id: p.id }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); muestraEnlace(r.d, `Enlace nuevo para ${p.nombre}`); trae(); } }, 'Enlace nuevo'),
         h('button', { type: 'button', class: 'boton suave chico', onclick: async () => { const r = await pide('/api/equipo/rol', { id: p.id, rol: p.rol === 'lider' ? 'equipo' : 'lider' }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); trae(); } }, p.rol === 'lider' ? 'Pasar a equipo' : 'Que también lidere'),
         h('button', { type: 'button', class: 'boton suave chico eq-quitar', onclick: (e) => { const b = e.currentTarget; if (b.dataset.seguro) return quitar(p); b.dataset.seguro = '1'; b.textContent = `¿Quitar a ${corto(p.nombre)}? Toca de nuevo`; setTimeout(() => { delete b.dataset.seguro; b.textContent = 'Quitar su acceso'; }, 4000); } }, 'Quitar su acceso')) : null;
-      return h('article', { class: `eq-persona${f?.enLinea ? ' eq-viva' : ''}` }, monito(p.personaje), h('div', null, h('h3', null, p.nombre, p.id === yo.id ? h('small', null, ' (tú)') : null), h('p', { class: 'menor' }, `${p.rol === 'lider' ? 'Lidera la oficina' : 'Equipo'} · ${est}`), p.restablecida ? h('p', { class: 'eq-restablecida' }, `Cuenta restablecida el ${cuando(p.restablecida)}, sin su clave anterior ni su código`) : null,
+      return h('article', { class: `eq-persona${f?.enLinea ? ' eq-viva' : ''}` }, monito(p.personaje), h('div', null, h('h3', null, p.nombre, p.id === yo.id ? h('small', null, ' (tú)') : null), h('p', { class: 'menor' }, `${p.rol === 'lider' ? 'Lidera la oficina' : 'Equipo'} · ${est}`), p.restablecida ? h('p', { class: 'eq-restablecida' }, `Cuenta restablecida el ${cuando(p.restablecida)}, sin su clave anterior ni su código`) : null, p.claveCambiada ? h('p', { class: 'eq-restablecida' }, `Clave cambiada con un enlace el ${cuando(p.claveCambiada)}`) : null,
         ag.length ? h('p', { class: 'eq-ags' }, ag.map((a) => h('span', { class: a.escucha ? 'escucha' : '' }, h('i', { class: 'pto', 'aria-hidden': 'true' }), a.nombre))) : null, acciones)); }));
   }
   async function quitar(p) { const r = await pide('/api/equipo/quitar', { id: p.id }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); avisa(`Listo: ${p.nombre} ya no entra, y su agente tampoco.`); trae(); }
@@ -201,13 +201,20 @@ function conecta() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && pantalla() === 'oficina') { porLeerSala = 0; pintaBarra(); mapa.muestra(); } });
 setInterval(() => { if (!document.hidden) { franja.trae(); if (pantalla() === 'agente' && chats.actual()) panel.trae(chats.actual()); } }, 30000);
 
-// ---------- el aviso de cuenta restablecida: lo ve la persona al entrar, con la fecha, hasta que lo marca como visto
+// ---------- el aviso de cuenta: lo ve la persona al entrar, con la fecha, hasta que lo marca como visto. Sale por todo cambio de clave hecho con un enlace de quien lidera
+// (conservando su historial o partiendo de cero) y cuando alguien probó su clave anterior o su código con uno de esos enlaces y no calzó.
 function avisoDeCuenta() {
-  const a = yo.aviso; if (!a || a.que !== 'restablecida') return;
+  const a = yo.aviso; if (!a || !['restablecida', 'clave-cambiada', 'intentos'].includes(a.que)) return;
   const b = h('button', { type: 'button', class: 'boton', onclick: async () => { const r = await pide('/api/yo/aviso', {}); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); yo = { ...yo, aviso: null }; $('#modulo').hidden = true; $('#modulo').replaceChildren(); } }, 'Entendido');
-  abreModulo('Tu cuenta se restableció', [h('p', null, `El ${cuando(a.cuando)} alguien creó una clave nueva para tu cuenta con un enlace de quien lidera, sin escribir tu clave anterior ni tu código de recuperación.`),
-    h('p', null, 'Por eso la cuenta partió de cero: tu chat y tus cards de antes quedaron archivados y no se ven acá, y tus agentes se desconectaron (conéctalos de nuevo con un código). Todo el equipo ve esta marca en tu cuenta.'),
-    h('p', { class: 'eq-nota' }, h('b', null, '¿No fuiste tú? '), 'Avísale al equipo: otra persona abrió ese enlace. Pide un enlace nuevo y crea tu clave tú.'), b]);
+  const probaron = a.intentos ? h('p', null, `${a.intentos === 1 ? 'Además, una vez' : `Además, ${a.intentos} veces`} alguien escribió en un enlace nuevo una clave anterior o un código que no eran los tuyos (la última, el ${cuando(a.ultimo)}). Cada enlace se anula a los 5 intentos.`) : null;
+  const noFuiste = (que) => h('p', { class: 'eq-nota' }, h('b', null, '¿No fuiste tú? '), que);
+  if (a.que === 'restablecida') return abreModulo('Tu cuenta se restableció', [h('p', null, `El ${cuando(a.cuando)} alguien creó una clave nueva para tu cuenta con un enlace de quien lidera, sin escribir tu clave anterior ni tu código de recuperación.`),
+    h('p', null, 'Por eso la cuenta partió de cero: tu chat y tus cards de antes quedaron archivados y no se ven acá, y tus agentes se desconectaron (conéctalos de nuevo con un código). Todo el equipo ve esta marca en tu cuenta.'), probaron,
+    noFuiste('Avísale al equipo: otra persona abrió ese enlace. Pide un enlace nuevo y crea tu clave tú.'), b]);
+  if (a.que === 'clave-cambiada') return abreModulo('Tu clave se cambió con un enlace', [h('p', null, `El ${cuando(a.cuando)} se creó una clave nueva para tu cuenta con un enlace de quien lidera, usando tu clave anterior o tu código de recuperación. Tu chat y tus cards siguen igual, y el equipo ve la fecha del cambio en tu cuenta.`), probaron,
+    noFuiste('Entonces otra persona conoce tu clave anterior o tu código y pudo leer tu chat. Avísale al equipo, pide un enlace nuevo, crea tu clave tú y guarda el código nuevo en otro lugar.'), b]);
+  abreModulo('Alguien probó tu clave anterior', [h('p', null, `${a.intentos === 1 ? 'Una vez' : `${a.intentos} veces`}, la última el ${cuando(a.ultimo)}, alguien abrió un enlace nuevo para tu cuenta y escribió una clave anterior o un código que no calzaron. Tu clave no cambió y nadie entró.`),
+    h('p', null, 'Cada enlace se anula a los 5 intentos.'), noFuiste('Avísale al equipo: quien lidera es quien crea esos enlaces.'), b]);
 }
 
 await chats.trae(); pinta(); franja.trae(); conecta(); avisoDeCuenta();

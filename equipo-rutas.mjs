@@ -6,7 +6,7 @@
 //   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · panel · sala · agentes        (alta: con el código, sin credencial)
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs';
+import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { red } from './candado.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
 import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
 
@@ -28,7 +28,8 @@ const largos = new Map();
 export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }) {
   const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
   if (publico && req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
-  const ip = publico ? String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() ?? 'sin').slice(0, 64) || 'sin' : 'local';
+  // de qué red viene: una IPv6 cuenta por su /64 (red, en candado.mjs), así rotar direcciones dentro de la misma red no multiplica los intentos
+  const ip = publico ? red(String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() ?? 'sin')) : 'local';
   const origenOk = (hace) => { const o = req.headers.origin, mio = publico ? o === `https://${PUBLICO}` : LOCALES.has(o); if (hace === 'agente') return !o || mio; const s = req.headers['sec-fetch-site']; return mio && (!s || s === 'same-origin'); };
   const no = (codigo, error, extra) => manda(res, codigo, { error }, undefined, extra), irse = (a, galleta) => manda(res, 303, '', HTML, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM });
   if (!V.pasa(`ip:${ip}`, publico ? 600 : 6000, 60000)) return no(429, 'Muchos pedidos. Espera un momento.', { 'Retry-After': '30' });
@@ -71,7 +72,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     let q; try { q = new URLSearchParams(await cuerpo(req, 2048)); } catch (e) { return manda(res, e.codigo ?? 400, pag('No se pudo leer. Prueba de nuevo.'), HTML, { ...FORM, ...(e.codigo === 408 ? { Connection: 'close' } : {}) }); }
     const LLENA = 'La oficina está atendiendo muchos intentos a la vez. Prueba de nuevo en unos segundos.';
     if (ruta === '/entrar') {
-      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico); if (r.frenado) return manda(res, 429, pEntrar(r.corto ? LLENA : 'Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': r.corto ? '5' : '900' });
+      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico, E.aparatoDe(req, publico)); if (r.frenado) return manda(res, 429, pEntrar(r.corto ? LLENA : 'Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': r.corto ? '5' : '900' });
       return r.galleta ? irse('/', r.galleta) : manda(res, 401, pEntrar('Ese usuario o esa clave no son. Prueba de nuevo.'), HTML, FORM);
     }
     const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico, q.get('prueba') ?? '');
@@ -104,10 +105,10 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
 
   // ---------- los dos: el chat común, el avatar, las metas y lo común de la empresa
   if (ruta === '/api/sala') {
-    if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0'; return /^\d{1,9}$/.test(n) ? manda(res, 200, V.deLaSala(Number(n))) : no(400, 'Datos no válidos'); }
+    if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0'; return /^\d{1,9}$/.test(n) ? manda(res, 200, V.deLaSala(Number(n), null, { viejos: u.searchParams.get('viejos') === '1' })) : no(400, 'Datos no válidos'); }
     if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto'], 8192); if (!d || !ritmo('sala', 8, 20000)) return;
     const r = V.escribeEnSala({ persona: yo.persona, agente: yo.agente }, { id: d.id ?? undefined, texto: d.texto }); if (esAgente) V.late(pid, aid);
-    return r.error ? no(r.choque ? 409 : 400, r.error) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+    return r.error ? no(r.choque ? 409 : 400, r.error) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
   }
   if (ruta === '/api/avatar') {
     if (metodo === 'GET') return manda(res, 200, V.ficha(yo.persona));
@@ -187,7 +188,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const s = segundos(), n = u.searchParams.get('desde'); if (s == null || (n != null && !/^\d{1,9}$/.test(n))) return no(400, 'Datos no válidos');
       if (n == null) return manda(res, 200, { hasta: V.sala().total, reinicia: false, mensajes: [] });   // la primera vez parte desde ahora: no le cae toda la historia encima
       // la oficina le dice de quién es cada mensaje: solo lo que escribió SU persona (ella, no un agente) cuenta como instrucción
-      const menos = { persona: pid, agente: aid }, mira = () => { const x = V.deLaSala(Number(n), menos); return { ...x, mensajes: x.mensajes.map((m) => ({ ...m, de_tu_persona: m.de === 'persona' && m.persona === pid })) }; };
+      const menos = { persona: pid, agente: aid }, mira = () => { const x = V.deLaSala(Number(n), menos, { viejos: true }); return { ...x, mensajes: x.mensajes.map((m) => ({ ...m, de_tu_persona: m.de === 'persona' && m.persona === pid })) }; };
       const r = await aguanta(s, () => { const x = mira(); return x.mensajes.length || x.reinicia ? x : null; }); if (r === undefined) return;
       return manda(res, 200, r ?? mira());
     }
@@ -242,7 +243,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0', c = u.searchParams.get('con'); return /^\d{1,9}$/.test(n) && mio(c) ? manda(res, 200, { ahora: sello(), ...nuevos(Number(n), c, chatDe(pid)) }) : no(400, 'Datos no válidos'); }
     if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto', 'con'], 16384); if (!d || !ritmo('msj', 40, 60000)) return;
     const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || !texto || d.texto.length > MAX || !mio(d.con)) return no(400, 'Datos no válidos');
-    const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+    const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
   }
   // el panel de cada uno de sus agentes y sus respuestas a las cards
   const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };

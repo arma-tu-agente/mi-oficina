@@ -34,7 +34,7 @@ describe('1 · el enlace nuevo de quien lidera no abre el historial privado', ()
     let ri = await marta.post('/api/equipo/reinvitar', { id: 'carla' }), token = ri.json.enlace.split('#')[1];
     const mala = navegador(o); assert.equal((await mala.unirse(token, 'clave-nueva-de-carla', 'ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ')).status, 400, 'una prueba que no es se rechaza'); assert.equal((await carla.get('/api/yo')).status, 200, 'y no cambia nada');
     const c2 = navegador(o); assert.equal((await c2.unirse(token, 'clave-nueva-de-carla', codigo)).status, 200, 'el enlace sigue sirviendo, ahora con el código');
-    assert.ok((await c2.get('/api/mensajes?con=mio')).texto.includes('HISTORIA-DE-CARLA')); assert.equal((await c2.get('/api/yo')).json.yo.aviso ?? null, null); assert.equal((await carla.get('/api/yo')).status, 401, 'las sesiones anteriores se cierran igual');
+    assert.ok((await c2.get('/api/mensajes?con=mio')).texto.includes('HISTORIA-DE-CARLA')); assert.equal((await c2.get('/api/yo')).json.yo.aviso.que, 'clave-cambiada', 'conserva el historial, y se le avisa igual del cambio (segunda revisión, B)'); assert.equal((await carla.get('/api/yo')).status, 401, 'las sesiones anteriores se cierran igual');
     assert.ok(c2.codigo && c2.codigo !== codigo, 'recibe un código nuevo');
     ri = await marta.post('/api/equipo/reinvitar', { id: 'carla' }); token = ri.json.enlace.split('#')[1];
     const c3 = navegador(o); assert.equal((await c3.unirse(token, 'clave-tercera-de-carla', codigo)).status, 400, 'el código viejo ya no sirve');
