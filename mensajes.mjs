@@ -12,8 +12,15 @@ const CARD = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const esCard = (c) => !!c && typeof c === 'object' && CARD.test(c.id ?? '') && CARD.test(c.area ?? '') && typeof c.etiqueta === 'string' && c.etiqueta.length <= 400;
 export const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 export function sello(f = new Date()) { const m = -f.getTimezoneOffset(), dd = (n) => String(Math.trunc(Math.abs(n))).padStart(2, '0'); return `${new Date(+f + m * 6e4).toISOString().slice(0, 19)}${m < 0 ? '-' : '+'}${dd(m / 60)}:${dd(m % 60)}`; }
-// deja los saltos de línea; saca lo que no se ve (controles y marcas que dan vuelta el texto)
-export const limpio = (t) => String(t).toWellFormed().replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+// Lo que no se ve y sirve para esconder texto o simular otro mensaje: los caracteres de formato (\p{Cf}: ancho cero, marcas que dan vuelta el texto, «etiquetas»),
+// los controles C1, los selectores de variación que no son de emoji y un puñado de rellenos invisibles. Los separadores de línea y de párrafo (U+2028, U+2029) pasan a ser un espacio.
+// Se cuidan los emojis compuestos: el pegamento (U+200D) solo entre dos pictogramas, y las tres banderas que se escriben con etiquetas (Inglaterra, Escocia y Gales).
+const INVISIBLE = /(\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F})|((?<=[\p{Extended_Pictographic}\uFE0F\u{1F3FB}-\u{1F3FF}])\u200D(?=\p{Extended_Pictographic}))|\p{Cf}|[\u0080-\u009f\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0\ufe00-\ufe0d]|[\u{E0100}-\u{E01EF}]/gu;
+export const sinInvisibles = (t) => String(t).toWellFormed().replace(/[\u2028\u2029]/g, ' ').replace(INVISIBLE, (m, bandera, pegamento) => bandera ?? pegamento ?? '');
+// deja los saltos de línea; saca lo que no se ve (controles y todo lo de arriba)
+export const limpio = (t) => sinInvisibles(String(t).toWellFormed().replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')).trim();
+// para entregarle un mensaje a un agente: una línea de JSON en la que nada invisible ni ningún salto de línea va suelto (todo eso sale escrito como \uXXXX)
+export const enLinea = (o) => JSON.stringify(o).replace(/[\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, (c) => [...c].map((x) => { const n = x.codePointAt(0); return n > 0xffff ? `\\u${(0xd800 + ((n - 0x10000) >> 10)).toString(16)}\\u${(0xdc00 + ((n - 0x10000) & 0x3ff)).toString(16)}` : `\\u${n.toString(16).padStart(4, '0')}`; }).join(''));
 
 // «archivo» (opcional): en la oficina de equipo cada persona tiene el suyo (personas/<id>/mensajes.jsonl); sin él, el de siempre.
 const cache = new Map();
