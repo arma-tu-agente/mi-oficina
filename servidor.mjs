@@ -7,7 +7,7 @@ import { estado, tapado, RUTAS } from './datos.mjs';
 import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
 import { subir } from './subidas.mjs';
 import { conPiezas, rutaPiezas, destino } from './piezas.mjs';
-import { sesion, entra, crea, cierra, frenado, pEntrar, pCrear } from './candado.mjs';
+import { sesion, entra, crea, cierra, frenado, red, aparatoDe, pEntrar, pCrear } from './candado.mjs';
 import { llamada } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
@@ -100,15 +100,15 @@ const FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].repl
 const LIBRES = new Set(['/candado.css', '/candado.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
 // Lo que llega de internet. Devuelve true si ya respondió; false si hay sesión y puede seguir.
 async function puerta(req, res, ruta) {
-  const ip = String(req.headers['cf-connecting-ip'] ?? 'sin'), html = 'text/html; charset=utf-8', irse = (a, galleta) => { manda(res, 303, '', html, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM }); return true; };
+  const ip = red(req.headers['cf-connecting-ip'] ?? 'sin'), ap = aparatoDe(req), html = 'text/html; charset=utf-8', irse = (a, galleta) => { manda(res, 303, '', html, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM }); return true; };
   if (LIBRES.has(ruta) && req.method === 'GET') return false;
   const s = sesion(req);
   if (req.method === 'POST' && ['/entrar', '/crear-clave', '/salir'].includes(ruta)) {
     if (req.headers.origin !== `https://${PUBLICO}` || !/^application\/x-www-form-urlencoded\b/.test(req.headers['content-type'] ?? '')) return manda(res, 403, 'No', 'text/plain; charset=utf-8'), true;
     if (ruta === '/salir') return irse('/entrar', s ? cierra(s) : null);
-    const pag = ruta === '/entrar' ? pEntrar : pCrear, muchos = (corto) => (manda(res, 429, pag(corto ? 'Hay muchos intentos a la vez. Prueba de nuevo en unos segundos.' : 'Muchos intentos. Espera 15 minutos.'), html, { ...FORM, 'Retry-After': corto ? '5' : '900' }), true); if (frenado(ip)) return muchos(false);
+    const pag = ruta === '/entrar' ? pEntrar : pCrear, muchos = (corto) => (manda(res, 429, pag(corto ? 'Hay muchos intentos a la vez. Prueba de nuevo en unos segundos.' : 'Muchos intentos. Espera 15 minutos.'), html, { ...FORM, 'Retry-After': corto ? '5' : '900' }), true); if (frenado(ip, ap)) return muchos(false);
     const q = new URLSearchParams(await cuerpo(req));
-    if (ruta === '/entrar') { const g = await entra(q.get('clave'), ip); return g.frenado ? muchos(g.corto) : g.galleta ? irse('/', g.galleta) : (manda(res, 401, pEntrar('Esa clave no es. Prueba de nuevo.'), html, FORM), true); }
+    if (ruta === '/entrar') { const g = await entra(q.get('clave'), ip, ap); return g.frenado ? muchos(g.corto) : g.galleta ? irse('/', g.galleta) : (manda(res, 401, pEntrar('Esa clave no es. Prueba de nuevo.'), html, FORM), true); }
     const c = await crea(q.get('token'), q.get('clave'), q.get('otra'), ip); return c.frenado ? muchos(c.corto) : c.galleta ? irse('/', c.galleta) : (manda(res, 400, pCrear(c.error), html, FORM), true);
   }
   if (req.method === 'GET' && ruta === '/entrar') return s ? irse('/') : (manda(res, 200, pEntrar(), html, FORM), true);
@@ -169,3 +169,5 @@ http.createServer(async (req, res) => {
     return manda(res, 200, fs.readFileSync(f), t, { 'Cache-Control': /\.(png|ttf|jpg)$/.test(f) ? 'private, max-age=3600' : 'private, no-cache' });
   } catch (e) { if (e instanceof URIError || e.codigo) return res.headersSent || manda(res, e.codigo ?? 400, { error: 'No' }); console.error(new Date().toISOString(), e); if (!res.headersSent) manda(res, 500, { error: 'Algo falló al leer' }); }
 }).listen(PUERTO, HOST, () => console.log(`Mi oficina${esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`));
+// Solo para las pruebas (OFICINA_PRUEBA_ATADA): la oficina se apaga cuando termina quien la prendió (se le cierra la entrada), así no quedan oficinas de prueba corriendo solas.
+if (process.env.OFICINA_PRUEBA_ATADA) { const chao = () => process.exit(0); process.stdin.on('end', chao); process.stdin.on('close', chao); process.stdin.on('error', chao); process.stdin.resume(); }

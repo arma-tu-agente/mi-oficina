@@ -6,6 +6,8 @@ export const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const puertoLibre = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 export const corre = (args, { env = {}, cwd = RAIZ, entrada = null } = {}) => new Promise((ok) => { const h = execFile('node', args, { cwd, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env }, timeout: 120000 }, (e, salida, error) => ok({ codigo: e ? e.code ?? 1 : 0, salida, error })); if (entrada != null) h.stdin.end(entrada); else h.stdin.end(); });
 
+// las oficinas prendidas por este proceso: si termina sin apagarlas (una prueba que falla a medias), se apagan igual
+const vivas = new Set(); process.on('exit', () => { for (const h of vivas) try { h.kill(); } catch {} });
 // una oficina corriendo. publico: el dominio (para probar lo que llega «de internet»: se le habla con http.request y la cabecera Host)
 export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), 'oficina-prueba-')), puerto = await puertoLibre(), dir = datos ?? path.join(tmp, 'datos');
@@ -14,7 +16,8 @@ export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
   const o = { tmp, datos: dir, puerto, env, base: `http://127.0.0.1:${puerto}`, publico, registro: '', hijo: null };
   o.equipo = (...args) => corre(['equipo.mjs', ...args], { env });
   o.prende = async () => {
-    o.hijo = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    // la entrada queda abierta hacia esta prueba: si la prueba muere (aunque sea de golpe), se cierra y la oficina se apaga sola (OFICINA_PRUEBA_ATADA, en servidor.mjs)
+    o.hijo = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env, OFICINA_PRUEBA_ATADA: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }); o.hijo.stdin.on('error', () => {}); vivas.add(o.hijo); o.hijo.once('exit', () => vivas.delete(o.hijo));
     o.hijo.stdout.on('data', (d) => { o.registro += d; }); o.hijo.stderr.on('data', (d) => { o.registro += d; });
     for (let i = 0; i < 100 && !o.registro.includes('PID'); i++) await dormir(50); if (!o.registro.includes('PID')) throw new Error(`la oficina no partió: ${o.registro}`);
   };
@@ -31,11 +34,11 @@ export async function oficinaDeEquipo(op = {}) {
 
 // ---------- un navegador de mentira: guarda su cookie y manda el origen, como uno de verdad
 export function navegador(o) {
-  const origen = o.publico ? `https://${o.publico}` : o.base, n = { galleta: '', puesta: '' };
+  const origen = o.publico ? `https://${o.publico}` : o.base, n = { galleta: '', puesta: '', aparato: '', puestaAparato: '' };
   // a la oficina «pública» se le habla como lo haría el túnel: Host con el dominio y la dirección de quien llama
   const pide = (ruta, { metodo = 'GET', cabeceras = {}, cuerpo = null } = {}) => new Promise((ok, mal) => {
-    const r = http.request({ host: '127.0.0.1', port: o.puerto, path: ruta, method: metodo, headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': n.ip ?? '203.0.113.7', 'x-forwarded-proto': 'https' } : {}), ...(n.galleta ? { Cookie: n.galleta } : {}), ...(cuerpo != null ? { 'Content-Length': Buffer.byteLength(cuerpo) } : {}), ...cabeceras } }, (res) => {
-      const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => { const texto = Buffer.concat(p).toString('utf8'); let json = null; try { json = JSON.parse(texto); } catch {} const sc = res.headers['set-cookie']?.[0]; if (sc) { n.puesta = sc; n.galleta = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0]; } ok({ status: res.statusCode, cabeceras: res.headers, texto, json }); });
+    const r = http.request({ host: '127.0.0.1', port: o.puerto, path: ruta, method: metodo, headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': n.ip ?? '203.0.113.7', 'x-forwarded-proto': 'https' } : {}), ...(n.galleta || n.aparato ? { Cookie: [n.galleta, n.aparato].filter(Boolean).join('; ') } : {}), ...(cuerpo != null ? { 'Content-Length': Buffer.byteLength(cuerpo) } : {}), ...cabeceras } }, (res) => {
+      const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => { const texto = Buffer.concat(p).toString('utf8'); let json = null; try { json = JSON.parse(texto); } catch {} const SC = res.headers['set-cookie'] ?? [], sc = SC.find((c) => !/aparato/.test(c.split('=')[0])), ap = SC.find((c) => /aparato/.test(c.split('=')[0])); if (sc) { n.puesta = sc; n.galleta = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0]; } if (ap) { n.puestaAparato = ap; n.aparato = ap.split(';')[0]; } ok({ status: res.statusCode, cabeceras: res.headers, texto, json }); });
     }); r.on('error', mal); if (cuerpo != null) r.write(cuerpo); r.end();
   });
   n.pide = pide; n.get = (ruta, cabeceras) => pide(ruta, { cabeceras });
