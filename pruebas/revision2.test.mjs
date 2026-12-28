@@ -26,11 +26,14 @@ describe('A · no se deja afuera a una persona con intentos contra su nombre', (
     assert.ok(!fs.readFileSync(path.join(o.datos, 'equipo', 'conocidos.json'), 'utf8').includes(ana.aparato.split('=')[1]), 'en la oficina queda su huella, no la galleta'); assert.ok(!fs.readFileSync(path.join(o.datos, 'equipo', 'conocidos.json'), 'utf8').includes('203.0.113.7'), 'ni la dirección');
     // el ataque: tandas de 14 a la vez, cada pedido desde una red distinta, mientras Ana trata de entrar
     let n = 0; const P = [], tic = setInterval(() => { for (let i = 0; i < 14; i++) P.push(desde(o, `2001:db8:${(++n).toString(16)}:1::5`).entra('ana', 'no-es-la-clave').catch(() => null)); }, 150);
-    await dormir(1500);   // ya hay más de 10 intentos contra su cuenta y la fila de los desconocidos está llena
-    const extrana = await desde(o, '192.0.2.77').entra('ana', 'clave-de-ana-22'); assert.equal(extrana.status, 429, 'desde una red nueva y sin su aparato, la fila está llena (es lo que logra el ataque)');
+    try {
+    // se espera a que el ataque logre lo suyo (más de 10 intentos contra su cuenta y la fila de los desconocidos llena): cuánto demora depende de lo ocupado que esté el computador
+    let extrana; for (let k = 0, fin = Date.now() + 20000; Date.now() < fin; k++) { await dormir(300); extrana = await desde(o, `192.0.2.${100 + (k % 100)}`).entra('ana', 'clave-de-ana-22'); if (extrana.status === 429) break; }
+    assert.equal(extrana.status, 429, 'desde una red nueva y sin su aparato, la fila está llena (es lo que logra el ataque)');
     const t = Date.now(), aparato = await desde(o, '192.0.2.78', { aparato: ana.aparato }).entra('ana', 'clave-de-ana-22'); assert.equal(aparato.status, 303, 'con su aparato de siempre, entra'); assert.ok(Date.now() - t < 2500, `y sin hacer la fila (${Date.now() - t} ms)`);
     assert.equal((await desde(o, '203.0.113.7').entra('ana', 'clave-de-ana-22')).status, 303, 'desde su red de siempre, sin la galleta, también');
-    clearInterval(tic); await Promise.all(P);
+    } finally { clearInterval(tic); }   // si algo falla a medias, el ataque de mentira no sigue para siempre
+    await Promise.all(P);
     // el aparato conocido tiene su propio tope: tampoco sirve para adivinar
     const R = []; for (let i = 0; i < 7; i++) R.push(await desde(o, `192.0.2.${90 + i}`, { aparato: ana.aparato }).entra('ana', `mala-${i}`)); assert.deepEqual(R.map((r) => r.status), [401, 401, 401, 401, 401, 429, 429]);
     assert.equal((await desde(o, '192.0.2.99', { aparato: ana.aparato }).entra('marta', 'clave-de-marta-1')).status === 429, false, 'y no es conocido para otra cuenta: va por la fila común');
@@ -40,9 +43,12 @@ describe('A · no se deja afuera a una persona con intentos contra su nombre', (
     const q = cuenta(await Promise.all(Array.from({ length: 14 }, (_, i) => desde(o, `2001:db8:cc:1:${i + 1}::7`).form('/entrar', { clave: `mala-${i}` })))); assert.ok((q[401] ?? 0) <= 5, `desde un /64 se probaron ${q[401]}`);
     assert.equal((await desde(o, '198.51.100.201', { aparato: yo.aparato }).get('/api/mensajes')).status, 401, 'la galleta de aparato no abre nada');
     let n = 0; const P = [], tic = setInterval(() => { for (let i = 0; i < 14; i++) P.push(desde(o, `2001:db8:${(++n).toString(16)}:2::5`).form('/entrar', { clave: 'no-es-la-clave' }).catch(() => null)); }, 150);
-    await dormir(2500); assert.equal((await desde(o, '192.0.2.77').form('/entrar', { clave: 'clave-de-una-persona' })).status, 429, 'sin su aparato, la fila está llena');
+    try {
+    let extrano; for (let k = 0, fin = Date.now() + 20000; Date.now() < fin; k++) { await dormir(300); extrano = await desde(o, `192.0.2.${100 + (k % 100)}`).form('/entrar', { clave: 'clave-de-una-persona' }); if (extrano.status === 429) break; }
+    assert.equal(extrano.status, 429, 'sin su aparato, la fila está llena');
     const t = Date.now(); assert.equal((await desde(o, '192.0.2.78', { aparato: yo.aparato }).form('/entrar', { clave: 'clave-de-una-persona' })).status, 303, 'con su aparato, el dueño entra'); assert.ok(Date.now() - t < 2500, `sin hacer la fila (${Date.now() - t} ms)`);
-    clearInterval(tic); await Promise.all(P);
+    } finally { clearInterval(tic); }
+    await Promise.all(P);
   });
 });
 
