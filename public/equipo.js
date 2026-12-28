@@ -47,7 +47,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modulo').hid
 // ---------- Agente: una conversación privada por cada agente tuyo, y el panel de cards del que esté elegido
 const mapa = creaMapa({ h, ico, avisa, yo, activo: () => pantalla() === 'oficina' && !document.hidden, alAgente: (id) => { chats.elige(id); location.hash = '#agente'; }, alCandado });
 const chats = creaMisChats();
-const panel = creaPanel({ h, chat: chats, avisa, cajon: '(max-width: 759px)', guarda: `mi-oficina-panel-plegado-${yo.id}`, visible: () => pantalla() === 'agente' && mando.isConnected });
+const panel = creaPanel({ h, ico, chat: chats, avisa, cajon: '(max-width: 759px)', guarda: `mi-oficina-panel-plegado-${yo.id}`, visible: () => pantalla() === 'agente' && mando.isConnected });
 const mando = h('div', { class: 'mando' }, panel.nodo, h('div', { class: 'cm-charla' }, chats.nodo));
 function creaMisChats() {
   const caja = h('div', { class: 'chats' }), inst = new Map(), cuenta = new Map(), K = `mi-oficina-equipo-con-${yo.id}`; let lista = [], actual = memoria.lee(K, null), aLaVista = false, cargado = false;

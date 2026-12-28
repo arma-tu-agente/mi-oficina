@@ -57,10 +57,40 @@ Para mostrar una tabla, un gráfico o botones de respuesta, manda un HTML chico 
 
 - No tiene internet ni formularios, y no ve la página de la oficina: déjalo autocontenido (estilos y scripts adentro, imágenes como `data:`).
 - Ya trae los colores de la oficina (`var(--texto)`, `var(--panel)`, `var(--celeste)`, `var(--rosa)`, `var(--amarillo)`, `var(--verde)`) y sigue el modo día o noche.
-- Un botón con `data-responde="Sí, publícalo"` deja ese texto escrito en la caja de tu persona. Ella decide si lo manda: tu HTML no envía nada por su cuenta.
+- Un botón con `data-responde="Sí, publícalo"` (o `responder('texto')` dentro de un clic) deja ese texto escrito en la caja de tu persona, sin tocar lo que ya tenía. Ella decide si lo manda: tu HTML no envía nada por su cuenta. Hasta 2.000 caracteres; si se pasa, o si no cabe junto a lo escrito, no se escribe nada y la pantalla se lo dice.
+- **Para no perder lo que toque:** adentro no se puede guardar nada, así que `recuerda('texto')` (dentro de un toque o al escribir, hasta 8.000 caracteres) se lo encarga a la oficina. Vuelve en `addEventListener('recuerdo', (e) => e.detail)` al recargar y al pasar a «Ver grande». Se guarda solo en ese aparato, para las 20 cards más recientes.
+- Si lo que necesitas son **decisiones suyas**, no escribas HTML: usa la plantilla de abajo.
 - No acepta correos, teléfonos ni RUT a la vista.
 - Solo existe dentro del chat: no puede navegar la pestaña ni abrir ventanas, y su dirección abierta aparte responde 403. No le mandes a tu persona un enlace a `/api/adjuntos/…`: el chat no lo vuelve enlace.
 
+
+### Varias decisiones, una sola card
+
+**Regla:** si necesitas más de una decisión de tu persona, van **todas juntas en UNA card**. Nunca un mensaje por decisión. No escribas HTML: manda los textos y la oficina arma la card, con botones, «Comentar» en cada una, contador y «Ver grande».
+
+```bash
+cat <<'JSON' | node chat.mjs decisiones --agente <id>
+[
+  { "titulo": "Página de las tortas de verano",
+    "detalle": "Lista y revisada. Yo la publicaría hoy.",
+    "opciones": ["Publica", "Espera"], "recomendada": 0, "clave": "Página de verano" },
+  { "titulo": "Video de la vitrina nueva",
+    "detalle": "Listo. Falta elegir cómo parte.",
+    "opciones": ["Con pregunta", "Con precio", "Espera"], "clave": "Video vitrina" }
+]
+JSON
+```
+
+- De 1 a 10 decisiones, con 2 o 3 opciones cada una. Topes: título 120 caracteres, detalle 400, opción 40, clave 60. Si algo no pasa, no se guarda nada y te dice cuál.
+- `recomendada` es el lugar de la opción que tú elegirías, **partiendo de 0**; se marca en chico. `clave` es el nombre corto que vuelve en la respuesta (si falta, va el título). `detalle`, `recomendada` y `clave` son opcionales.
+- Te llega **cuando ella la envía**, como un mensaje suyo, una línea por decisión:
+
+```
+1) Página de verano: Publica
+2) Video vitrina: sin elegir (comentario: ¿y si parte con otra pregunta?)
+```
+
+- La que no aparece sigue pendiente. «Sin elegir» con comentario no es un sí ni un no: respóndele a eso.
 
 ## 4 · Tu panel
 
@@ -96,6 +126,8 @@ JSON
 ```
 
 La card queda «respondida» en su pantalla. Si después cambias el texto de esa card, vuelve a quedar pendiente; «Después» vuelve a pendiente a las 3 horas.
+
+Con «Empezar el turno» recorre tus cards pendientes de a una, en grande, y puede dejar un comentario en cualquiera. Si lo hay, va al final: `→ Dale (comentario: pero después del almuerzo)`. Léelo antes de actuar.
 
 **Más info.** Si el dueño toca «Más info», no contesta la card: te pide que le cuentes más antes de decidir. Te llega igual que las demás:
 

@@ -322,8 +322,8 @@ function pintaMando() { panel.pinta(); }
 // El ancho se guarda en localStorage y vuelve al recargar; doble clic, ancho por defecto. Con el teclado: flechas ←/→ de a 24 px, Inicio vuelve al de por defecto.
 const ANCHO = 'mi-oficina-panel-ancho', ANCHO_MIN = 220, ANCHO_MAX = 0.6;
 function ponAncho(m, w) {
-  if (w == null) { m.style.removeProperty('--cm-ancho'); m.style.removeProperty('--cm-ancho-turno'); return; }
-  m.style.setProperty('--cm-ancho', `${w}px`); m.style.setProperty('--cm-ancho-turno', `${Math.max(w, 300)}px`);
+  if (w == null) { m.style.removeProperty('--cm-ancho'); return; }
+  m.style.setProperty('--cm-ancho', `${w}px`);
 }
 function creaManija() {
   const tope = (m, w) => Math.round(Math.min(Math.max(w, ANCHO_MIN), Math.max(ANCHO_MIN, m.clientWidth * ANCHO_MAX)));
@@ -383,7 +383,7 @@ const pz = creaPieza({ h, ico, cara, cab, avisa, manda, trae, estado: () => E, G
 const fono = creaLlamada({ h, ico, ejemplo: GRABAR, fijo: GRABAR ? Q.get('llamada') : null });   // en Modo Grabar, ?llamada=escucha|piensa|habla la deja quieta en ese estado
 chat = creaChats({ h, ico, avisa: (t) => avisa(t), ejemplo: GRABAR, llamar: () => fono.abre(), alCard: (c) => panel.abreCard(c), alElegir: (id) => panel?.alElegir(id), alCambiar: (n) => { if (n !== porLeer) { if (n > porLeer && Date.now() - partida > 8000) brota('Mensaje', n - porLeer === 1 ? 'Un agente te escribió' : `${n - porLeer} mensajes nuevos`, () => { location.hash = '#chat'; }); porLeer = n; if (E && pantalla() === 'hoy' && !document.activeElement?.id?.startsWith('t-')) pinta(); else pintaBarra(); } } });
 if (GRABAR && Q.get('llamada')) fono.abre();
-panel = creaPanel({ h, chat, avisa, cara, caja, ejemplo: GRABAR, cajon: '(max-width: 759px)', visible: () => pantalla() === 'chat' && !!mando?.isConnected, alResponder: (con) => { if (con === 'marca') trae(true); },
+panel = creaPanel({ h, ico, chat, avisa, cara, caja, ejemplo: GRABAR, cajon: '(max-width: 759px)', visible: () => pantalla() === 'chat' && !!mando?.isConnected, alResponder: (con) => { if (con === 'marca') trae(true); },
   engancha: (art, con, c, P) => { if (con !== 'marca' || !P?.armado || GRABAR) return; const x = tarjetasE().find((t) => t.id === c.id); if (x) pz.engancha(art, x); } });   // la del agente de la marca abre su pieza, como en Hoy
 pinta();
 trae(); franja.trae(); setInterval(() => { if (!document.hidden) { trae(); franja.trae(); } if (!document.hidden && pantalla() === 'chat') panel.trae(chat.actual()); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { trae(); franja.trae(); } });

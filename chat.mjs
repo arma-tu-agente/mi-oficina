@@ -3,6 +3,7 @@
 //   node chat.mjs responder [--agente ventas] [--firma Productor]   lee el texto por stdin y lo deja en el chat (sin firma: «Tu agente», o el nombre del agente)
 //   node chat.mjs responder --imagen /ruta/foto.png [--audio /ruta/voz.m4a] [--archivo /ruta/doc.pdf]   con archivos (hasta 5, 25 MB cada uno); el texto por stdin es opcional
 //   node chat.mjs responder --html /ruta/tabla.html         con un HTML chico (300 KB, sin internet) que se ve dentro de la burbuja
+//   node chat.mjs decisiones --agente ventas < decisiones.json   tus decisiones pendientes, todas juntas en una card con botones y comentarios; el HTML lo arma la oficina
 //   node chat.mjs conectar ventas "Ventas" ["de qué se ocupa"] [--ui https://ventas.tudominio.com/]   anota a un agente nuevo: desde ahí el dueño lo puede elegir en la pestaña Agente
 //   node chat.mjs agentes                                   quiénes están anotados y si están escuchando
 //   node chat.mjs panel --agente ventas < panel.json       publica tu panel (la columna izquierda de la pestaña Agente); reemplaza el anterior entero
@@ -12,7 +13,7 @@
 // Sin --agente es el agente de la marca, como siempre. Cómo conectarse: CONECTAR-UN-AGENTE.md.
 // En una oficina de equipo, o desde otro computador, los mismos comandos van por la dirección de la oficina, con la credencial del agente: conexion.mjs y GUIA-PERSONA.md.
 import crypto from 'node:crypto'; import { agrega, agentes, conecta, dormir, esCon, esUi, late, lee, limpio, sello, CON, FIRMAS, MAX } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { valida, guarda, publicado, respuestas, conEstado, TOPE, DECISION } from './paneles.mjs';
-import * as M from './metas.mjs'; import * as A from './adjuntos.mjs'; import fs from 'node:fs'; import path from 'node:path';
+import * as DE from './decisiones.mjs'; import * as M from './metas.mjs'; import * as A from './adjuntos.mjs'; import fs from 'node:fs'; import path from 'node:path';
 import { corre as porDireccion, esRemoto } from './conexion.mjs'; import { esEquipo, modo, ROTO } from './equipo.mjs';
 const sale = (t) => { console.error(t); process.exit(2); }; let [orden, ...resto] = process.argv.slice(2);
 // Con una credencial (.oficina/<id>.json en esta carpeta, o al conectar con --oficina y --codigo), estos mismos comandos van por la dirección de la oficina: conexion.mjs.
@@ -20,7 +21,7 @@ if (esRemoto()) { await porDireccion(process.argv.slice(2)); process.exit(0); }
 // Una oficina de equipo no se escribe por archivos: cada agente entra con su credencial, también en este computador (GUIA-PERSONA.md).
 if (modo() === 'roto') sale(ROTO);
 if (esEquipo()) sale('Esta oficina es de equipo: tu agente se conecta con su credencial, también desde este computador.\nPide un código en la pestaña Agente y corre:\n  node chat.mjs conectar <id> "<Nombre>" --oficina <dirección> --codigo <código>\nLa guía: GUIA-PERSONA.md.');
-const USO = `Uso:\n  node chat.mjs esperar [--agente <id>]\n  echo "texto" | node chat.mjs responder [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}] [--imagen <ruta>] [--audio <ruta>] [--archivo <ruta>] [--html <archivo.html>]\n  node chat.mjs conectar <id> "<Nombre>" ["de qué se ocupa"] [--ui https://…tu dominio (OFICINA_DOMINIO_UI)]\n  node chat.mjs agentes\n  node chat.mjs panel --agente <id> < panel.json\n  node chat.mjs panel --agente <id> --ver\n  node chat.mjs meta --agente <id> < metas.json\n  node chat.mjs meta --ver\n  node chat.mjs meta --actualizar-youtube\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …`;
+const USO = `Uso:\n  node chat.mjs esperar [--agente <id>]\n  echo "texto" | node chat.mjs responder [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}] [--imagen <ruta>] [--audio <ruta>] [--archivo <ruta>] [--html <archivo.html>]\n  node chat.mjs decisiones [--agente <id>] [--firma …] < decisiones.json\n  node chat.mjs conectar <id> "<Nombre>" ["de qué se ocupa"] [--ui https://…tu dominio (OFICINA_DOMINIO_UI)]\n  node chat.mjs agentes\n  node chat.mjs panel --agente <id> < panel.json\n  node chat.mjs panel --agente <id> --ver\n  node chat.mjs meta --agente <id> < metas.json\n  node chat.mjs meta --ver\n  node chat.mjs meta --actualizar-youtube\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …`;
 const escribe = (t) => new Promise((ok, mal) => process.stdout.write(t, (e) => (e ? mal(e) : ok())));
 // saca «--opcion valor» de los argumentos
 const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
@@ -71,7 +72,7 @@ if (orden === 'conectar') {
     const r = M.valida(Buffer.concat(p).toString('utf8')); if (r.error) sale(`${r.error}\nNo se guardó nada: las metas anteriores siguen igual.`);
     M.guarda(r); console.log(`Metas publicadas. El dueño ya las ve arriba en Hoy, Agente y Oficina${r.sprint ? `, con el sprint hasta el ${r.sprint.hasta}` : ' (sin sprint: van sin fecha meta)'}:`); r.metas.forEach((m) => console.log(`  ${linea(m)}`));
   }
-} else if (orden === 'esperar' || orden === 'responder') {
+} else if (['esperar', 'responder', 'decisiones'].includes(orden)) {
   const con = opcion('agente') ?? CON, yo = agentes().find((a) => a.id === con); if (!esCon(con) || !yo) sale(`No hay un agente «${con}» anotado. Anótalo primero: node chat.mjs conectar ${esCon(con) ? con : '<id>'} "<Nombre>"`);
   if (orden === 'esperar') {
     if (resto.length) sale(USO);
@@ -91,18 +92,19 @@ if (orden === 'conectar') {
     await escribe(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} del dueño en el chat de Mi oficina${con === CON ? '' : `, para ${yo.nombre}`}\n${L.map((m) => `\n[${m.cuando.slice(0, 10)} ${m.cuando.slice(11, 16)}]\n${[...(m.texto ? m.texto.split('\n') : []), ...(m.adjuntos ?? []).flatMap(cuentaArchivo)].map((x) => `  ${x}`).join('\n')}\n${m.card ? `  (respuesta a tu card «${m.card.id}», área «${m.card.area}»)\n` : ''}`).join('')}`);
     for (const m of L) agrega({ id: m.id, visto: sello() });   // recién después de imprimirlos: «Visto» es que alguien los leyó
   } else {
-    const f = opcion('firma'), P = [];   // P: los archivos, en el orden en que vienen
+    const f = opcion('firma'), P = [], enCard = orden === 'decisiones'; if (enCard && resto.length) sale(USO); if (enCard && process.stdin.isTTY) sale(`${USO}\nLas decisiones entran por stdin, en JSON. Ejemplo en CONECTAR-UN-AGENTE.md, «Varias decisiones, una sola card».`);   // P: los archivos, en el orden en que vienen
     for (let i = 0; i < resto.length;) { const k = { '--imagen': 'imagen', '--audio': 'audio', '--archivo': null, '--html': 'html' }[resto[i]]; if (k === undefined) { i++; continue; } const r = resto[i + 1]; if (!r || r.startsWith('--')) sale(USO); P.push({ clase: k, ruta: path.resolve(r) }); resto.splice(i, 2); }
     if (resto.length) sale(USO); if (P.length > A.MAX_ADJ) sale(`Son ${P.length} archivos y el tope es ${A.MAX_ADJ} por mensaje. No se guardó nada.`);
     for (const { ruta } of P) if (!fs.statSync(ruta, { throwIfNoEntry: false })?.isFile()) sale(`No existe el archivo ${ruta}. No se guardó nada.`); if (f && con !== CON) sale('La firma es solo para el agente de la marca: los demás firman con su nombre.');
     const firma = con !== CON ? yo.nombre : f ? FIRMAS.find((x) => x.toLowerCase() === f.trim().toLowerCase()) : FIRMAS[0]; if (!firma) sale(`No conozco esa firma. Sirven: ${FIRMAS.join(', ')}.`);
     if (process.stdin.isTTY && !P.length) sale(USO); const p = [];
     if (!process.stdin.isTTY) { const plazo = P.length && setTimeout(() => process.stdin.destroy(), 5000); try { for await (const d of process.stdin) { clearTimeout(plazo); p.push(d); } } catch (e) { if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw e; } clearTimeout(plazo); }   // con archivos el texto es opcional: si nadie escribe en 5 segundos, va sin texto
-    const texto = limpio(Buffer.concat(p).toString('utf8'));
-    if (!texto && !P.length) sale('No llegó texto: no se guardó nada.'); if (texto.length > MAX * 2) sale(`Muy largo: ${texto.length} caracteres, el tope es ${MAX * 2}. No se guardó nada.`);
+    const entra = Buffer.concat(p).toString('utf8'), texto = enCard ? '' : limpio(entra); if (enCard && Buffer.byteLength(entra) > DE.TOPE.bytes) sale(`Muy largo: el tope es ${DE.TOPE.bytes / 1024} KB. No se guardó nada.`);
+    if (!enCard && !texto && !P.length) sale('No llegó texto: no se guardó nada.'); if (texto.length > MAX * 2) sale(`Muy largo: ${texto.length} caracteres, el tope es ${MAX * 2}. No se guardó nada.`);
     const prohibido = (t) => { const s = t.replace(/https?:\/\/\S+/g, ' '); return filtra(s) !== s ? 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla (LEEME.md, «Reglas»)' : con === CON && /(?<!\p{L})gratis(?!\p{L})/iu.test(t) ? 'En la marca se dice «sin costo»' : null; };
     if (prohibido(texto)) sale(`${prohibido(texto)}. No se guardó nada.`);
-    const id = crypto.randomUUID(), F = []; for (const x of P) { try { if (x.clase === 'html') { const { ficha, afuera } = A.guardaHtml(x.ruta, prohibido); F.push(ficha); if (afuera.length) console.error(`Aviso: «${ficha.nombre}» pide cosas que no van a cargar (el chat lo muestra sin internet ni formularios): ${afuera.slice(0, 5).join(', ')}. Déjalo autocontenido y mándalo de nuevo si se ve mal.`); continue; } F.push(await A.guarda(x.ruta, path.basename(x.ruta), 'agente', x.clase)); } catch (e) { sale(`${path.basename(x.ruta)}: ${e.message}. No se guardó nada.`.replace('..', '.')); } }
-    const m = { id, cuando: sello(), de: 'agente', firma, texto, ...(con === CON ? {} : { con }), ...(F.length ? { adjuntos: F.map(A.paraMensaje) } : {}) }; agrega(m); for (const x of F) A.usa(x.id, id); late(con); console.log(`Guardado ${m.cuando.slice(11, 16)}, firma ${firma}${F.length ? `, con ${F.length === 1 ? '1 archivo' : `${F.length} archivos`}` : ''}.`);
+    const id = crypto.randomUUID(), F = [];
+    if (enCard) { const r = DE.valida(entra, prohibido); if (r.error) sale(`${r.error}\nNo se guardó nada.`); try { F.push(A.guardaTextoHtml(DE.html(r.decisiones), DE.rotulo(r.decisiones), prohibido).ficha); } catch (e) { sale(`${e.message}. No se guardó nada.`); } } for (const x of P) { try { if (x.clase === 'html') { const { ficha, afuera } = A.guardaHtml(x.ruta, prohibido); F.push(ficha); if (afuera.length) console.error(`Aviso: «${ficha.nombre}» pide cosas que no van a cargar (el chat lo muestra sin internet ni formularios): ${afuera.slice(0, 5).join(', ')}. Déjalo autocontenido y mándalo de nuevo si se ve mal.`); continue; } F.push(await A.guarda(x.ruta, path.basename(x.ruta), 'agente', x.clase)); } catch (e) { sale(`${path.basename(x.ruta)}: ${e.message}. No se guardó nada.`.replace('..', '.')); } }
+    const m = { id, cuando: sello(), de: 'agente', firma, texto, ...(con === CON ? {} : { con }), ...(F.length ? { adjuntos: F.map(A.paraMensaje) } : {}) }; agrega(m); for (const x of F) A.usa(x.id, id); late(con); console.log(`Guardado ${m.cuando.slice(11, 16)}, firma ${firma}${F.length ? `, con ${enCard ? `una card de ${F[0].nombre}` : F.length === 1 ? '1 archivo' : `${F.length} archivos`}` : ''}.`);
   }
 } else sale(USO);

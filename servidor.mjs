@@ -96,9 +96,9 @@ async function responderCard(req, res) {
     const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return manda(res, 400, { error: 'Opciones no válidas' });
     elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
   }
-  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? MASINFO : DECISION[decision];
-  const texto = `📋 ${etiqueta} → ${dice}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' });
-  const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}` : dicho;
+  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? MASINFO : DECISION[decision], nota = decision !== 'cambiar' && dicho ? ` (comentario: ${dicho.replace(/\s+/g, ' ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
+  const texto = `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' });
+  const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}${nota}` : dicho;
   anota({ cuando, con, card, area: x.area.id, huella: huella(x.card), decision, comentario: coment, mensaje: r.mensaje.id });
   if (con === CON && decision !== 'masinfo') {   // el de la marca además en decisiones.jsonl (menos «Más info», que no decide nada), como /api/decidir: hay una escucha sobre ese archivo
     fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify({ cuando, id: card, que: `${x.card.origen ?? x.area.titulo}: ${x.card.titulo}`, decision, comentario: coment.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() })}\n`, { mode: 0o600 }); cache = null;

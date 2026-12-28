@@ -11,7 +11,10 @@ const nombreSuyo = (f) => (/^image\.(png|jpe?g)$/i.test(f.name) ? `imagen.${f.na
 // ---------- ver una imagen en grande
 export function enGrande(h, ico, dentro, rotulo, clase = '') {
   const d = h('dialog', { class: `grande ${clase}`, 'aria-label': rotulo }, h('button', { type: 'button', class: 'cierra', 'aria-label': 'Cerrar', onclick: () => d.close() }, ico('cruz')), dentro);
-  d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); return d;
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  // con el teclado del teléfono abierto, el modal ocupa solo lo que de verdad se ve
+  const vv = window.visualViewport, ajusta = () => { if (vv.scale > 1.05) return; const t = document.documentElement.clientHeight - vv.height > 120; d.classList.toggle('con-teclado', t); d.style.height = t ? `${vv.height}px` : ''; d.style.top = t ? `${vv.offsetTop}px` : ''; const a = document.activeElement; if (t && a?.matches('textarea') && d.contains(a)) a.scrollIntoView({ block: 'nearest' }); };
+  vv?.addEventListener('resize', ajusta); vv?.addEventListener('scroll', ajusta); d.addEventListener('close', () => { vv?.removeEventListener('resize', ajusta); vv?.removeEventListener('scroll', ajusta); d.remove(); }); document.body.append(d); d.showModal(); return d;
 }
 // ---------- un archivo dentro de un mensaje. a: lo que guardó el servidor, o una pieza que todavía está en este aparato (con su «url» local)
 export function verAdjunto(h, ico, a, o) {

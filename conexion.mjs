@@ -1,7 +1,7 @@
 // Tu agente conectado a la oficina por su dirección: los mismos comandos de chat.mjs, desde tu computador, sin compartir archivos con la oficina.
 // Es un solo archivo, sin dependencias: va también copiado en mi-agente (Docs/sistema/oficina.mjs). chat.mjs lo usa cuando hay una credencial.
 //   conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código>     una vez: cambia el código de la pestaña Agente por tu credencial
-//   esperar [--sala]  ·  responder [--firma X]  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  personaje --ver | <parte>=<valor> …  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
+//   esperar [--sala]  ·  responder [--firma X]  ·  decisiones  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  personaje --ver | <parte>=<valor> …  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
 //   responder --imagen foto.png [--audio voz.m4a] [--archivo doc.pdf] [--html tabla.html]     con archivos (hasta 5, 25 MB cada uno; el HTML, 300 KB): suben por la dirección, con la credencial
 // Los archivos que manda tu persona se bajan a .oficina/adjuntos/<agente>/ (carpeta 700, archivos 600) y «esperar» dice dónde quedaron. De un audio viene además su transcripción.
 // La credencial queda en .oficina/<id>.json (carpeta 700, archivo 600), en la carpeta desde donde corres el comando; otra ruta: OFICINA_CREDENCIAL.
@@ -128,6 +128,7 @@ export async function corre(argv) {
   ${YO} esperar                      espera un mensaje de tu persona, lo imprime (una línea de JSON por mensaje) y termina
   echo "texto" | ${YO} responder     le contesta en su chat privado
   ${YO} responder --imagen <ruta> [--audio <ruta>] [--archivo <ruta>] [--html <archivo.html>]     con archivos (hasta 5); el texto por la entrada es opcional
+  ${YO} decisiones < decisiones.json     sus decisiones pendientes, todas juntas en una card con botones y comentarios
   ${YO} panel < panel.json  ·  ${YO} panel --ver
   ${YO} meta < metas.json   ·  ${YO} meta --ver          (publicar: solo si tu persona lidera la oficina)
   ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver
@@ -189,6 +190,16 @@ Con más de un agente en esta carpeta: --agente <id>.`;
     console.log('Metas publicadas. Todo el equipo las ve arriba:'); return G.metas.forEach((m) => console.log(`  ${linea(m)}`));
   }
 
+  if (orden === 'decisiones') {
+    const firma = opcion('firma'); if (resto.length) fin(USO); const t = await entrada(65536); if (t == null) fin(`${USO}\nLas decisiones entran por stdin, en JSON: [ { "titulo": …, "opciones": ["Sí", "No"], "detalle": …, "recomendada": 0, "clave": … } ]`);
+    let j; try { j = JSON.parse(t); } catch { fin('No es JSON válido. No se guardó nada.'); }
+    // el id nace una vez, igual que en «responder»: si la red se corta y se corre de nuevo con lo mismo, la card no se repite
+    const E = leeEstado(c), h = crypto.createHash('sha256').update(`decisiones\n${firma ?? ''}\n${t}`).digest('hex'), mismo = E.ultimo && E.ultimo.h === h && Date.now() - E.ultimo.t < 15 * 6e4, id = mismo ? E.ultimo.id : crypto.randomUUID(); escribe(estadoDe(c), { ...E, ultimo: { id, h, t: Date.now(), adjuntos: [] } });
+    let r; try { r = await insiste(() => pide(c, '/api/agente/decisiones', { metodo: 'POST', cuerpo: { id, decisiones: j, ...(firma ? { firma } : {}) } }), { intentos: 7 }); }
+    catch (e) { fin(e instanceof No ? `${e.message}\nNo se guardó nada.` : `No pude confirmar el envío: ${e.message}. Corre el mismo comando de nuevo: no se va a repetir.`); }
+    escribe(estadoDe(c), { ...leeEstado(c), ultimo: null });
+    return console.log(`Guardado ${hhmm(r.cuando)}, firma ${r.firma}, con una card de ${r.card}. ${dueno} elige, comenta y te lo manda por su chat: te llega en tu escucha (${YO} esperar).`);
+  }
   if (orden === 'sala' || orden === 'responder') {
     const firma = opcion('firma'), P = [];   // P: los archivos, en el orden en que vienen (solo en responder: el chat común es de texto)
     for (let i = 0; orden === 'responder' && i < resto.length;) { const k = { '--imagen': 'imagen', '--audio': 'audio', '--archivo': null, '--html': 'html' }[resto[i]]; if (k === undefined) { i++; continue; } const r = resto[i + 1]; if (!r || r.startsWith('--')) fin(USO); P.push({ clase: k, ruta: path.resolve(r) }); resto.splice(i, 2); }

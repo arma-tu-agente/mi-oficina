@@ -81,17 +81,25 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   boton.addEventListener('mousedown', (e) => e.preventDefault());   // tocar «Enviar» no cierra el teclado
   campo.addEventListener('input', () => { if (!ejemplo) memoria.pon(K.borrador, campo.value); crece(); });
   campo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); envia(); } });   // con teclado de computador, Enter envía
-  const alFinal = () => { lista.scrollTop = lista.scrollHeight; };
+  // mientras escribe un comentario dentro de una card, la lista no salta al final: se queda donde se ve ese campo
+  let enCampo = null; const escribeEnCard = () => !!enCampo?.f.isConnected && document.activeElement === enCampo.f;
+  const alFinal = () => { if (escribeEnCard()) return veCampo(); lista.scrollTop = lista.scrollHeight; };
+  function veCampo() { const y = enCampo.f.getBoundingClientRect().top + enCampo.y, L = lista.getBoundingClientRect(), baja = y + enCampo.alto + 10 - L.bottom, sube = y - 10 - L.top; if (sube < 0 || baja > 0) lista.scrollTop += sube < 0 || sube < baja ? sube : baja; }
+  function alFoco(f, y, a) { if (!a) { if (enCampo?.f === f) { enCampo = null; setTimeout(acomoda, 60); } return; } enCampo = { f, y, alto: a }; acomoda(); veCampo(); }
   // un botón dentro de un HTML del agente propone una respuesta: queda escrita en la caja y la manda la persona. Si toca otra opción, cambia la anterior; lo que ya escribió no se toca.
   let propuesta = '';
-  function sugiere(t) { const v = campo.value, base = (propuesta && v.endsWith(propuesta) ? v.slice(0, -propuesta.length) : v).trimEnd(); propuesta = t; campo.value = (base ? `${base}\n${t}` : t).slice(0, MAX); if (!ejemplo) memoria.pon(K.borrador, campo.value); crece(); campo.focus({ preventScroll: true }); }
+  // Si no cabe entera junto a lo que ya hay, no toca nada y devuelve false.
+  function sugiere(t) {
+    const v = campo.value, quita = propuesta && v.endsWith(propuesta) ? propuesta.length : v === t || v.endsWith(`\n${t}`) ? t.length : 0, base = v.slice(0, v.length - quita).trimEnd(), queda = base ? `${base}\n${t}` : t;
+    if (queda.length > MAX) return false; propuesta = t; campo.value = queda; if (!ejemplo) memoria.pon(K.borrador, campo.value); crece(); campo.focus({ preventScroll: true }); return true;
+  }
   function crece() {
     campo.style.height = 'auto'; const e = getComputedStyle(campo), borde = parseFloat(e.borderTopWidth) * 2, tope = parseFloat(e.lineHeight) * LINEAS + parseFloat(e.paddingTop) * 2 + borde, alto = campo.scrollHeight + borde;
     campo.style.height = `${Math.min(alto, tope)}px`; campo.style.overflowY = alto > tope + 1 ? 'auto' : 'hidden'; const nada = !campo.value.trim() && !bandeja.cuantas(), graba = bandeja.ocupada(); boton.disabled = nada || graba; boton.hidden = nada && !graba; bandeja.micro.hidden = !boton.hidden; cuenta.textContent = campo.value.length > MAX - 200 ? `${miles(campo.value.length)} de ${miles(MAX)}` : '';
   }
   let alto = 0;   // si cambió el alto de la lista fue el teclado o la caja de texto, no él subiendo a leer
-  lista.addEventListener('scroll', () => { if (lista.clientHeight !== alto) return; const p = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60; if (p !== pegado) { pegado = p; pinta(); } }, { passive: true });
-  new ResizeObserver(() => { alto = lista.clientHeight; if (pegado) alFinal(); }).observe(lista);
+  lista.addEventListener('scroll', () => { if (lista.clientHeight !== alto || escribeEnCard()) return; const p = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60; if (p !== pegado) { pegado = p; pinta(); } }, { passive: true });
+  new ResizeObserver(() => { alto = lista.clientHeight; if (pegado || escribeEnCard()) alFinal(); }).observe(lista);
 
   // solo https, sin usuario ni clave adentro; la puntuación del final queda afuera del enlace
   const conEnlaces = (t) => partes(t, location.hostname).map((x) => (typeof x === 'string' ? x : h('a', { href: x.href, target: '_blank', rel: 'noopener noreferrer' }, x.href)));   // enlaces.js: lo de esta oficina bajo /api/ no se enlaza
@@ -104,12 +112,12 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   function globo(m) {
     const mio = m.de === 'dueno', estado = mio && h('b', { class: 'estado' });
     const li = h('li', { class: `msj ${mio ? 'mio' : 'suyo'}` }, !mio && h('span', { class: `retrato r-${RETRATO[m.firma] ?? 'agente'}`, 'aria-hidden': 'true' }, h('img', { src: `/arte/retrato-${RETRATO[m.firma] ?? 'agente'}.png`, alt: '' })),
-      h('div', { class: 'bulto' }, !mio && h('p', { class: 'firma' }, m.firma || nombre), (m.adjuntos ?? m.fuera?.piezas)?.length && h('div', { class: 'adjs' }, (m.adjuntos ?? m.fuera.piezas).map((a) => verAdjunto(h, ico, a, { sugiere, alCrecer: () => { if (pegado) alFinal(); } }))), m.card ? deCard(m) : m.texto && h('p', { class: 'texto' }, conEnlaces(m.texto)), m.fuera?.piezas && h('progress', { class: 'adj-sube', max: 1, value: 0, 'aria-label': 'Subida' }), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
+      h('div', { class: 'bulto' }, !mio && h('p', { class: 'firma' }, m.firma || nombre), (m.adjuntos ?? m.fuera?.piezas)?.length && h('div', { class: 'adjs' }, (m.adjuntos ?? m.fuera.piezas).map((a) => verAdjunto(h, ico, a, { sugiere, alFoco, alCrecer: () => { if (pegado) alFinal(); } }))), m.card ? deCard(m) : m.texto && h('p', { class: 'texto' }, conEnlaces(m.texto)), m.fuera?.piezas && h('progress', { class: 'adj-sube', max: 1, value: 0, 'aria-label': 'Subida' }), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
     li.estado = estado; return li;
   }
   const nodos = new Map();
   function pinta() {
-    if (!ejemplo && aLaVista && !document.hidden && pegado && cargado) { const n = deEllos().at(-1)?.n ?? 0; if (n > leido) { leido = n; memoria.pon(K.leido, leido); } }
+    if (!ejemplo && aLaVista && !document.hidden && pegado && cargado && !escribeEnCard()) { const n = deEllos().at(-1)?.n ?? 0; if (n > leido) { leido = n; memoria.pon(K.leido, leido); } }
     alCambiar(sinLeer()); if (!nodo.isConnected) return;
     const quiero = [], pon = (k, crea, arregla) => { let x = nodos.get(k); if (!x) nodos.set(k, (x = crea())); arregla?.(x); quiero.push(x); }, todos = [...ordenados(), ...(cargado || fallas ? salida.map((s) => ({ ...s, de: 'dueno', cuando: sello(s.ms), fuera: s })) : [])]; let fecha = '', antes = null;
     if (!todos.length) pon('nada', () => h('li', { class: 'nada' }, h('span', { class: 'retrato grande' }, h('img', { src: '/arte/retrato-agente.png', alt: '' })), h('h3'), h('p')), (x) => { x.children[1].textContent = cargado ? '¡Hola!' : fallas ? 'No pude abrir el chat' : 'Abriendo el chat…'; x.children[2].textContent = cargado ? 'Escribe lo que necesites y tu equipo te responde acá.' : fallas ? 'Lo intento de nuevo en unos segundos.' : ''; });
@@ -126,13 +134,13 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
     }
     if (!ejemplo && ordenados().some((m) => m.de === 'dueno' && !m.visto && ahora() - Date.parse(m.cuando) > SIN_LEER)) pon('ocupado', () => h('li', { class: 'ocupado' }, otro ? `${nombre} todavía no lee esto: puede que su sesión no esté escuchando.` : 'Tu agente está ocupado. Si es urgente, escríbele por WhatsApp.'));
     const vivos = new Set(quiero); for (const [k, x] of nodos) if (!vivos.has(x)) { x.remove(); nodos.delete(k); } quiero.forEach((x, i) => { if (lista.children[i] !== x) lista.insertBefore(x, lista.children[i] ?? null); });
-    if (pegado) alFinal(); const n = sinLeer(); pildora.hidden = pegado; pildora.replaceChildren(ico('baja'), n ? `${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Lo último');
+    if (pegado) alFinal(); const n = sinLeer(); pildora.hidden = escribeEnCard() ? !n : pegado; pildora.replaceChildren(ico('baja'), n ? `${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Lo último');
     linea.classList.toggle('chapa', ejemplo); linea.textContent = ejemplo ? 'Es un ejemplo' : fallas > 1 ? 'Sin conexión' : '';
   }
 
   // ---------- el teclado del teléfono: el chat ocupa solo lo que de verdad se ve
   const vv = window.visualViewport, raiz = document.documentElement;
-  function acomoda() { if (nodo.hidden) return; if (vv && vv.scale > 1.05) return; const tapa = vv ? raiz.clientHeight - vv.height : 0, abierto = nodo.isConnected && document.activeElement === campo && tapa > 120; document.body.classList.toggle('teclado', abierto); document.body.classList.toggle('bajito', abierto && vv.height < 300); if (abierto) { raiz.style.setProperty('--vvt', `${vv.offsetTop}px`); raiz.style.setProperty('--vvh', `${vv.height}px`); } if (pegado) alFinal(); }
+  function acomoda() { if (nodo.hidden) return; if (vv && vv.scale > 1.05) return; const tapa = vv ? raiz.clientHeight - vv.height : 0, abierto = nodo.isConnected && (document.activeElement === campo || escribeEnCard()) && tapa > 120; document.body.classList.toggle('teclado', abierto); nodo.classList.toggle('en-card', abierto && escribeEnCard()); document.body.classList.toggle('bajito', abierto && vv.height < 300); if (abierto) { raiz.style.setProperty('--vvt', `${vv.offsetTop}px`); raiz.style.setProperty('--vvh', `${vv.height}px`); } if (pegado || escribeEnCard()) alFinal(); }
   vv?.addEventListener('resize', acomoda); vv?.addEventListener('scroll', acomoda); campo.addEventListener('focus', acomoda); campo.addEventListener('blur', () => setTimeout(acomoda, 60));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) trae(); });
   trae();

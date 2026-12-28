@@ -152,10 +152,14 @@ export const TOPE_HTML = 300 * 1024;
 export function guardaHtml(origen, prohibido, { dir = ADJ, extra = {} } = {}) {   // prohibido(texto): el motivo si lo que se lee no puede ir en pantalla. Devuelve { ficha, afuera }: lo que pide de internet, que no va a cargar
   const st = fs.statSync(origen); if (!st.isFile() || !st.size) throw no(422, 'Ese archivo está vacío'); if (st.size > TOPE_HTML) throw no(413, 'Pesa más de 300 KB'); if (!hayEspacio(st.size, dir)) throw no(507, SIN_ESPACIO);
   let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(origen)); } catch { throw no(415, 'Eso no es un HTML en UTF-8'); } if (!/<[a-z][^>]*>/i.test(s) || s.includes('\0')) throw no(415, 'Eso no es HTML');
-  const titulo = limpio((s.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? path.basename(origen, path.extname(origen))).replace(/&[a-z#0-9]+;/gi, ' ')).replace(/\s+/g, ' ').slice(0, 60) || 'sin título';
+  return guardaTextoHtml(s, path.basename(origen, path.extname(origen)), prohibido, { dir, extra });
+}
+export function guardaTextoHtml(s, nombre, prohibido, { dir = ADJ, extra = {} } = {}) {   // el mismo, cuando el HTML lo armó la oficina (decisiones.mjs) y no viene de un archivo
+  const bytes = Buffer.byteLength(s); if (bytes > TOPE_HTML) throw no(413, 'Pesa más de 300 KB'); if (!hayEspacio(bytes, dir)) throw no(507, SIN_ESPACIO);
+  const titulo = limpio((s.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? nombre).replace(/&[a-z#0-9]+;/gi, ' ')).replace(/\s+/g, ' ').slice(0, 60) || 'sin título';
   const seLee = s.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/data:[^"')\s]+/g, ' '), textos = `${titulo} · ${seLee.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' · ')} · ${[...seLee.matchAll(/(?:data-responde|title|alt|aria-label)\s*=\s*("[^"]*"|'[^']*')/gi)].map((m) => m[1]).join(' · ')}`, por = prohibido(textos); if (por) throw no(422, por);
   const afuera = [...new Set([...[...s.matchAll(/(?:\b(?:src|srcset|href|action|poster|data)\s*=\s*["']?|url\(\s*["']?|@import\s+["']?|\b(?:fetch|WebSocket|EventSource|import)\(\s*["'`])((?:https?:|wss?:)?\/\/[^"'`)\s>]+)/gi)].map((m) => m[1].slice(0, 80)), ...(/<form\b/i.test(s) ? ['un <form> (no se puede enviar)'] : []), ...(/<iframe\b/i.test(s) ? ['un <iframe>'] : [])])];
-  const id = crypto.randomUUID(), f = path.join(dir, `${id}.html`); carpeta(dir); escribe(f, s); return { ficha: anota({ id, ext: 'html', clase: 'html', nombre: titulo, mime: MIME.html, bytes: st.size, de: 'agente', ...extra, cuando: sello(), usado: null }, dir), afuera };
+  const id = crypto.randomUUID(), f = path.join(dir, `${id}.html`); carpeta(dir); escribe(f, s); return { ficha: anota({ id, ext: 'html', clase: 'html', nombre: titulo, mime: MIME.html, bytes, de: 'agente', ...extra, cuando: sello(), usado: null }, dir), afuera };
 }
 export const lee = (id, dir = ADJ) => { if (!esId(id)) return null; try { const x = JSON.parse(fs.readFileSync(ficha(id, dir), 'utf8')); return x.id === id && MIME[x.ext] && ADJ_CLASES.includes(x.clase) ? x : null; } catch { return null; } };
 export const rutaDe = (x, mini = false, dir = ADJ) => path.join(dir, mini && ['jpg', 'png'].includes(x.mini) ? `${x.id}.mini.${x.mini}` : `${x.id}.${x.ext}`);

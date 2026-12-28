@@ -3,14 +3,14 @@
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
 //   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/salir
-//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · adjuntos… · panel · sala · agentes        (alta: con el código, sin credencial)
+//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · decisiones · adjuntos… · panel · sala · agentes        (alta: con el código, sin credencial)
 // Los archivos del chat son privados igual que el chat: cada persona tiene su carpeta (personas/<id>/adjuntos) y un id se busca solo en la carpeta de quien pide.
 // Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { red } from './candado.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
-import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
+import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs'; import * as DE from './decisiones.mjs';
 import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
@@ -185,12 +185,22 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const F = ids.map((i) => A.lee(i, dir)); if (F.some((x) => !x || x.de !== 'agente' || x.agente !== aid || (x.usado && x.usado !== d.id))) return no(400, 'Ese archivo no está. Súbelo de nuevo.');
       const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto, con: aid, ...(F.length ? { adjuntos: F.map(A.paraMensaje) } : {}) }; agrega(m, archivo); for (const i of ids) A.usa(i, d.id, dir, { con: aid }); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma });
     }
+    // lo que no puede ir en pantalla, en un HTML o en una card
+    const prohibido = (t) => { const s = t.replace(/https?:\/\/\S+/g, ' '); return filtra(s) !== s ? 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla' : null; };
+    // las decisiones pendientes de su persona, juntas en una card: el agente manda solo los textos y el HTML lo arma la oficina (decisiones.mjs). Va a su chat privado, como cualquier respuesta
+    if (ruta === '/api/agente/decisiones' && metodo === 'POST') {
+      const d = await recibe(['id', 'decisiones', 'firma'], DE.TOPE.bytes + 2048); if (!d || !ritmo('resp', 40, 60000)) return;
+      const firma = d.firma == null ? yo.agente.nombre : typeof d.firma === 'string' ? limpio(d.firma).replace(/\n/g, ' ').slice(0, 24) : ''; if (!esId(d.id) || !firma || prohibido(firma)) return no(400, 'Datos no válidos');
+      const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.adjuntos?.length === 1 && ya.adjuntos[0].clase === 'html' ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma, card: ya.adjuntos[0].nombre }) : no(409, 'Ese mensaje ya existe con otro texto.');
+      const r = DE.valida(JSON.stringify(d.decisiones ?? null), prohibido); if (r.error) return no(400, r.error); const pagina = DE.html(r.decisiones); if (A.pasaCuota(dir, A.CUOTA, Buffer.byteLength(pagina))) return no(507, A.SIN_CUOTA(A.CUOTA));
+      let x; try { x = A.guardaTextoHtml(pagina, DE.rotulo(r.decisiones), prohibido, { dir, extra: { agente: aid } }).ficha; } catch (e) { if (!e.claro) throw e; return no(e.codigo, e.message); }
+      const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto: '', con: aid, adjuntos: [A.paraMensaje(x)] }; agrega(m, archivo); A.usa(x.id, d.id, dir, { con: aid }); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma, card: x.nombre });
+    }
     // los archivos del chat, por la dirección: el agente los sube y los baja con su credencial. Nunca va ni vuelve una ruta del disco de la oficina.
     if (ruta === '/api/agente/adjuntos') {
       if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' }), clase = u.searchParams.get('clase');
       if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('agente')) return corta(403, 'Origen no permitido'); if (clase != null && !['imagen', 'audio', 'html'].includes(clase)) return corta(400, 'Datos no válidos');
       if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
-      const prohibido = (t) => { const s = t.replace(/https?:\/\/\S+/g, ' '); return filtra(s) !== s ? 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla' : null; };
       const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, cuota: A.CUOTA, vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
       V.late(pid, aid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Esa credencial ya no sirve.' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
     }
@@ -297,9 +307,9 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return no(400, 'Opciones no válidas');
       elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
     }
-    const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision];
-    const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre }); if (!r.mensaje) return no(500, 'No se pudo anotar');
-    P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}` : dicho, mensaje: r.mensaje.id }, panelesDe(pid));
+    const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision], nota = decision !== 'cambiar' && dicho ? ` (comentario: ${dicho.replace(/\s+/g, ' ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
+    const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre }); if (!r.mensaje) return no(500, 'No se pudo anotar');
+    P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}${nota}` : dicho, mensaje: r.mensaje.id }, panelesDe(pid));
     return manda(res, 200, { ok: true, mensaje: r.mensaje });
   }
   if (ruta.startsWith('/api/')) return no(404, 'No está en la oficina de equipo');
