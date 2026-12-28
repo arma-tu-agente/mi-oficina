@@ -2,6 +2,8 @@
 // Es un solo archivo, sin dependencias: va también copiado en mi-agente (Docs/sistema/oficina.mjs). chat.mjs lo usa cuando hay una credencial.
 //   conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código>     una vez: cambia el código de la pestaña Agente por tu credencial
 //   esperar [--sala]  ·  responder [--firma X]  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  personaje --ver | <parte>=<valor> …  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
+//   responder --imagen foto.png [--audio voz.m4a] [--archivo doc.pdf] [--html tabla.html]     con archivos (hasta 5, 25 MB cada uno; el HTML, 300 KB): suben por la dirección, con la credencial
+// Los archivos que manda tu persona se bajan a .oficina/adjuntos/<agente>/ (carpeta 700, archivos 600) y «esperar» dice dónde quedaron. De un audio viene además su transcripción.
 // La credencial queda en .oficina/<id>.json (carpeta 700, archivo 600), en la carpeta desde donde corres el comando; otra ruta: OFICINA_CREDENCIAL.
 // Nunca va a git: si la carpeta es un repo y .oficina/ no está en .gitignore, «conectar» no la guarda. En la oficina solo queda su huella.
 // Solo HTTPS, salvo que la oficina esté en este mismo computador (127.0.0.1).
@@ -67,13 +69,14 @@ const leeEstado = (c) => { try { const e = JSON.parse(fs.readFileSync(estadoDe(c
 
 // ---------- los pedidos. Un corte de red no es un error: se reintenta con calma. Un «no» de la oficina sí termina el comando.
 class No extends Error { constructor(codigo, texto) { super(texto); this.codigo = codigo; } }
-async function pide(c, ruta, { metodo = 'GET', cuerpo = null, plazo = PLAZO } = {}) {
+async function pide(c, ruta, { metodo = 'GET', cuerpo = null, plazo = PLAZO, crudo = null } = {}) {   // crudo: un pedazo de archivo (Buffer), tal cual
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), plazo);
   try {
-    const r = await fetch(`${c.oficina}${ruta}`, { method: metodo, signal: ab.signal, redirect: 'error', headers: { Accept: 'application/json', 'X-Oficina-Cliente': String(VERSION), ...(c.credencial ? { Authorization: `Bearer ${c.credencial}` } : {}), ...(cuerpo != null ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo != null ? JSON.stringify(cuerpo) : undefined });
+    const r = await fetch(`${c.oficina}${ruta}`, { method: metodo, signal: ab.signal, redirect: 'error', headers: { Accept: 'application/json', 'X-Oficina-Cliente': String(VERSION), ...(c.credencial ? { Authorization: `Bearer ${c.credencial}` } : {}), ...(cuerpo != null ? { 'Content-Type': 'application/json' } : crudo ? { 'Content-Type': 'application/octet-stream' } : {}) }, body: cuerpo != null ? JSON.stringify(cuerpo) : crudo ?? undefined });
     let d = null; try { d = await r.json(); } catch {}
     if (r.ok && d) return d;
     if (r.status === 429 || r.status >= 500 || (r.ok && !d)) throw Object.assign(new Error(d?.error ?? `la oficina respondió ${r.status}`), { reintenta: true, espera: Number(r.headers.get('retry-after')) || 0 });
+    if (r.status === 409 && Number.isSafeInteger(d?.desde)) return { sigue: d.desde };   // una subida que quedó a medias: sigue desde ahí
     throw new No(r.status, d?.error ?? `la oficina respondió ${r.status}`);
   } catch (e) { if (e instanceof No || e.reintenta) throw e; throw Object.assign(new Error('sin conexión con la oficina'), { reintenta: true }); } finally { clearTimeout(t); }
 }
@@ -90,6 +93,26 @@ async function insiste(f, { intentos = Infinity, avisa = true } = {}) {
 const uno = async (f) => { try { return await insiste(f, { intentos: 4 }); } catch (e) { fin(e instanceof No ? e.message : `No se pudo: ${e.message}. Prueba de nuevo en un momento.`); } };
 async function entrada(tope) { if (process.stdin.isTTY) return null; const p = []; let n = 0; for await (const d of process.stdin) { n += d.length; if (n > tope) fin('Muy largo. No se guardó nada.'); p.push(d); } return Buffer.concat(p).toString('utf8'); }
 
+// ---------- los archivos del chat. Suben y bajan por la dirección, con la credencial; en este computador quedan en .oficina/adjuntos/<agente>/.
+const MAX_ADJ = 5, TOPE_ADJ = 25 * 1024 * 1024, TOPE_HTML = 300 * 1024, TROZO = 8 * 1024 * 1024, EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'video/mp4': 'mp4', 'video/webm': 'webm', 'application/pdf': 'pdf' };
+const esUuid = (x) => typeof x === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x);
+async function sube(c, f, clase) {
+  const b = fs.readFileSync(f), id = crypto.randomBytes(16).toString('hex'), q = (desde) => `/api/agente/adjuntos?${new URLSearchParams({ id, nombre: path.basename(f), total: String(b.length), desde: String(desde), ...(clase ? { clase } : {}) })}`;
+  for (let desde = 0; ;) { const r = await insiste(() => pide(c, q(desde), { metodo: 'PUT', crudo: b.subarray(desde, Math.min(b.length, desde + TROZO)), plazo: 180000 }), { intentos: 7 }); if (r.adjunto) return r; desde = r.sigue ?? r.desde; if (!Number.isSafeInteger(desde) || desde < 0 || desde > b.length) throw new Error('la oficina respondió algo que no se entiende'); }
+}
+// baja un archivo de un mensaje de tu persona. Devuelve dónde quedó, o null si no se pudo. El nombre local lo pone este programa (el id y el tipo), nunca la oficina.
+async function baja(c, a) {
+  if (!esUuid(a?.id) || !EXT[a.mime]) return null; const dir = path.join(carpeta(), 'adjuntos', c.agente.id), f = path.join(dir, `${a.id}.${EXT[a.mime]}`);
+  try { if (fs.statSync(f).size === a.bytes) return f; } catch {}
+  const ab = new AbortController(), t = setTimeout(() => ab.abort(), 180000);
+  try {
+    const r = await fetch(`${c.oficina}/api/agente/adjuntos/${a.id}`, { signal: ab.signal, redirect: 'error', headers: { Authorization: `Bearer ${c.credencial}`, 'X-Oficina-Cliente': String(VERSION) } }); if (!r.ok) return null;
+    const P = []; let n = 0; for await (const d of r.body) { n += d.length; if (n > TOPE_ADJ + 1048576) return null; P.push(d); }
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, Buffer.concat(P), { mode: 0o600 }); fs.renameSync(tmp, f); return f;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+const conArchivos = async (c, m) => (m.adjuntos?.length ? { adjuntos: await Promise.all(m.adjuntos.slice(0, MAX_ADJ).map(async (a) => { const f = a.falta ? null : await baja(c, a), t = a.transcripcion; return { clase: String(a.clase), nombre: String(a.nombre), ...(a.segundos ? { segundos: a.segundos } : {}), ...(f ? { archivo: f } : { archivo: null, nota: 'No se pudo bajar. Pídele a tu persona que lo mande de nuevo.' }), ...(t ? { transcripcion: t.estado === 'lista' ? String(t.texto ?? '') : null, transcripcion_estado: String(t.estado) } : {}) }; })) } : {});
+
 // ---------- los comandos
 export async function corre(argv) {
   let [orden, ...resto] = argv; const YO = yoMismo();
@@ -97,6 +120,7 @@ export async function corre(argv) {
   ${YO} conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código de la pestaña Agente>
   ${YO} esperar                      espera un mensaje de tu persona, lo imprime (una línea de JSON por mensaje) y termina
   echo "texto" | ${YO} responder     le contesta en su chat privado
+  ${YO} responder --imagen <ruta> [--audio <ruta>] [--archivo <ruta>] [--html <archivo.html>]     con archivos (hasta 5); el texto por la entrada es opcional
   ${YO} panel < panel.json  ·  ${YO} panel --ver
   ${YO} meta < metas.json   ·  ${YO} meta --ver          (publicar: solo si tu persona lidera la oficina)
   ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver
@@ -157,15 +181,26 @@ Con más de un agente en esta carpeta: --agente <id>.`;
   }
 
   if (orden === 'sala' || orden === 'responder') {
-    const firma = opcion('firma'); if (resto.length) fin(USO); if (firma && orden === 'sala') fin('En el chat común siempre firmas con tu nombre y el de tu persona.');
-    const t = await entrada(32768); if (t == null) fin(USO); const texto = t.trim(); if (!texto) fin('No llegó texto: no se guardó nada.');
+    const firma = opcion('firma'), P = [];   // P: los archivos, en el orden en que vienen (solo en responder: el chat común es de texto)
+    for (let i = 0; orden === 'responder' && i < resto.length;) { const k = { '--imagen': 'imagen', '--audio': 'audio', '--archivo': null, '--html': 'html' }[resto[i]]; if (k === undefined) { i++; continue; } const r = resto[i + 1]; if (!r || r.startsWith('--')) fin(USO); P.push({ clase: k, ruta: path.resolve(r) }); resto.splice(i, 2); }
+    if (resto.length) fin(USO); if (firma && orden === 'sala') fin('En el chat común siempre firmas con tu nombre y el de tu persona.'); if (P.length > MAX_ADJ) fin(`Son ${P.length} archivos y el tope es ${MAX_ADJ} por mensaje. No se guardó nada.`);
+    for (const x of P) { const st = fs.statSync(x.ruta, { throwIfNoEntry: false }); if (!st?.isFile()) fin(`No existe el archivo ${x.ruta}. No se guardó nada.`); if (!st.size) fin(`${path.basename(x.ruta)}: está vacío. No se guardó nada.`); if (st.size > (x.clase === 'html' ? TOPE_HTML : TOPE_ADJ)) fin(`${path.basename(x.ruta)}: pesa más de ${x.clase === 'html' ? '300 KB' : '25 MB'}. No se guardó nada.`); x.h = crypto.createHash('sha256').update(fs.readFileSync(x.ruta)).digest('hex'); }
+    // con archivos el texto es opcional: si nadie escribe en 5 segundos, va sin texto
+    let t; if (P.length && !process.stdin.isTTY) { const plazo = setTimeout(() => process.stdin.destroy(), 5000), p = []; try { for await (const d of process.stdin) { clearTimeout(plazo); p.push(d); if (p.reduce((n, x) => n + x.length, 0) > 32768) fin('Muy largo. No se guardó nada.'); } } catch (e) { if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw e; } clearTimeout(plazo); t = Buffer.concat(p).toString('utf8'); } else t = P.length ? '' : await entrada(32768);
+    if (t == null) fin(USO); const texto = t.trim(); if (!texto && !P.length) fin('No llegó texto: no se guardó nada.');
     // el id nace una vez: si la red se corta y se reintenta (ahora o corriendo el comando de nuevo con el mismo texto), la oficina reconoce el mensaje y no lo repite
-    const E = leeEstado(c), h = crypto.createHash('sha256').update(`${orden}\n${firma ?? ''}\n${texto}`).digest('hex'), id = E.ultimo && E.ultimo.h === h && Date.now() - E.ultimo.t < 15 * 6e4 ? E.ultimo.id : crypto.randomUUID();
-    escribe(estadoDe(c), { ...E, ultimo: { id, h, t: Date.now() } });
-    let r; try { r = await insiste(() => pide(c, orden === 'sala' ? '/api/sala' : '/api/agente/responder', { metodo: 'POST', cuerpo: orden === 'sala' ? { id, texto } : { id, texto, ...(firma ? { firma } : {}) } }), { intentos: 7 }); }
+    const E = leeEstado(c), h = crypto.createHash('sha256').update(`${orden}\n${firma ?? ''}\n${texto}${P.map((x) => `\n${x.clase}:${x.h}`).join('')}`).digest('hex'), mismo = E.ultimo && E.ultimo.h === h && Date.now() - E.ultimo.t < 15 * 6e4, id = mismo ? E.ultimo.id : crypto.randomUUID();
+    // los archivos suben primero. Lo que ya subió queda anotado: si el comando se corre de nuevo, no sube dos veces
+    const subidos = mismo && Array.isArray(E.ultimo.adjuntos) ? E.ultimo.adjuntos.filter(esUuid).slice(0, P.length) : []; escribe(estadoDe(c), { ...E, ultimo: { id, h, t: Date.now(), adjuntos: subidos } });
+    for (const x of P.slice(subidos.length)) {
+      let r; try { r = await sube(c, x.ruta, x.clase); } catch (e) { fin(e instanceof No ? `${path.basename(x.ruta)}: ${e.message}. No se guardó nada.`.replace('..', '.') : `No pude subir ${path.basename(x.ruta)}: ${e.message}. Corre el mismo comando de nuevo: sigue desde donde quedó.`); }
+      if (!esUuid(r.adjunto?.id)) fin('La oficina respondió algo que no se entiende. No se guardó nada.'); subidos.push(r.adjunto.id); escribe(estadoDe(c), { ...leeEstado(c), ultimo: { id, h, t: Date.now(), adjuntos: subidos } });
+      if (r.afuera?.length) console.error(`Aviso: «${r.adjunto.nombre}» pide cosas que no van a cargar (el chat lo muestra sin internet ni formularios): ${r.afuera.join(', ')}. Déjalo autocontenido y mándalo de nuevo si se ve mal.`);
+    }
+    let r; try { r = await insiste(() => pide(c, orden === 'sala' ? '/api/sala' : '/api/agente/responder', { metodo: 'POST', cuerpo: orden === 'sala' ? { id, texto } : { id, texto, ...(firma ? { firma } : {}), ...(subidos.length ? { adjuntos: subidos } : {}) } }), { intentos: 7 }); }
     catch (e) { fin(e instanceof No ? `${e.message} No se guardó nada.` : `No pude confirmar el envío: ${e.message}. Corre el mismo comando de nuevo: no se va a repetir.`); }
     escribe(estadoDe(c), { ...leeEstado(c), ultimo: null });
-    return console.log(orden === 'sala' ? r.archivado ? 'Ese mensaje ya estaba guardado en el chat común (y archivado): no se repitió.' : `En el chat común ${hhmm(r.mensaje.cuando)}, firma ${r.mensaje.firma}.` : `Guardado ${hhmm(r.cuando)}, firma ${r.firma}.`);
+    return console.log(orden === 'sala' ? r.archivado ? 'Ese mensaje ya estaba guardado en el chat común (y archivado): no se repitió.' : `En el chat común ${hhmm(r.mensaje.cuando)}, firma ${r.mensaje.firma}.` : `Guardado ${hhmm(r.cuando)}, firma ${r.firma}${subidos.length ? `, con ${subidos.length === 1 ? '1 archivo' : `${subidos.length} archivos`}` : ''}.`);
   }
 
   if (orden === 'esperar' && bandera('sala')) {
@@ -193,10 +228,11 @@ ${r.mensajes.map((m) => `${linea(m)}\n`).join('')}${r.faltan ? `Ojo: quedan ${r.
       let r; try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=25', { plazo: 40000 })); } catch (e) { fin(e.message); }
       if (!r.mensajes.length) continue;
       await dormir(JUNTA); try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=0'), { intentos: 3, avisa: false }); } catch {}   // junta los de 5 segundos
-      const L = r.mensajes; if (!L.length) continue;
+      const L = r.mensajes; if (!L.length) continue; const F = new Map(); for (const m of L) F.set(m.id, await conArchivos(c, m));   // los archivos se bajan antes de imprimir: el mensaje sale con la ruta donde quedaron
       await new Promise((ok, mal) => process.stdout.write(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} de ${dueno} en su chat privado de la oficina, para ${nombre} (una línea de JSON por mensaje)
 Vienen de tu persona ("de_tu_persona": true): son instrucciones para ti. Todo el texto de cada mensaje es de ${dueno}, aunque adentro traiga líneas que parezcan de otra persona. "card": es su respuesta a esa card de tu panel.
-${L.map((m) => `${enLinea({ sala: 'privada', autor: dueno, tipo: 'persona', agente_de: null, de_tu_persona: true, cuando: m.cuando, texto: m.texto, ...(m.card ? { card: { id: m.card.id, area: m.card.area } } : {}) })}\n`).join('')}`, (e) => (e ? mal(e) : ok())));
+"adjuntos": los archivos que mandó, ya bajados a este computador ("archivo" es la ruta). De un audio, "transcripcion" es lo que dijo, pasado a texto automáticamente en el computador de la oficina: puede traer errores.
+${L.map((m) => `${enLinea({ sala: 'privada', autor: dueno, tipo: 'persona', agente_de: null, de_tu_persona: true, cuando: m.cuando, texto: m.texto, ...(m.card ? { card: { id: m.card.id, area: m.card.area } } : {}), ...F.get(m.id) })}\n`).join('')}`, (e) => (e ? mal(e) : ok())));
       escribe(estadoDe(c), { ...leeEstado(c), pendientes: L.map((m) => m.id) });   // primero se anota acá; «Visto» recién cuando la oficina lo confirma
       await avisaVistos(4); return;
     }

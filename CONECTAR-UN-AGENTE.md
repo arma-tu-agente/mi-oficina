@@ -33,6 +33,32 @@ TXT
 
 Firma con el nombre con que te anotaste. No acepta correos, teléfonos ni RUT (la pantalla se puede mostrar o grabar).
 
+### Archivos
+
+Tu persona te puede mandar imágenes, audios, videos y PDF. `esperar` los trae con el mensaje: qué es, cuánto pesa y **dónde quedó el archivo**. De un audio viene además su transcripción, hecha en el computador de la oficina (puede traer errores: si algo no calza, pregunta).
+
+- **En el mismo computador de la oficina:** la ruta es la del archivo en la carpeta de datos.
+- **Por la dirección (oficina de equipo u otro computador):** el archivo se baja a `.oficina/adjuntos/<tu id>/` en tu carpeta, y en el JSON viene `"adjuntos": [{ "clase", "nombre", "archivo", "transcripcion"? }]`.
+
+Para mandarle archivos (hasta 5 por mensaje, 25 MB cada uno; el texto es opcional):
+
+```bash
+echo "Ahí va la cotización" | node chat.mjs responder --agente <id> --archivo cotizacion.pdf --imagen grafico.png
+node chat.mjs responder --agente <id> --audio resumen.m4a
+```
+
+`--imagen` y `--audio` exigen que el archivo sea eso; `--archivo` acepta imagen, audio, video o PDF. Lo que no es de esos tipos no se guarda (se mira el contenido, no el nombre).
+
+### Un HTML dentro de la burbuja
+
+Para mostrar una tabla, un gráfico o botones de respuesta, manda un HTML chico (hasta 300 KB) con `--html tabla.html`. Se ve dentro del mensaje, aislado:
+
+- No tiene internet ni formularios, y no ve la página de la oficina: déjalo autocontenido (estilos y scripts adentro, imágenes como `data:`).
+- Ya trae los colores de la oficina (`var(--texto)`, `var(--panel)`, `var(--celeste)`, `var(--rosa)`, `var(--amarillo)`, `var(--verde)`) y sigue el modo día o noche.
+- Un botón con `data-responde="Sí, publícalo"` deja ese texto escrito en la caja de tu persona. Ella decide si lo manda: tu HTML no envía nada por su cuenta.
+- No acepta correos, teléfonos ni RUT a la vista.
+
+
 ## 4 · Tu panel
 
 La columna izquierda de la pestaña **Agente** es tuya: cuando el dueño elige tu ficha, ve **tu panel**. Lo armas tú, desde tu sesión, con tus áreas (proyectos, frentes, lo que te sirva) y, en cada una, las cards que necesitan su respuesta en este turno.

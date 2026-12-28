@@ -38,7 +38,7 @@ export function navegador(o) {
   // a la oficina «pública» se le habla como lo haría el túnel: Host con el dominio y la dirección de quien llama
   const pide = (ruta, { metodo = 'GET', cabeceras = {}, cuerpo = null } = {}) => new Promise((ok, mal) => {
     const r = http.request({ host: '127.0.0.1', port: o.puerto, path: ruta, method: metodo, headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': n.ip ?? '203.0.113.7', 'x-forwarded-proto': 'https' } : {}), ...(n.galleta || n.aparato ? { Cookie: [n.galleta, n.aparato].filter(Boolean).join('; ') } : {}), ...(cuerpo != null ? { 'Content-Length': Buffer.byteLength(cuerpo) } : {}), ...cabeceras } }, (res) => {
-      const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => { const texto = Buffer.concat(p).toString('utf8'); let json = null; try { json = JSON.parse(texto); } catch {} const SC = res.headers['set-cookie'] ?? [], sc = SC.find((c) => !/aparato/.test(c.split('=')[0])), ap = SC.find((c) => /aparato/.test(c.split('=')[0])); if (sc) { n.puesta = sc; n.galleta = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0]; } if (ap) { n.puestaAparato = ap; n.aparato = ap.split(';')[0]; } ok({ status: res.statusCode, cabeceras: res.headers, texto, json }); });
+      const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => { const texto = Buffer.concat(p).toString('utf8'); let json = null; try { json = JSON.parse(texto); } catch {} const SC = res.headers['set-cookie'] ?? [], sc = SC.find((c) => !/aparato/.test(c.split('=')[0])), ap = SC.find((c) => /aparato/.test(c.split('=')[0])); if (sc) { n.puesta = sc; n.galleta = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0]; } if (ap) { n.puestaAparato = ap; n.aparato = ap.split(';')[0]; } ok({ status: res.statusCode, cabeceras: res.headers, texto, json, crudo: Buffer.concat(p) }); });
     }); r.on('error', mal); if (cuerpo != null) r.write(cuerpo); r.end();
   });
   n.pide = pide; n.get = (ruta, cabeceras) => pide(ruta, { cabeceras });
@@ -72,7 +72,7 @@ export async function agente(o, nav, id = 'mi-agente', nombre = 'Agente') {
 }
 export function conCredencial(o, credencial, mas = {}) {
   const n = navegador(o), A = { Authorization: `Bearer ${credencial}` };
-  return { credencial, ...mas, get: (ruta) => n.pide(ruta, { cabeceras: A }), post: (ruta, d, cab = {}) => n.pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', ...A, ...cab }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) }) };
+  return { credencial, ...mas, pide: (ruta, op = {}) => n.pide(ruta, { ...op, cabeceras: { ...A, ...(op.cabeceras ?? {}) } }), get: (ruta) => n.pide(ruta, { cabeceras: A }), post: (ruta, d, cab = {}) => n.pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', ...A, ...cab }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) }) };
 }
 export const uuid = () => crypto.randomUUID();
 // un pedido que se queda a medias: manda las cabeceras y un pedazo del cuerpo, y lo termina cuando se llame a sigue(). Para probar que el permiso se revisa al final.

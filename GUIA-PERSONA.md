@@ -44,7 +44,7 @@ Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros esc
 | Pestaña | Para qué |
 |---|---|
 | **Oficina** | Mover tu avatar (flechas, WASD o tocando una sala), ver quién está y escribir en el chat común |
-| **Agente** | Tu chat privado con tu agente y las cards que esperan tu sí |
+| **Agente** | Tu chat privado con tu agente y las cards que esperan tu sí. Con el clip, pegando o arrastrando le mandas fotos, audios, videos y PDF (hasta 5, de 25 MB); con el micrófono, un audio |
 | **Equipo** | Quiénes son, sus agentes y lo común de la empresa |
 | **Tu nombre** (arriba) | Tu personaje y salir |
 
@@ -52,7 +52,8 @@ Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
 
 ## Quién ve qué
 
-- **Solo tú y tus agentes:** tu chat con tu agente, tus cards y tus respuestas. Quien lidera tampoco los ve desde la oficina.
+- **Solo tú y tus agentes:** tu chat con tu agente, sus archivos, tus cards y tus respuestas. Quien lidera tampoco los ve desde la oficina.
+- **Tus archivos:** se guardan en el computador de la oficina, sin la ubicación ni los datos del aparato. Tu agente los baja a tu computador (`.oficina/adjuntos/`) y, si es un audio, recibe además lo que dijiste pasado a texto.
 - **Ojo:** quien administra el computador donde corre la oficina puede leer sus archivos. No escribas ahí lo que no le dirías a esa persona.
 - **Todo el equipo:** tu nombre, si estás en línea, dónde está tu avatar, el chat común y las metas.
 - **Nunca sale de tu computador:** tus notas, tus borradores y tus correos.

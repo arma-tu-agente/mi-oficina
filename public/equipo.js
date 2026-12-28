@@ -7,6 +7,8 @@ import { dueno } from './iso-cuadro.js'; import { PARTES, opciones, completo, co
 const $ = (s) => document.querySelector(s);
 const h = (tag, p, ...hijos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p ?? {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'estilo') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); } e.append(...hijos.flat(3).filter((x) => x != null && x !== false && x !== '')); return e; };
 const DIBUJO = {
+  clip: ['.....####...', '....##..##..', '....#....#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#....##.#..', '.##...#..#..', '..##.##.##..', '...###.##...'],
+  micro: ['....####....', '....####....', '....####....', '....####....', '.#..####..#.', '.#..####..#.', '.##......##.', '..########..', '.....##.....', '.....##.....', '...######...', '............'],
   oficina: ['.....##.....', '....####....', '...##..##...', '..##....##..', '.##......##.', '############', '.#........#.', '.#..####..#.', '.#..#..#..#.', '.#..#..#..#.', '.####..####.'],
   chat: ['............', '############', '#..........#', '#..........#', '#.##.##.##.#', '#..........#', '#..........#', '############', '..###.......', '..##........', '..#.........'],
   equipo: ['............', '..##....##..', '.####..####.', '.####..####.', '..##....##..', '............', '.####..####.', '######.#####', '######.#####', '######.#####', '............'],
@@ -56,7 +58,7 @@ function creaMisChats() {
   }
   function crea(a) {
     const f = h('div', { class: 'quien', role: 'tablist', 'aria-label': 'Con quién hablas' });
-    const c = creaChat({ h, ico, ejemplo: false, con: a.id, nombre: a.nombre, cabecera: f, espacio: yo.id, alCard: (x) => panel.abreCard(x), alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); pintaBarra(); } });
+    const c = creaChat({ h, ico, avisa, ejemplo: false, con: a.id, nombre: a.nombre, cabecera: f, espacio: yo.id, alCard: (x) => panel.abreCard(x), alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); pintaBarra(); } });
     c.fichas = f; c.nodo.hidden = a.id !== actual; inst.set(a.id, c); caja.append(c.nodo);
   }
   function elige(id) {

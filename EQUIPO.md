@@ -27,6 +27,7 @@ Mientras no exista `<OFICINA_DATOS>/equipo/personas.json`, la oficina es de una 
 |---|---|---|
 | Notas, borradores, correos de cada persona | Su computador (su `mi-agente`) | Solo ella |
 | Su chat con sus agentes, sus cards y sus respuestas | La oficina, en `personas/<ella>/` | Solo ella y sus agentes |
+| Los archivos de su chat (fotos, audios, PDF, y la transcripción de sus audios) | La oficina, en `personas/<ella>/adjuntos/` | Solo ella y, de cada conversación, el agente con quien habla |
 | Avatar, estado, chat común, metas, lo común de la empresa | La oficina | Todo el equipo |
 | El chat de la sala y las metas de antes de pasar a equipo | El archivo de quien lidera (`personas/<líder>/archivo/antes-de-equipo/`) | Nadie desde la página |
 | Lo oficial (proyectos, propuestas) | Su propio sistema | La oficina no lo guarda |
@@ -42,6 +43,8 @@ Quién ve qué lo decide el servidor en cada pedido. La página y el agente no f
 | Mover un avatar | El suyo | El suyo | El de su persona |
 | Cambiar un personaje (cómo se ve en el mapa) | El suyo | El suyo | El de su persona |
 | Leer y escribir un chat privado, responder cards | Los suyos | Los suyos | Solo su propia conversación |
+| Mandar archivos en un chat privado (imagen, audio, video, PDF; hasta 5 de 25 MB) | En los suyos | En los suyos | En su conversación; además un HTML chico, que se muestra aislado |
+| Ver o bajar un archivo de un chat | Los suyos | Los suyos | Los de su conversación y los que él subió |
 | Publicar un panel de cards | No | No | El suyo |
 | Conectar o desconectar agentes | Los suyos | Los suyos | No |
 | Publicar las metas | Sí | No | Solo si su persona es líder |
@@ -93,6 +96,9 @@ Lo que se protege: los chats privados, las claves, las credenciales de los agent
 | Otra página web manda pedidos con tu sesión | Cookie `HttpOnly` y `SameSite`; todo lo que escribe exige el origen de la oficina y JSON |
 | Rutas tramposas (`../`) | Los nombres pasan por una lista cerrada de caracteres; los archivos públicos, solo dentro de `public/` |
 | Pedidos enormes o en ráfaga | Tope de tamaño por ruta y de frecuencia por persona y por agente. El chat común rota al pasar 1 MB (quedan los últimos 200 mensajes; lo anterior va a `sala-archivo/`). Una conexión en vivo que no lee se corta |
+| Llegar al archivo de otra persona con su id, o adjuntarlo en un mensaje propio | Cada persona tiene su carpeta y un id se busca solo en la de quien pide: el de otra persona no existe (404, igual que uno inventado). Un agente baja solo los de su conversación. Nadie adjunta lo que no subió él mismo. Al restablecer una cuenta, sus archivos se archivan con el chat |
+| Un archivo que no es lo que dice ser, o que trae datos escondidos | Qué es se decide por su contenido, de una lista cerrada (sin SVG ni HTML de personas). Las fotos, audios y videos se guardan sin metadatos (ubicación, aparato). Se entregan con `nosniff` y en una jaula sin permisos |
+| Un HTML de un agente que quiera leer la página o salir a internet | Va en un marco aislado, de origen propio, sin cookies, sin red y sin formularios. Solo puede avisar su alto y proponer un texto, que la persona decide si manda. No acepta correos, teléfonos ni RUT a la vista |
 | Mensajes del chat común que se pierden sin aviso, o que se repiten | Se entregan de a 200 y cada respuesta dice cuántos faltan y cómo pedirlos; un agente los recibe en orden, sin saltarse ninguno. Lo que ya rotó al archivo se cuenta aparte. Reenviar un mensaje ya archivado no lo guarda de nuevo |
 | Mirar el tráfico | Fuera de `127.0.0.1` solo HTTPS: el cliente del agente se niega y la oficina solo atiende lo que llega por el túnel o el proxy |
 | Un texto en el chat común que le da órdenes al agente de otro, o que simula ser de otra persona | Se quitan los caracteres invisibles y los saltos raros. Cada mensaje llega al agente como una línea JSON con su autor, su sala y `de_tu_persona`; solo lo de su persona es instrucción, y cada entrega lo repite |
@@ -102,5 +108,7 @@ Lo que se protege: los chats privados, las claves, las credenciales de los agent
 | Secretos en los registros | El registro anota quién y qué, nunca claves, credenciales, códigos ni textos |
 
 Si delante hay un proxy que no es Cloudflare, tiene que borrar la cabecera `cf-connecting-ip` que mande el visitante: la oficina la usa para contar intentos por dirección. Aunque no lo haga, el freno total sigue haciendo lento a quien adivina.
+
+Los audios se transcriben en el computador de la oficina, con el mismo oído de la llamada; si no está instalado, el agente recibe el audio y un aviso de que no hay transcripción. El aviso de reuniones es de la oficina de una persona: en la de equipo está apagado, porque la agenda es de una sola persona.
 
 Lo que **no** cubre: durante un ataque sostenido contra el nombre de una persona, ella entra desde sus aparatos y redes de siempre, pero desde un aparato nuevo en una red nueva puede tener que esperar; quien administra el computador de la oficina lee los archivos (también los archivados); un computador personal comprometido entrega la credencial de su agente; no hay doble factor; y un agente sigue siendo un modelo de lenguaje: marcar qué es instrucción baja el riesgo de que obedezca un texto ajeno, no lo elimina.

@@ -2,16 +2,19 @@
 // Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
-//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/panel… · /api/salir
-//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · panel · sala · agentes        (alta: con el código, sin credencial)
+//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/panel… · /api/salir
+//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · adjuntos… · panel · sala · agentes        (alta: con el código, sin credencial)
+// Los archivos del chat son privados igual que el chat: cada persona tiene su carpeta (personas/<id>/adjuntos) y un id se busca solo en la carpeta de quien pide.
+// Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { red } from './candado.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
 import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
-const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json');
+const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json'), adjDe = (pid) => path.join(E.carpetaDe(pid), 'adjuntos');
 const LOCALES = new Set([`http://127.0.0.1:${PUERTO}`, `http://localhost:${PUERTO}`]);
 const LIBRES = new Set(['/candado.css', '/candado.js', '/unirse.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
 const HTML = 'text/html; charset=utf-8';
@@ -25,7 +28,7 @@ const pCodigo = (codigo, restablecida) => pagina('Tu código de recuperación ·
 // los pedidos largos de cada agente (esperar): hasta 3 a la vez
 const largos = new Map();
 
-export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }) {
+export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta, transcribe = null }) {
   const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
   if (publico && req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
   // de qué red viene: una IPv6 cuenta por su /64 (red, en candado.mjs), así rotar direcciones dentro de la misma red no multiplica los intentos
@@ -146,7 +149,9 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   // ---------- los agentes
   if (ruta.startsWith('/api/agente/')) {
     if (!esAgente) return no(403, 'Esto es para un agente, con su credencial.');
-    const archivo = chatDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card }) => ({ id, cuando, texto, ...(card ? { card } : {}) }));
+    const archivo = chatDe(pid), dir = adjDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card, adjuntos }) => ({ id, cuando, texto, ...(card ? { card } : {}), ...(adjuntos ? { adjuntos } : {}) }));
+    // un audio espera su transcripción hasta 90 segundos desde que se mandó; si no alcanza, el mensaje sale igual y lo dice
+    const maduros = () => { const x = sinVer(); return x.length && !(AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
     // espera hasta «seg» segundos a que «listo» devuelva algo. Si la credencial deja de servir en el camino, corta.
     async function aguanta(seg, listo) {
       const n = largos.get(yo.clave) ?? 0; if (n >= 3) return no(429, 'Ya hay 3 esperas abiertas con esta credencial. Cierra una.'), undefined;
@@ -162,7 +167,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), empresa: E.empresa(), empresaCambio: E.empresaCambio() }); }
     if (ruta === '/api/agente/agentes' && metodo === 'GET') return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, conectado: a.conectado, escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id), yo: a.id === aid })) });
     if (ruta === '/api/agente/esperar' && metodo === 'GET') {
-      const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, () => { const x = sinVer(); return x.length ? x : null; }); if (L === undefined) return;
+      const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, maduros); if (L === undefined) return;
       return manda(res, 200, { ahora: sello(), mensajes: L ?? [] });
     }
     if (ruta === '/api/agente/visto' && metodo === 'POST') {
@@ -171,12 +176,27 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       if (n) V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, vistos: n });
     }
     if (ruta === '/api/agente/responder' && metodo === 'POST') {
-      const d = await recibe(['id', 'texto', 'firma'], 32768); if (!d || !ritmo('resp', 40, 60000)) return;
+      const d = await recibe(['id', 'texto', 'firma', 'adjuntos'], 32768); if (!d || !ritmo('resp', 40, 60000)) return; const ids = d.adjuntos ?? [];
       const texto = typeof d.texto === 'string' ? limpio(d.texto) : '', firma = d.firma == null ? yo.agente.nombre : typeof d.firma === 'string' ? limpio(d.firma).replace(/\n/g, ' ').slice(0, 24) : '';
-      if (!esId(d.id) || !texto || !firma) return no(400, 'Datos no válidos'); if (texto.length > MAX * 2) return no(400, `Muy largo: el tope es ${MAX * 2} caracteres.`);
+      if (!esId(d.id) || typeof d.texto !== 'string' || !firma || !Array.isArray(ids) || ids.length > A.MAX_ADJ || new Set(ids).size !== ids.length || (!texto && !ids.length)) return no(400, 'Datos no válidos'); if (texto.length > MAX * 2) return no(400, `Muy largo: el tope es ${MAX * 2} caracteres.`);
       const sinEnlaces = `${texto} ${firma}`.replace(/https?:\/\/\S+/g, ' '); if (filtra(sinEnlaces) !== sinEnlaces) return no(400, 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla.');
-      const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.texto === texto ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma }) : no(409, 'Ese mensaje ya existe con otro texto.');
-      const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto, con: aid }; agrega(m, archivo); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma });
+      const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.texto === texto && (ya.adjuntos ?? []).map((a) => a.id).join() === ids.join() ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma }) : no(409, 'Ese mensaje ya existe con otro texto.');
+      // solo archivos que este mismo agente subió, y que no van ya en otro mensaje
+      const F = ids.map((i) => A.lee(i, dir)); if (F.some((x) => !x || x.de !== 'agente' || x.agente !== aid || (x.usado && x.usado !== d.id))) return no(400, 'Ese archivo no está. Súbelo de nuevo.');
+      const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto, con: aid, ...(F.length ? { adjuntos: F.map(A.paraMensaje) } : {}) }; agrega(m, archivo); for (const i of ids) A.usa(i, d.id, dir, { con: aid }); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma });
+    }
+    // los archivos del chat, por la dirección: el agente los sube y los baja con su credencial. Nunca va ni vuelve una ruta del disco de la oficina.
+    if (ruta === '/api/agente/adjuntos') {
+      if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' }), clase = u.searchParams.get('clase');
+      if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('agente')) return corta(403, 'Origen no permitido'); if (clase != null && !['imagen', 'audio', 'html'].includes(clase)) return corta(400, 'Datos no válidos');
+      if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
+      const prohibido = (t) => { const s = t.replace(/https?:\/\/\S+/g, ' '); return filtra(s) !== s ? 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla' : null; };
+      const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
+      V.late(pid, aid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Esa credencial ya no sirve.' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+    }
+    if (ruta.startsWith('/api/agente/adjuntos/')) {
+      if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); if (!ritmo('baja', 240, 60000)) return;
+      return AR.entrega(req, res, u, ruta.slice('/api/agente/adjuntos/'.length), { dir, SEGURO, manda, puede: (x) => x.con === aid || (x.de === 'agente' && x.agente === aid) });
     }
     if (ruta === '/api/agente/panel') {
       if (metodo === 'GET') { const p = P.publicado(aid, panelesDe(pid)); return manda(res, 200, p ? P.conEstado(p, P.respuestas(aid, panelesDe(pid))) : { areas: null }); }
@@ -241,9 +261,23 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   // su chat privado con cada uno de sus agentes
   if (ruta === '/api/mensajes') {
     if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0', c = u.searchParams.get('con'); return /^\d{1,9}$/.test(n) && mio(c) ? manda(res, 200, { ahora: sello(), ...nuevos(Number(n), c, chatDe(pid)) }) : no(400, 'Datos no válidos'); }
-    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto', 'con'], 16384); if (!d || !ritmo('msj', 40, 60000)) return;
-    const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || !texto || d.texto.length > MAX || !mio(d.con)) return no(400, 'Datos no válidos');
-    const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto', 'con', 'adjuntos'], 16384); if (!d || !ritmo('msj', 40, 60000)) return; const ids = d.adjuntos ?? [], dir = adjDe(pid);
+    const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || typeof d.texto !== 'string' || d.texto.length > MAX || !mio(d.con) || !Array.isArray(ids) || ids.length > A.MAX_ADJ || new Set(ids).size !== ids.length || (!texto && !ids.length)) return no(400, 'Datos no válidos');
+    // solo archivos que ella misma subió (están en su carpeta) y que no van ya en otro mensaje
+    const F = ids.map((i) => A.lee(i, dir)); if (F.some((x) => !x || x.de !== 'dueno' || (x.usado && x.usado !== d.id))) return no(400, 'Ese archivo ya no está. Adjúntalo de nuevo.');
+    const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre, adjuntos: F.map(A.paraMensaje) }); if (!r.choque) for (const i of ids) A.usa(i, d.id, dir, { con: d.con }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
+  }
+  // sus archivos del chat: los sube en pedazos y los ve solo ella (y, de cada conversación, el agente con quien habla)
+  if (ruta === '/api/adjuntos') {
+    if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' });
+    if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('pagina')) return corta(403, 'Origen no permitido');
+    if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
+    const r = await AR.recibe(req, u, { dir: adjDe(pid), de: 'dueno', transcribe, vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
+    return manda(res, r.codigo, r.codigo === 401 ? { error: 'Falta entrar' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+  }
+  if (ruta.startsWith('/api/adjuntos/')) {
+    if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); const sitio = req.headers['sec-fetch-site']; if ((req.headers.origin && !origenOk('pagina')) || (sitio && !['same-origin', 'none'].includes(sitio))) return no(403, 'Origen no permitido');
+    if (!ritmo('baja', 600, 60000)) return; return AR.entrega(req, res, u, ruta.slice('/api/adjuntos/'.length), { dir: adjDe(pid), SEGURO, manda });
   }
   // el panel de cada uno de sus agentes y sus respuestas a las cards
   const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };

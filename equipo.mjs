@@ -167,7 +167,7 @@ const LETRAS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 function alAzar(n) { let t = ''; while (t.length < n) for (const b of crypto.randomBytes(n * 2)) if (b < 240 && t.length < n) t += LETRAS[b % 30]; return t; }
 const enGrupos = (t) => t.match(/.{5}/g).join('-'), soloLetras = (t) => String(t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // lo privado de una persona pasa a su archivo: personas/<id>/archivo/<fecha>/. Queda en el computador de la oficina y ninguna ruta lo lee.
-const PRIVADO = ['mensajes.jsonl', 'paneles', 'colores.json'];
+const PRIVADO = ['mensajes.jsonl', 'paneles', 'colores.json', 'adjuntos'];
 function archiva(id, cuando) {
   const de = carpetaDe(id), a = path.join(de, 'archivo', cuando.replace(/[^0-9A-Za-z-]/g, '-')); let n = 0;
   for (const f of PRIVADO) { const o = path.join(de, f); if (!fs.existsSync(o)) continue; fs.mkdirSync(a, { recursive: true, mode: 0o700 }); fs.renameSync(o, path.join(a, f)); n++; }
