@@ -19,7 +19,7 @@ flowchart LR
 
 **1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 10 letras o más. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un gestor de claves o en un papel, y no se lo pases a nadie. El enlace sirve una sola vez; si venció, pide otro.
 
-**2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina, como contexto. Las órdenes se las das solo tú.
+**2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador (`git clone https://github.com/arma-tu-agente/mi-agente.git`) y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina, como contexto. Las órdenes se las das solo tú.
 
 **3 · Pide un código (1 min).** En la oficina: pestaña **Agente → Conectar a mi agente → Dame un código**. Dura 10 minutos y sirve una vez.
 

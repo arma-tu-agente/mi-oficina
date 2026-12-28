@@ -36,7 +36,7 @@ if (orden === 'conectar') {
   const ui = opcion('ui'); if (ui && !esUi(ui)) sale('La pantalla propia tiene que ser una dirección https dentro de tu dominio (OFICINA_DOMINIO_UI). Sin ese dominio configurado no se acepta ninguna.');
   const [id, nombre, de = ''] = resto; if (resto.length < 2 || resto.length > 3 || !esCon(id) || id === CON || !limpio(nombre)) sale(`${USO}\nEl id va en minúsculas, sin espacios (2 a 24 letras, números o guiones) y no puede ser «${CON}».`);
   if (filtra(`${nombre} ${de}`) !== `${nombre} ${de}`) sale('El nombre no puede traer un correo, un teléfono ni un RUT.');
-  conecta(id, nombre, de, ui); console.log(`Anotado «${limpio(nombre)}» (${id}). El dueño ya lo puede elegir en la pestaña Agente.\nPara escuchar:   node chat.mjs esperar --agente ${id}\nPara responder:  echo "texto" | node chat.mjs responder --agente ${id}`);
+  conecta(id, nombre, de, ui); console.log(`Anotado «${limpio(nombre)}» (${id}). El dueño ya lo puede elegir en la pestaña Agente.\nPara escuchar:   node chat.mjs esperar --agente ${id}\nPara responder:  echo "texto" | node chat.mjs responder --agente ${id}\nPara decir en qué estás:  node chat.mjs estado --agente ${id} --sala focus --texto "qué haces"   (al terminar: node chat.mjs estado --agente ${id} --fin)`);
 } else if (orden === 'agentes' && !resto.length) {
   for (const a of agentes()) console.log(`${a.id.padEnd(14)} ${a.nombre.padEnd(24)} ${a.escucha ? 'escuchando' : a.ultima ? `última vez ${a.ultima.slice(0, 16).replace('T', ' ')}` : 'todavía no se conecta'}`);
 } else if (orden === 'panel') {

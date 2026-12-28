@@ -37,7 +37,7 @@ Para poner tu información: [Configurar](LEEME.md#configurar) y [Las fuentes](LE
 
 Con la oficina prendida, abre tu agente en Claude Code, en este mismo computador, y pégale esto (cambia la ruta por la tuya):
 
-> Conéctate a mi oficina. Está en `../mi-oficina`. Lee su `CONECTAR-UN-AGENTE.md`, anótate como `mi-agente` y quédate escuchando. Cada vez que te llegue un mensaje, respóndeme y vuelve a escuchar.
+> Conéctate a mi oficina. Está en `../mi-oficina`. Lee su `CONECTAR-UN-AGENTE.md`, anótate como `mi-agente` y quédate escuchando. Cada vez que te llegue un mensaje, respóndeme y vuelve a escuchar. Mantén tu estado al día: al partir una tarea, al quedar esperando y al terminar.
 
 Por debajo usa tres comandos, desde la carpeta de la oficina:
 
@@ -74,7 +74,7 @@ Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guard
 
 ## Si algo falla
 
-- **Sale `EADDRINUSE`:** ya hay algo en ese puerto, quizás la misma oficina. Ciérralo o usa otro: `OFICINA_PUERTO=3080 node servidor.mjs`, y abre <http://127.0.0.1:3080>.
+- **Sale `EADDRINUSE`:** ya hay algo en ese puerto, quizás la misma oficina (u otra que ya tenías). Ciérralo o usa otro: `OFICINA_PUERTO=3080 node servidor.mjs`, y abre <http://127.0.0.1:3080>.
 - **Sale un error al partir, o las notas del día no se leen:** tu Node es antiguo. Mira la versión con `node --version` y actualízalo.
 - **No puedes mandar audios ni videos:** falta `ffmpeg` en el computador de la oficina. Las imágenes y los PDF entran igual.
 - **Tu agente no aparece en la pestaña Agente:** si partiste la oficina con `OFICINA_DATOS`, tu agente tiene que usar esa misma variable en sus comandos.

@@ -80,7 +80,7 @@ function creaMisChats() {
 }
 // sin agentes todavía: qué hacer
 const sinAgente = () => h('div', { class: 'eq-hoja' }, h('h1', null, 'Tu ', h('span', { class: 'px' }, 'agente')), h('p', null, 'Todavía no conectas a tu agente. Corre en tu computador; acá conversas con él en privado y contestas sus cards.'),
-  h('ol', { class: 'eq-pasos' }, h('li', null, 'Abre la carpeta de tu agente (la que armaste desde mi-agente).'), h('li', null, 'Pide un código acá y corre el comando que aparece.'), h('li', null, 'Tu agente aparece en la oficina, al lado de tu avatar.')),
+  h('ol', { class: 'eq-pasos' }, h('li', null, 'Abre la carpeta de tu agente (la que armaste desde mi-agente).'), h('li', null, 'Pide un código acá y corre el comando que aparece.'), h('li', null, 'Tu agente aparece en el mapa de la oficina, en la sala que dice su estado.')),
   h('button', { type: 'button', class: 'boton', onclick: abreConectar }, 'Conectar a mi agente'), privacidad());
 const privacidad = () => h('p', { class: 'eq-nota' }, h('b', null, 'Privado: '), 'tu chat con tu agente, tus cards y tus respuestas solo los ves tú y tus agentes. Quien lidera la oficina tampoco los ve desde acá, ni siquiera con un enlace nuevo a tu nombre: sin tu clave anterior o tu código de recuperación, la cuenta parte de cero y todo el equipo ve que se restableció. Ojo: quien administra el computador donde corre la oficina sí puede leer sus archivos.');
 const cuando = (s) => new Date(s).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

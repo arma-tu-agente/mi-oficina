@@ -16,6 +16,8 @@ const sale = (t) => { console.error(t); process.exit(2); };
 const LAS = SALAS.map((s) => s.id).join('|');
 const USO = `Uso:\n  node chat.mjs estado --agente <id> --sala <${LAS}> [--texto "Editando el video"] [--hasta HH:MM]\n  node chat.mjs estado --agente <id> --persona --sala <sala> [--texto "En reunión"] [--hasta HH:MM]\n  node chat.mjs estado --agente <id> [--persona] --fin\n  node chat.mjs estado --ver\n  node chat.mjs avatar <${LAS}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
 const hhmm = (s) => String(s ?? '').slice(11, 16), reloj = (s) => new Date(s).toTimeString().slice(0, 5);
+// cómo se nombra al dueño en lo que dicen los comandos de estado: su nombre si la sesión lo sabe (OFICINA_DUENO); si no, «tu persona»
+const PERSONA = process.env.OFICINA_DUENO ? DUENO : 'Tu persona';
 const QUIEN = { mano: 'lo eligió a mano', agente: 'lo puso su agente', auto: 'salió solo' }, REGLA = { reunion: 'por el calendario', grabando: 'porque está grabando', quieto: 'porque no toca la oficina hace rato', libre: 'nada le ocupa el tiempo' };
 // el cartel del dueño, como se ve en la sala
 const cartel = (a) => { const s = laSala(a.sala), h = vigente(a.hasta) ? reloj(a.hasta) : ''; return `${s.nombre} · ${a.motivo ? `${a.motivo}${h ? ` hasta las ${h}` : ''}` : `${ESTADOS[s.estado].texto}${h ? ` hasta las ${h}` : ''}`}`; };
@@ -28,7 +30,7 @@ export async function corre(orden, resto) {
 
   // lo que le pasó al estado del dueño que pidió un agente
   const dePersona = (r) => { if (r.error) sale(r.apagado ? r.error : `${r.error} No se cambió nada.`); const s = laSala(r.estado.sala), q = `${s.nombre}${r.estado.texto ? ` · «${r.estado.texto}»` : ` · ${ESTADOS[s.estado].texto}`}${r.estado.conHora ? ` hasta las ${reloj(r.estado.hasta)}` : ''}`;
-    console.log(r.espera ? `Anotado, pero ${DUENO} eligió su sala a mano y eso manda hasta las ${reloj(r.espera)}. ${Date.parse(r.estado.hasta) <= Date.parse(r.espera) ? `Lo tuyo (${q}) vence antes, así que no va a entrar.` : `Lo tuyo (${q}) entra a esa hora.`}` : `Listo: ${DUENO} va a ${q}. ${r.estado.conHora ? 'A esa hora vence solo' : 'Vence solo en 60 minutos'}. La página lo muestra caminando en unos segundos.`); };
+    console.log(r.espera ? `Anotado, pero ${PERSONA} eligió su sala a mano y eso manda hasta las ${reloj(r.espera)}. ${Date.parse(r.estado.hasta) <= Date.parse(r.espera) ? `Lo tuyo (${q}) vence antes, así que no va a entrar.` : `Lo tuyo (${q}) entra a esa hora.`}` : `Listo: ${PERSONA} va a ${q}. ${r.estado.conHora ? 'A esa hora vence solo' : 'Vence solo en 60 minutos'}. La página lo muestra caminando en unos segundos.`); };
   const verPersona = () => { const a = leeAvatar(), f = fuente(a); return a.cuando ? `${cartel(a)} · desde las ${hhmm(a.desde ?? a.cuando)} (${QUIEN[f]}${f === 'auto' && REGLA[a.regla] ? `, ${REGLA[a.regla]}` : ''})` : 'Lobby · todavía nadie lo mueve'; };
 
   if (orden === 'avatar') {
@@ -40,13 +42,13 @@ export async function corre(orden, resto) {
   if (orden === 'estado') {
     if (bandera('ver')) {
       if (resto.length) sale(USO);
-      console.log(`${DUENO}: ${verPersona()}${leeEstados().persona.agenteMueve ? '' : ' · su agente no puede mover su avatar (lo apagó)'}\n${deAgentes().map((a) => { const e = a.estado; return `${a.nombre} (${a.id}): ${e ? `${e.nombre} · ${e.texto || e.rotulo}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''}${e.desde ? ` · desde las ${reloj(e.desde)}` : ''} (${e.por === 'agente' ? 'lo dijo el agente' : 'salió solo'})` : `en su escritorio, ${a.ultima ? `sin escuchar desde las ${hhmm(a.ultima)}` : 'sin conectar'}`}`; }).join('\n')}`);
+      console.log(`${PERSONA}: ${verPersona()}${leeEstados().persona.agenteMueve ? '' : ' · su agente no puede mover su avatar (lo apagó)'}\n${deAgentes().map((a) => { const e = a.estado; return `${a.nombre} (${a.id}): ${e ? `${e.nombre} · ${e.texto || e.rotulo}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''}${e.desde ? ` · desde las ${reloj(e.desde)}` : ''} (${e.por === 'agente' ? 'lo dijo el agente' : 'salió solo'})` : `en su escritorio, ${a.ultima ? `sin escuchar desde las ${hhmm(a.ultima)}` : 'sin conectar'}`}`; }).join('\n')}`);
       return;
     }
     const quien = opcion('agente') ?? CON, persona = bandera('persona'), fin = bandera('fin'), sala = opcion('sala'), texto = opcion('texto'), hh = opcion('hasta');
     if (resto.length || (fin ? sala || texto != null || hh : !sala)) sale(USO);
     const yo = agentes().find((a) => a.id === quien); if (!esCon(quien) || !yo) sale(`No hay un agente «${quien}» anotado. Anótalo primero: node chat.mjs conectar ${esCon(quien) ? quien : '<id>'} "<Nombre>"`);
-    if (fin) { const r = quitaEstado({ quien, persona }); console.log(r.habia ? `Listo: ${persona ? DUENO : yo.nombre} vuelve a lo automático${persona ? ' en menos de un minuto' : ''}.` : `${persona ? DUENO : yo.nombre} no tenía un estado puesto por ${persona ? 'su agente' : 'el agente'}: ya está en lo automático.`); return; }
+    if (fin) { const r = quitaEstado({ quien, persona }); console.log(r.habia ? `Listo: ${persona ? PERSONA : yo.nombre} vuelve a lo automático${persona ? ' en menos de un minuto' : ''}.` : `${persona ? PERSONA : yo.nombre} no tenía un estado puesto por ${persona ? 'su agente' : 'el agente'}: ya está en lo automático.`); return; }
     const r = ponEstado({ quien, persona, sala: sala.toLowerCase(), texto: texto ?? '', hasta: hh ? aLas(hh) : null });
     if (persona) return dePersona(r);
     if (r.error) sale(`${r.error} No se cambió nada.`);

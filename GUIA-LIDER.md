@@ -23,12 +23,15 @@ flowchart LR
 ```bash
 export OFICINA_DATOS="$HOME/datos-oficina"          # fuera de esta carpeta y fuera de git
 export OFICINA_PUBLICO="oficina.tu-empresa.cl"      # solo si va a salir a internet; si no, no la pongas
+export OFICINA_PUERTO=3080                          # solo si el 3064 ya está ocupado (por ejemplo, por otra oficina en este computador)
 node equipo.mjs iniciar "Nombre de tu empresa" --lider "Tu nombre"
 ```
 
-Te entrega tu usuario y un enlace de un solo uso.
+Te entrega tu usuario y un enlace de un solo uso. Fíjate en la dirección del enlace: sin `OFICINA_PUBLICO` es `http://127.0.0.1:3064` (o el puerto que pusiste), y solo abre en este computador.
 
-**2 · Préndela (1 min).** Con las mismas dos variables:
+**¿Ya corre otra oficina en este computador?** Entonces el 3064 está tomado y al prender sale `EADDRINUSE`: pon `OFICINA_PUERTO` **antes** de `iniciar`, para que el enlace salga con el puerto correcto. Y usa una carpeta de datos distinta a la de esa otra oficina.
+
+**2 · Préndela (1 min).** En la misma terminal, con las mismas variables:
 
 ```bash
 node servidor.mjs
@@ -46,7 +49,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 
 **5 · Invita a tu equipo (2 min).** En **Equipo → Invitar a alguien**, escribe el nombre y copia el enlace. Mándaselo por un canal privado, junto con la [guía de cada persona](GUIA-PERSONA.md). El enlace sirve una vez y vence en 72 horas.
 
-**6 · Conecta a tu propio agente (1 min).** Tú también eres una persona del equipo: sigue la [guía de cada persona](GUIA-PERSONA.md) desde el paso 2.
+**6 · Conecta a tu propio agente (1 min).** Tú también eres una persona del equipo: sigue la [guía de cada persona](GUIA-PERSONA.md) desde el paso 2. Si tu agente corre en este mismo computador, la dirección es la `http://127.0.0.1:…` de tu enlace.
 
 ## Qué puedes hacer y qué no
 
@@ -88,7 +91,8 @@ Siempre con `OFICINA_DATOS` (y `OFICINA_PUBLICO`, si sale a internet) puestas. N
 
 ## En internet
 
-- La oficina escucha solo en `127.0.0.1`. Para que llegue el equipo, pon delante un túnel o un proxy con **HTTPS** y el dominio en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- La oficina escucha solo en `127.0.0.1`: desde otro computador no se abre, ni siquiera en la misma red. Para que llegue el equipo, pon delante un túnel (por ejemplo, Cloudflare Tunnel) o un proxy con **HTTPS**, apuntando a `http://127.0.0.1:3064` (o tu puerto), y el dominio en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- Hazlo **antes** de invitar: los enlaces de invitación salen con el dominio que tenga `OFICINA_PUBLICO` en ese momento.
 - Desde el dominio, todo pide sesión: sin clave no se ve nada.
 - Respalda la carpeta de datos. Ahí están los chats, las metas y las cuentas (de las claves, solo su huella). Si se pierde `equipo/personas.json`, la oficina se cierra con un error en vez de abrirse sin cuentas: restaura el respaldo.
 

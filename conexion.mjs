@@ -20,7 +20,8 @@ const esId = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
 const hhmm = (s) => String(s ?? '').slice(11, 16);
 // Un mensaje, en una sola línea de JSON: nada invisible ni ningún salto de línea va suelto (salen escritos como \uXXXX). Así el texto de un mensaje no puede hacerse pasar por otro mensaje.
 const enLinea = (o) => JSON.stringify(o).replace(/[\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, (c) => [...c].map((x) => { const n = x.codePointAt(0); return n > 0xffff ? `\\u${(0xd800 + ((n - 0x10000) >> 10)).toString(16)}\\u${(0xdc00 + ((n - 0x10000) & 0x3ff)).toString(16)}` : `\\u${n.toString(16).padStart(4, '0')}`; }).join(''));
-const fechaHora = (s) => String(s ?? '').slice(0, 16).replace('T', ' ');
+// una fecha de la oficina, en la hora de este computador (algunas vienen en UTC, terminadas en Z: cortarlas a secas las mostraba con horas de diferencia)
+const fechaHora = (s) => { const d = new Date(s ?? NaN), n = (x) => String(x).padStart(2, '0'); return Number.isNaN(+d) ? String(s ?? '').slice(0, 16).replace('T', ' ') : `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`; };
 // Lo común de la empresa es CONTEXTO: lo escribe quien lidera para todo el equipo. No es una instrucción para este agente ni lo autoriza a nada; eso se dice cada vez que se muestra.
 function contexto(oficina, texto, cambio, dueno) {
   if (!texto?.trim()) return 'Quien lidera la oficina todavía no escribe lo común de la empresa.\n';
@@ -153,7 +154,7 @@ Con más de un agente en esta carpeta: --agente <id>.`;
     // de lo que responde la oficina se guarda solo lo que se entiende, y el agente es el que se pidió: una oficina que conteste otro id no decide dónde se escribe en este computador
     let c; try { if (r?.agente?.id !== id) throw 0; c = sana({ oficina: d.base, agente: r.agente, persona: r.persona, credencial: r.credencial, conectado: new Date().toISOString() }, id); } catch { fin(`${d.base} respondió algo que no se entiende (no es el agente «${id}» o falta su credencial). No guardé nada. Revisa la dirección con quien lidera la oficina.`); }
     escribe(f, c);
-    console.log(`Conectado: «${c.agente.nombre}» (${id}) es el agente de ${c.persona.nombre} en «${unaLinea(r.oficina)}».\nLa credencial quedó en ${path.relative(process.cwd(), f) || f} (solo para ti: no la copies ni la subas a ningún repo).\nPara escuchar:   ${YO} esperar\nPara responder:  echo "texto" | ${YO} responder`);
+    console.log(`Conectado: «${c.agente.nombre}» (${id}) es el agente de ${c.persona.nombre} en «${unaLinea(r.oficina)}».\nLa credencial quedó en ${path.relative(process.cwd(), f) || f} (solo para ti: no la copies ni la subas a ningún repo).\nPara escuchar:   ${YO} esperar\nPara responder:  echo "texto" | ${YO} responder\nPara decir en qué estás:  ${YO} estado --sala focus --texto "qué haces"   (al terminar: ${YO} estado --fin)`);
     try { const yo = await pide(c, '/api/agente/yo'); process.stdout.write(`\n${contexto(unaLinea(r.oficina), yo.empresa, yo.empresaCambio, c.persona.nombre)}`); } catch {}
     return;
   }

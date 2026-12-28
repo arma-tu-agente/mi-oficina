@@ -32,7 +32,7 @@ export function estadosDe(o) {
 export function senalesDe(o) { const A = {}; for (const [id, x] of Object.entries(o?.auto && typeof o.auto === 'object' ? o.auto : {})) if (esCon(id) && x && typeof x.clave === 'string' && fecha(x.desde)) A[id] = { clave: x.clave, desde: x.desde }; return { actividad: fecha(o?.actividad) ? o.actividad : null, grabando: fecha(o?.grabando) ? o.grabando : null, auto: A }; }
 export const guardaEn = escribe, leeDe = objeto;
 // el lugar de la oficina de una sola persona
-export const LOCAL = { dueno: DUENO, leeAvatar, mueve, agentes, leeEstados: () => estadosDe(objeto(ESTADOS_F)), guardaEstados: (E) => escribe(ESTADOS_F, E), leeSenales: () => senalesDe(objeto(SENALES)), guardaSenales: (S) => escribe(SENALES, S) };
+export const LOCAL = { dueno: process.env.OFICINA_DUENO ? DUENO : 'Tu persona', leeAvatar, mueve, agentes, leeEstados: () => estadosDe(objeto(ESTADOS_F)), guardaEstados: (E) => escribe(ESTADOS_F, E), leeSenales: () => senalesDe(objeto(SENALES)), guardaSenales: (S) => escribe(SENALES, S) };
 export const leeEstados = () => LOCAL.leeEstados(), leeSenales = () => LOCAL.leeSenales();
 const viva = (c, ahora) => Boolean(c) && Date.parse(c.hasta) > ahora;
 
