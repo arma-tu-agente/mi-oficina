@@ -47,6 +47,9 @@ export async function navegador(tmp) {
       // un punto dentro del marco: su lugar en la página más el del elemento en el marco
       async tocaEn(marco, sel, expr) { await eva(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"nearest"})`); const [x, y] = await marco.eva(`(${donde})(${expr})`), [l, t] = await eva(`(()=>{const f=document.querySelector(${JSON.stringify(sel)}),r=f.getBoundingClientRect();return[r.left+f.clientLeft,r.top+f.clientTop]})()`); await clic(l + x, t + y); },
       async tecla(key, modifiers = 0) { const p = { key, code: key, windowsVirtualKeyCode: TECLAS[key], modifiers }; await pide('Input.dispatchKeyEvent', { type: key === 'Enter' ? 'keyDown' : 'rawKeyDown', ...p, ...(key === 'Enter' ? { text: '\r' } : {}) }, S); await pide('Input.dispatchKeyEvent', { type: 'keyUp', ...p }, S); await dormir(120); },
+      // un dedo que arrastra: puntos [x, y] desde el primero; «suelta: false» lo deja apoyado
+      async arrastra(P, { suelta = true, pausa = 16, alMedio } = {}) { for (const [i, [x, y]] of P.entries()) { await pide('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] }, S); await dormir(pausa); await alMedio?.(i); } if (suelta) { await pide('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, S); await dormir(60); } },
+      async sueltaDedo() { await pide('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, S); await dormir(60); },
       async escribe(t) { await pide('Input.insertText', { text: t }, S); await dormir(80); },
       // el teclado del teléfono, imitado: visualViewport pasa a medir lo que queda arriba de él (0 = cerrado)
       async teclado(px) { await eva(`(()=>{const v=visualViewport;if(${px}){Object.defineProperty(v,'height',{configurable:true,get:()=>innerHeight-${px}})}else delete v.height;v.dispatchEvent(new Event('resize'))})()`); await dormir(350); },

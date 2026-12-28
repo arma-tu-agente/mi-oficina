@@ -57,9 +57,5 @@ dialog.con-turno .turno { width: min(720px, 100%); height: min(680px, 100%); dis
 .tu-dice { padding: 0 24px; font-weight: 800; font-size: 15px; color: var(--amarillo); } .tu-dice:not(:empty) { padding-block: 6px; }
 .tu-pie { display: grid; gap: 8px; padding: 12px 24px 16px; border-top: 2px solid var(--linea); } .tu-pie .boton { width: 100%; min-width: 0; } .tu-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .tu-tres .boton { min-height: 48px; padding-inline: 4px; }
 .tu-fin img { width: 120px; height: 76px; margin-bottom: 12px; object-fit: cover; object-position: 50% 78%; border-radius: 6px; } .tu-fin ul { display: grid; gap: 8px; margin-top: 16px; } .tu-fin li { display: grid; gap: 2px; padding: 9px 12px; background: var(--consola2); border-left: 4px solid #4fd18b; border-radius: 4px; overflow-wrap: anywhere; } .tu-fin li.despues { border-color: var(--gris); } .tu-fin li.masinfo { border-color: var(--celeste); } .tu-fin li span { color: var(--gris); font-weight: 700; font-size: 15px; }
-@media (max-width: 759px) {
-  dialog.con-turno { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background: var(--noche); } dialog.con-turno .turno { width: 100%; height: 100%; border: 0; border-radius: 0; }
-  .tu-cab { grid-template-columns: auto 1fr auto; padding: 12px 68px 0 8px; } .tu-cuenta { text-align: center; } .tu-cab progress { width: calc(100% + 52px); margin: 8px 0 0 4px; } .tu-cuerpo { padding: 18px 16px; } .tu-card h2 { font-size: 23px; } .tu-dice { padding-inline: 16px; } .tu-pie { padding: 10px 16px 14px; }
-  /* con el teclado abierto se aprieta todo para que el campo y los botones entren juntos */
-  .con-teclado .tu-cuerpo { padding-block: 10px; } .con-teclado .tu-pie { padding-block: 8px; gap: 6px; } .con-teclado .tu-pie .boton { min-height: 44px; padding-block: 4px; }
-}
+/* con el teclado de una tableta abierto se aprieta todo para que el campo y los botones entren juntos */
+.con-teclado .tu-cuerpo { padding-block: 10px; } .con-teclado .tu-pie { padding-block: 8px; gap: 6px; } .con-teclado .tu-pie .boton { min-height: 44px; padding-block: 4px; }

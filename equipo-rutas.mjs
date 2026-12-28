@@ -320,12 +320,13 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   }
   // el panel de cada uno de sus agentes y sus respuestas a las cards
   const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };
-  if (ruta === '/api/panel' && metodo === 'GET') { const con = u.searchParams.get('con'); if (!mio(con)) return no(400, 'Datos no válidos'); const p = panelDe(con); return manda(res, 200, p ? { con, ...p } : { con, areas: null }); }
+  if (ruta === '/api/panel' && metodo === 'GET') { const con = u.searchParams.get('con'); if (!mio(con)) return no(400, 'Datos no válidos'); const p = panelDe(con); return manda(res, 200, p ? { con, ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => ({ ...c, huella: P.huella(c) })) })) } : { con, areas: null }); }
   if (ruta === '/api/panel/responder' && metodo === 'POST') {
-    const d = await recibe(['con', 'card', 'decision', 'comentario', 'elige']); if (!d || !ritmo('msj', 40, 60000)) return; const { con, card, decision, comentario = '', elige = null } = d;
+    const d = await recibe(['con', 'card', 'decision', 'comentario', 'elige', 'huella']); if (!d || !ritmo('msj', 40, 60000)) return; const { con, card, decision, comentario = '', elige = null } = d;
     if (!mio(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return no(400, 'Datos no válidos');
     const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return no(400, 'Falta decir qué cambiamos');
     const p = panelDe(con), x = p && P.busca(p, card); if (!x) return no(400, 'Esa card no está en el panel'); let elegidas = '';
+    if (d.huella != null && d.huella !== P.huella(x.card)) return no(409, 'Esa card cambió recién. Mírala de nuevo');   // contestó otra cosa que lo que dice ahora: un Dale no puede valer para un texto que no vio
     if (elige != null) {
       const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return no(400, 'Opciones no válidas');
       elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');

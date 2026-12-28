@@ -83,14 +83,15 @@ async function panelDe(con) { const p = publicado(con); if (p) return conEstado(
 async function panel(req, res, u) {
   if (req.method !== 'GET') return manda(res, 405, { error: 'Solo GET' }); const con = u.searchParams.get('con') ?? CON; if (!conOk(con)) return manda(res, 400, { error: 'Datos no válidos' });
   if (u.searchParams.get('grabar') === '1') return manda(res, 200, { con, ...panelEjemplo() });   // modo Grabar: nunca lo real
-  const p = await panelDe(con); return manda(res, 200, p ? { con, ...p } : { con, areas: null });
+  const p = await panelDe(con); return manda(res, 200, p ? { con, ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => ({ ...c, huella: huella(c) })) })) } : { con, areas: null });
 }
 async function responderCard(req, res) {
-  const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige']); if (!d) return;
+  const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige', 'huella']); if (!d) return;
   const { con, card, decision, comentario = '', elige = null } = d;
   if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
   const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return manda(res, 400, { error: 'Falta decir qué cambiamos' });
   const p = await panelDe(con), x = p && busca(p, card); if (!x) return manda(res, 400, { error: 'Esa card no está en el panel' });
+  if (d.huella != null && d.huella !== huella(x.card)) return manda(res, 409, { error: 'Esa card cambió recién. Mírala de nuevo' });   // contestó otra cosa que lo que dice ahora: un Dale no puede valer para un texto que no vio
   let elegidas = '';
   if (elige != null) {
     const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return manda(res, 400, { error: 'Opciones no válidas' });

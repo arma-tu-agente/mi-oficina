@@ -1,9 +1,10 @@
 // El turno: las cards pendientes del panel, de a una, en un modal grande.
 // Contestar es lo mismo que en el panel (lo hace panel.js con «manda»); acá solo está el recorrido: por dónde va, los comentarios a medio escribir y el resumen.
+// En el teléfono es otra cosa: un mazo de cards que se arrastran (mazo.js), con el mismo recorrido.
 // Si se cierra a la mitad, lo contestado ya quedó y el recorrido espera en este aparato: al volver sigue donde iba. En modo Grabar no se guarda.
-//   creaTurno({ h, ico, cara, caja, ejemplo, cajon?, cards(con) → [{ a, c }], nombreDe(con), manda(con, a, c, decision, comentario, elige) → promesa, marcaDe(c) → Set, alCerrar(con), engancha?(art, con, c) })
+//   creaTurno({ h, ico, cara, caja, ejemplo, cajon?, cards(con) → [{ a, c }], nombreDe(con), manda(con, a, c, decision, comentario, elige) → promesa, marcaDe(c) → Set, alCerrar(con), engancha?(art, con, c), avisa, celular() })
 //   devuelve { abre(con), va(con) → { hechas, total } | null }
-import { enGrande } from './adjuntos.js';
+import { enGrande } from './adjuntos.js'; import { abreMazo } from './mazo.js';
 const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' }, COMENTARIO = 200, CAMBIO = 600, VENCE = 12 * 36e5;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export function creaTurno(o) {
@@ -28,7 +29,8 @@ export function creaTurno(o) {
   function va(con) { const t = lee(con); if (!t) return null; const pend = new Set(cards(con).filter((x) => x.c.estado === 'pendiente').map((x) => x.c.id)), hechas = Object.keys(t.dicho).length; return hechas && faltan(t).some((id) => pend.has(id)) ? { hechas, total: t.ids.length } : null; }
 
   function abre(con) {
-    const t = alDia(con); if (!t.ids.length) return; let ocupado = false, desde = 0;
+    const t = alDia(con); if (!t.ids.length) return; if (o.celular?.()) return abreMazo({ ...o, con, t, nombre: o.nombreDe(con), guarda: () => { if (T.get(con) === t) guarda(con); }, alCerrar: () => { if (!faltan(t).length && T.get(con) === t) { T.delete(con); guarda(con); } o.alCerrar(con); } });
+    let ocupado = false, desde = 0;
     const cuerpo = h('div', { class: 'tu-cuerpo' }), pie = h('div', { class: 'tu-pie' }), dice = h('p', { class: 'tu-dice', role: 'status' });
     const atras = h('button', { type: 'button', class: 'tu-ir', onclick: () => ve(t.i - 1, -1) }, '‹ Atrás'), sigue = h('button', { type: 'button', class: 'tu-ir', 'aria-label': 'Ver la siguiente', onclick: () => ve(t.i + 1, 1) }, 'Siguiente ›'), cuenta = h('b', { class: 'tu-cuenta', 'aria-live': 'polite' }), barra = h('progress', { 'aria-hidden': 'true' });
     const nodo = h('section', { class: 'turno' }, h('header', { class: 'tu-cab' }, atras, cuenta, sigue, barra), cuerpo, dice, pie);

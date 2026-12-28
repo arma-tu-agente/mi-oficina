@@ -1,8 +1,8 @@
 // La pestaña Agente en el teléfono (public/celular.js y celular.css): una línea de metas, una fila y el resto para conversar. En el computador no cambia nada.
-// Prende una copia en el puerto 3099 (OFICINA_PUERTO_CELULAR para otro) con datos inventados y la mira en Chrome sin ventana.
+// Prende una copia en un puerto libre (OFICINA_PUERTO_CELULAR para fijarlo) con datos inventados y la mira en Chrome sin ventana.
 //   node --test pruebas/celular.test.mjs        (CAPTURAS=/carpeta deja las capturas ahí)
 import { test, describe, before, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { oficina, navegador, hasta, dormir, CHROME } from './chrome.mjs';
-const PUERTO = Number(process.env.OFICINA_PUERTO_CELULAR ?? 3099), skip = fs.existsSync(CHROME) ? false : 'falta Chrome', CAP = (n) => process.env.CAPTURAS && path.join(process.env.CAPTURAS, `${n}.png`);
+const PUERTO = Number(process.env.OFICINA_PUERTO_CELULAR ?? 0), skip = fs.existsSync(CHROME) ? false : 'falta Chrome', CAP = (n) => process.env.CAPTURAS && path.join(process.env.CAPTURAS, `${n}.png`);
 const METAS = [['Ventas', 0, 10], ['Mensajes', 41, 600], ['Workshop', 1200, 3000], ['Suscriptores', 99, 1000]].map(([titulo, n, de], i) => ({ id: `m${i}`, tipo: i % 2 ? 'proceso' : 'resultado', titulo, n, de }));
 let O, N; const metas = (n) => O.chat(['meta', '--agente', 'marca'], JSON.stringify({ sprint: { hasta: '2027-01-10' }, metas: METAS.slice(0, n) }));
 before(async () => { if (skip) return; O = await oficina(PUERTO, 'celular'); N = await navegador(O.tmp);
@@ -28,7 +28,7 @@ describe('Agente en el teléfono', { skip }, () => {
     // el detalle de las metas y el teclado
     await T.toca('document.querySelector(".fr-linea")'); await dormir(250); assert.match(await T.eva('document.querySelector("#modulo").textContent'), /41 de 600/); await T.eva('document.querySelector("#modulo .cierra").click()'); await T.toca('document.querySelector(".chat:not([hidden]) #chat-texto")'); await T.teclado(336); await T.foto(CAP(`${k}-4-teclado`)); assert.equal(await T.eva(r('.franja')), null); assert.equal(await T.eva(r('#nav')), null); assert.ok((await T.eva(r('.chat:not([hidden]) .redactor'))).b <= alto - 336 + 1); assert.ok((await T.eva(r('.cel-quien'))).y >= 0); await T.teclado(0);
     // el turno se abre en grande; las otras pestañas conservan su cabecera
-    await T.toca('document.querySelector(".cel-quien")'); await dormir(250); await T.toca('[...document.querySelectorAll(".cel-ag")].find((b)=>b.textContent.includes("Tu agente"))'); await hasta(() => T.eva('!!document.querySelector(".cel-turno.hay")'), 'de vuelta'); await T.toca('document.querySelector(".cel-turno")'); await hasta(() => T.eva('!!document.querySelector("dialog.con-turno[open]")'), 'el turno'); await T.eva('document.querySelector(".con-turno .cierra").click()');
+    await T.toca('document.querySelector(".cel-quien")'); await dormir(250); await T.toca('[...document.querySelectorAll(".cel-ag")].find((b)=>b.textContent.includes("Tu agente"))'); await hasta(() => T.eva('!!document.querySelector(".cel-turno.hay")'), 'de vuelta'); await T.toca('document.querySelector(".cel-turno")'); await hasta(() => T.eva('!!document.querySelector("dialog.con-mazo[open]")'), 'el turno'); await T.eva('document.querySelector(".con-mazo .cierra").click()');
     await T.eva('location.hash="#hoy"'); await dormir(400); await T.foto(CAP(`${k}-5-hoy`)); assert.ok(await T.eva(r('.marca'))); assert.ok(await T.eva(r('.mandos'))); assert.equal(await T.eva(r('.cel-fila')), null); assert.equal(await T.eva(r('.fr-linea')), null); assert.ok(await T.eva(r('.fr-meta')));
     assert.deepEqual(T.errores, []); await T.cierra();
   });

@@ -55,3 +55,10 @@ test('el comentario del turno va al final de la respuesta de una card, y «Cambi
   assert.equal(await dice({ card: 'tres', decision: 'cambiar', comentario: 'más temprano' }), '📋 Ventas · Horario → Cambiar: más temprano');
   assert.equal((await beto.post('/api/panel/responder', { con: 'mi-agente', card: 'uno', decision: 'dale' })).status, 400, 'otra persona no contesta una card ajena');
 });
+test('un Dale no vale para un texto que la persona no vio: si el agente cambió la card, se rechaza y hay que mirarla de nuevo', async () => {
+  const con = (pregunta) => ({ areas: [{ id: 'ventas', titulo: 'Ventas', cards: [{ id: 'torta', titulo: 'Torta de novios', pregunta }] }] }), ver = async () => (await ana.get('/api/panel?con=mi-agente')).json.areas[0].cards[0];
+  assert.equal((await cliente(['panel'], JSON.stringify(con('¿La cotizo en 80 mil?')))).codigo, 0); const vista = await ver(); assert.match(vista.huella, /^[0-9a-f]{12}$/);
+  assert.equal((await cliente(['panel'], JSON.stringify(con('¿La cotizo en 800 mil?')))).codigo, 0);   // el agente la cambia mientras la persona tiene la anterior a la vista
+  const r = await ana.post('/api/panel/responder', { con: 'mi-agente', card: 'torta', decision: 'dale', huella: vista.huella }); assert.equal(r.status, 409); assert.match(r.json.error, /cambió recién/); assert.equal((await ver()).estado, 'pendiente');
+  const nueva = await ver(); assert.notEqual(nueva.huella, vista.huella); assert.equal((await ana.post('/api/panel/responder', { con: 'mi-agente', card: 'torta', decision: 'dale', huella: nueva.huella })).status, 200); assert.equal((await ver()).estado, 'respondida');
+});
