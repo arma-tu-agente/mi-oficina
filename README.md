@@ -65,7 +65,6 @@ flowchart LR
 
 Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guardan los datos de la misma forma, así que puedes cambiarte después: parte la otra con la misma carpeta en `OFICINA_DATOS`.
 
-También puedes tener las dos prendidas sobre la misma carpeta. Lo probamos: lo que escribes en una aparece en la otra, y el agente responde una sola vez. El detalle está en [«Cómo se conecta con Mi oficina»](https://github.com/arma-tu-agente/agent-ui#cómo-se-conecta-con-mi-oficina).
 
 ## Dónde quedan tus datos
 
