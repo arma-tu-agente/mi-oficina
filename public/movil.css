@@ -1,0 +1,49 @@
+/* Mi oficina en el celular: dos experiencias. En el computador, gestión y revisión (lo que ya estaba); en el teléfono, acción.
+   Todo vive bajo 760 px de ancho: arriba de eso este archivo no cambia nada. Lo de cada pestaña va en su bloque. */
+
+/* ---------- Hoy: el calendario primero, con la hora de ahora a la vista; debajo, compacto, lo que te necesita; Quick Launch y el checklist más abajo */
+@media (max-width: 759px) {
+  .banner-largo { display: none; }   /* el «Ahora / Sigue» del calendario ya dice qué toca */
+  .hoy-cal { order: 0; margin-top: 12px; --cal-alto: 38dvh; }
+  .hoy-cal .cal-mandos .filtros button, .hoy-cal .cal-hoy { min-height: 44px; } .hoy-cal .cal-flecha { width: 44px; height: 44px; }
+  .atencion { order: 1; margin-top: 18px; } .rapido { order: 2; margin-top: 18px; } .tu-dia { order: 3; margin-top: 18px; }
+  .hoy-cal .cal-ley { display: none; } .hoy-cal .cal-notas-btn { min-height: 44px; margin-top: 10px; }
+  .atencion .cab, .rapido .cab { margin-bottom: 8px; padding-bottom: 8px; } .atencion .cab h2, .rapido .cab h2 { font-size: 18px; }
+  .ats { gap: 8px; }
+  .at { min-height: 56px; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; gap: 0 10px; padding: 8px 12px; }
+  .at-num { font-size: 26px; } .at-rot { font-size: 14px; line-height: 1.15; } .at-det, .at-ir { display: none; }
+  .chips-meta { display: none; }
+  .rap-botones { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .rap { min-height: 64px; grid-template-columns: 1fr; gap: 4px; padding: 8px 4px; } .rap-ico { width: 32px; height: 32px; } .rap-ico .ico { width: 18px; height: 18px; } .rap-ico.v i { width: 13px; height: 13px; }
+  .rap b { font-size: 14px; } .rap small, .rapido .nota { display: none; }
+}
+
+/* ---------- Agente: el chat ocupa la pantalla; el panel es una barra plegada arriba (panel.js, opción «cajon») y su cajón se abre encima del chat */
+@media (max-width: 759px) {
+  .cm-panel.cajon { max-height: none; overflow: visible; padding: 8px 12px; border-bottom: 2px solid var(--linea); }
+}
+
+/* ---------- Studio: «Este es tu guion para grabar» primero, con el botón grande; debajo el tablero plegado por columnas. Lo del computador queda tras «Ver el Studio completo». */
+.st-movil { display: none; }
+@media (max-width: 759px) {
+  .st-movil { display: block; order: -9; }
+  .studio:not(.completo) > :not(.st-movil) { display: none; }
+  .st-movil .seccion:first-child { margin-top: 16px; }
+  .mv-guion { display: grid; gap: 8px; border-color: var(--amarillo); } .mv-guion > .px { font-size: 12px; color: var(--amarillo); } .mv-guion h3 { font-size: 22px; line-height: 1.2; } .mv-guion .chips { margin: 0; } .mv-guion .lee { margin: 0; }
+  .mv-grande { width: 100%; min-height: 60px; margin: 6px 0 0; font-size: 19px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .mv-par { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } .mv-par .boton { width: 100%; min-height: 48px; margin: 0; }
+  .mv-kanban .cab { margin-bottom: 10px; }
+  .mv-cols { display: grid; gap: 8px; }
+  .mv-col { background: var(--consola2); border-radius: 6px; border-left: 5px solid var(--celeste); } .mv-col.kb-grabar { border-left-color: var(--amarillo); } .mv-col.kb-revisar { border-left-color: #b9a2ff; } .mv-col.kb-idear { border-left-color: #4fd6a8; }
+  .mv-col.kb-aprobado { border-left-color: #4fd18b; } .mv-col.kb-publicado { border-left-color: var(--rosa); }
+  .mv-col > summary { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px; font-weight: 900; font-size: 17px; cursor: pointer; list-style: none; } .mv-col > summary::-webkit-details-marker { display: none; }
+  .mv-col > summary::after { content: '▾'; color: var(--celeste); margin-left: 4px; } .mv-col[open] > summary::after { content: '▴'; } .mv-col > summary span { margin-right: auto; }
+  .mv-col > summary i { font: 400 15px/1 var(--px); font-style: normal; padding: 4px 8px; background: var(--amarillo); color: var(--noche); border-radius: 4px; } .mv-col > summary i.cero { background: var(--noche); color: var(--gris); }
+  .mv-col ul { display: grid; gap: 6px; padding: 0 8px 10px; } .mv-col .kb-nada { padding: 0 14px 12px; }
+  .mv-item { width: 100%; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; text-align: left; background: var(--noche); border: 2px solid #0000; border-radius: 5px; color: var(--blanco); }
+  .mv-col li.es .mv-item { border-color: var(--amarillo); border-bottom-left-radius: 0; border-bottom-right-radius: 0; } .mv-item .fl { color: var(--celeste); }
+  .mv-t { display: grid; gap: 2px; min-width: 0; } .mv-t b { font-weight: 800; font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .mv-t .menor { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mv-acc { display: grid; gap: 8px; padding: 10px; background: var(--noche); border: 2px solid var(--amarillo); border-top: 0; border-radius: 0 0 5px 5px; }
+  .mv-acc .boton { width: 100%; min-height: 48px; margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; } .mv-acc .preg { margin: 4px 0 0; } .mv-acc .botonera { margin: 0; } .mv-acc .botonera .boton { min-height: 48px; } .mv-acc .ya { margin: 0; }
+  .mv-todo { width: 100%; min-height: 48px; }
+}

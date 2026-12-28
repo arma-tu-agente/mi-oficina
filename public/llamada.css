@@ -1,0 +1,58 @@
+/* Llamada · pantalla completa, pixel art del manual. Tres estados que se entienden sin leer: celeste escucha, amarillo piensa, rosa habla. Solo se animan transform y opacity. */
+/* el botón de entrada, en Chat: chico, en la misma fila de las fichas */
+.chat { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); } .chat .medio { grid-row: 2; } .chat .redactor { grid-row: 3; }
+.llamar { flex: none; min-height: 34px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; background: var(--amarillo); color: var(--noche); border: 0; border-radius: 5px; box-shadow: 0 2px 0 #b9831a; font: 400 12px/1 var(--px); text-transform: uppercase; letter-spacing: .03em; } .llamar .ico { width: 16px; height: 16px; } .llamar:active { transform: translateY(2px); box-shadow: none; }
+.teclado .chat .llamar { display: none; }
+/* la llamada */
+body.en-llamada { overflow: hidden; }
+.llamada { --color: var(--gris); --nivel: 0; position: fixed; z-index: 60; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--noche); background-image: linear-gradient(#22355e33 2px, #0000 2px), linear-gradient(90deg, #22355e33 2px, #0000 2px); background-size: 26px 26px; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.llamada[data-estado=escucha] { --color: var(--celeste); } .llamada[data-estado=piensa] { --color: var(--amarillo); } .llamada[data-estado=habla] { --color: var(--rosa); }
+.llamada header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; min-height: 60px; } .llamada header .px { font-size: 17px; } .llamada time { font: 400 17px/1 var(--px); color: var(--gris); } .llamada .chapa { padding: 3px 9px; background: var(--amarillo); color: var(--noche); border-radius: 4px; font-size: 15px; font-weight: 900; }
+.ruido { width: 48px; height: 48px; display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding: 11px 8px; background: none; border: 2px solid var(--linea); border-radius: 5px; } .ruido i { width: 6px; background: var(--linea); } .ruido i:nth-child(1) { height: 8px; } .ruido i:nth-child(2) { height: 15px; } .ruido i:nth-child(3) { height: 22px; } .ruido i:nth-child(1), .ruido[data-n="1"] i:nth-child(2), .ruido[data-n="2"] i { background: var(--celeste); }
+.centro { display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0 20px; min-height: 0; text-align: center; }
+.ll-escena { position: relative; width: min(56vw, 32dvh, 240px); aspect-ratio: 1; margin-bottom: 34px; }   /* el margen deja sitio al halo: no tapa la palabra de abajo */
+.aro { position: absolute; inset: 0; background: var(--consola); border: 6px solid var(--color); border-radius: 10px; box-shadow: 0 0 0 4px var(--noche), 0 0 0 8px var(--color); overflow: hidden; transition: border-color .2s, box-shadow .2s; } .aro img { position: absolute; width: 124%; left: -12%; top: -2%; max-width: none; image-rendering: pixelated; }
+.ll-escena::before { content: ''; position: absolute; inset: -8px; border: 6px solid var(--color); border-radius: 14px; opacity: 0; }
+[data-estado=escucha] .ll-escena::before { opacity: calc(.15 + var(--nivel) * .75); transform: scale(calc(1.05 + var(--nivel) * .1)); transition: transform .09s linear, opacity .09s linear; }
+[data-estado=habla] .ll-escena::before { animation: ll-late .7s steps(4) infinite; } [data-estado=habla] .aro img { animation: ll-habla .36s steps(2) infinite; } [data-estado=piensa] .aro img { animation: ll-piensa 1.4s steps(6) infinite; } [data-estado=conecta] .ll-escena::before { animation: ll-late 1.5s steps(5) infinite; }
+.marca-estado { position: absolute; right: -18px; bottom: -18px; width: 60px; height: 60px; display: grid; place-items: center; background: var(--color); color: var(--noche); border: 4px solid var(--noche); border-radius: 8px; } .marca-estado .ico { width: 34px; height: 34px; }
+.ll-estado { font-size: clamp(24px, 7.4vw, 32px); line-height: 1; color: var(--color); }
+.onda { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; } .onda i { width: 9px; height: 44px; background: var(--color); transform: scaleY(.14); transform-origin: center; }
+.onda i:nth-child(1) { --i: 0; --alto: .45; } .onda i:nth-child(2) { --i: 1; --alto: .7; } .onda i:nth-child(3) { --i: 2; --alto: .9; } .onda i:nth-child(4) { --i: 3; --alto: 1; } .onda i:nth-child(5) { --i: 4; --alto: .9; } .onda i:nth-child(6) { --i: 5; --alto: .7; } .onda i:nth-child(7) { --i: 6; --alto: .45; }
+[data-estado=escucha] .onda i { transform: scaleY(calc(.14 + var(--nivel) * var(--alto) * .86)); transition: transform .09s linear; }
+[data-estado=piensa] .onda i { animation: ll-punto 1.05s steps(3) infinite; animation-delay: calc(var(--i) * .15s); } [data-estado=habla] .onda i { animation: ll-voz .52s steps(4) infinite alternate; animation-delay: calc(var(--i) * -.13s); }
+.dicho { min-height: 44px; max-width: 330px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--gris); font-size: 16px; font-weight: 700; line-height: 1.35; text-wrap: balance; } [data-estado=error] .dicho, [data-estado=caida] .dicho { color: var(--blanco); }
+.ll-nota { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--blanco); color: var(--noche); border-radius: 5px; font-weight: 900; font-size: 15px; } .ll-nota .ico { width: 18px; height: 18px; }
+.llamada footer { display: grid; gap: 12px; padding: 8px 16px 18px; }
+.manten, .colgar { min-height: 68px; display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 6px; font: 400 17px/1 var(--px); text-transform: uppercase; letter-spacing: .02em; -webkit-touch-callout: none; } .manten .ico, .colgar .ico { width: 26px; height: 26px; flex: none; }
+.manten { background: var(--consola); border: 2px solid var(--celeste); color: var(--blanco); touch-action: none; } .manten.apretado { background: var(--celeste); color: var(--noche); transform: translateY(2px); } .manten:disabled { opacity: .45; }
+.colgar { background: var(--rosa); color: var(--noche); border: 0; box-shadow: 0 4px 0 var(--rosa-claro); } .colgar:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--rosa-claro); } .colgar .ico { transform: rotate(135deg); }
+@keyframes ll-late { from { opacity: .85; transform: scale(1.04); } to { opacity: 0; transform: scale(1.17); } }
+@keyframes ll-habla { from { transform: translateY(0); } to { transform: translateY(-2.5%); } }
+@keyframes ll-piensa { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes ll-punto { 0%, 100% { transform: scaleY(.14); opacity: .45; } 40% { transform: scaleY(.6); opacity: 1; } }
+@keyframes ll-voz { from { transform: scaleY(.22); } to { transform: scaleY(1); } }
+@media (max-height: 640px) { .ll-escena { width: min(40vw, 26dvh); margin-bottom: 22px; } .manten, .colgar { min-height: 56px; } .onda { height: 30px; } .onda i { height: 30px; } }
+@media (min-width: 700px) { .llamada { grid-template-columns: minmax(0, 520px); justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .llamada * { animation: none !important; } }
+/* Revisor: el control de ruido dice qué es y se ve; «mantén» es de respaldo y pesa menos que colgar */
+.ruido { width: auto; min-width: 48px; padding: 11px 10px; border-color: #96aac8; } .ruido span { margin-left: 6px; font-size: 14px; font-weight: 800; line-height: 22px; white-space: nowrap; color: #c9d6ea; }
+.manten { min-height: 52px; background: transparent; font-size: 15px; }
+
+/* con quién se habla en la pestaña Agente: una ficha por agente, con su punto (verde = está escuchando) y lo que falta por leer */
+.chats { display: contents; } .chat[hidden] { display: none; }
+/* todas en UNA fila: si no caben, se desplazan de lado. Punto, nombre y contador. */
+.quien { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; } .quien::-webkit-scrollbar { display: none; } .quien:empty { display: none; }
+.quien .q { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px; border: 2px solid var(--linea); border-radius: 5px; background: transparent; color: var(--gris); font: inherit; font-size: 13.5px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.quien .q.on { border-color: var(--celeste); background: var(--consola2); color: var(--blanco); }
+.quien .pto { width: 8px; height: 8px; border-radius: 50%; background: #5b6c8f; } .quien .pto.escucha { background: #4fd18b; box-shadow: 0 0 0 3px #4fd18b33; }
+.quien b { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--rosa); color: #fff; font-size: 11.5px; line-height: 18px; text-align: center; }
+/* la cabecera del chat es una sola fila delgada: fichas, «Llamar» y el estado. El título queda solo para lectores de pantalla cuando hay fichas. */
+.chat .cab { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 8px 12px 0; padding-bottom: 8px; } .quien { flex: 1 1 auto; min-width: 0; margin: 0; }
+.chat .cab h2 { flex: 1 1 auto; min-width: 0; font-size: 15px; } .quien:not(:empty) + h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chat .cab > .menor { flex: none; }
+@media (min-width: 900px) { .chat .cab { margin: 10px 14px 0; } }
+.quien .q.ui { margin-left: auto; border-style: dashed; border-color: var(--amarillo); color: var(--amarillo); text-decoration: none; }
+/* fichas que se ordenan arrastrando: con el mouse, al tiro; con el dedo, dejándola apretada un momento (deslizar de lado mueve la fila) */
+.quien .q[data-id] { touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.quien.ordenando .q { transition: none; } .quien .q.arrastra { position: relative; z-index: 2; cursor: grabbing; border-color: var(--amarillo); background: var(--consola2); box-shadow: 0 8px 18px #0008; opacity: .95; }

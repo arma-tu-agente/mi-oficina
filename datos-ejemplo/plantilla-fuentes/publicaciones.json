@@ -1,0 +1,5 @@
+[
+  { "id": "torta-chocolate", "tipo": "reel", "estado": "publicado", "permalink": "https://example.com/reel/torta-chocolate", "publicadoEl": "{{HOY}}T09:00:00" },
+  { "id": "masa-madre", "tipo": "reel", "estado": "publicado", "permalink": "https://example.com/reel/masa-madre", "publicadoEl": "{{HOY-1}}T21:00:00" },
+  { "id": "pedido-urgente", "tipo": "reel", "estado": "publicado", "permalink": "https://example.com/reel/pedido-urgente", "publicadoEl": "{{HOY-2}}T09:00:00" }
+]

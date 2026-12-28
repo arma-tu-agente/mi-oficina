@@ -1,0 +1,9 @@
+{ "_que": "Tus reuniones (ejemplo). Tu agente escribe este archivo desde tus calendarios. «eventos» con fechas ISO; «semana» es una semana tipo por día (0 = domingo).",
+  "eventos": [],
+  "semana": {
+    "1": [["10:00", "10:45", "Reunión de avance", "cliente", ["Ana", "Tomás"]], ["12:00", "12:30", "Demo a un interesado", "empresa", ["Camila"]], ["15:00", "16:00", "Taller con el equipo", "consultoria", ["Ana", "Diego", "Sofía"]]],
+    "2": [["09:30", "10:00", "Revisión de la semana", "empresa", ["Camila", "Diego"]], ["11:00", "12:00", "Entrevista", "consultoria", ["Sofía"]], ["17:00", "17:30", "Seguimiento de una propuesta", "empresa", ["Ana"]]],
+    "3": [["10:30", "11:30", "Comité del proyecto", "cliente", ["Ana", "Tomás", "Sofía"]], ["14:30", "15:00", "Demo del producto", "empresa", ["Diego"]], ["16:00", "16:45", "Grabar un video", "personal"]],
+    "4": [["09:30", "10:15", "Revisión de entregas", "cliente", ["Tomás"]], ["15:30", "16:00", "Llamada de ventas", "empresa", ["Camila"]], ["17:30", "18:15", "Clase en vivo", "consultoria", ["Sofía", "Ana"]]],
+    "5": [["10:00", "10:30", "Cierre de la semana", "empresa", ["Camila", "Diego"]], ["16:30", "17:00", "Café con un interesado", "consultoria", ["Tomás"]]]
+  } }

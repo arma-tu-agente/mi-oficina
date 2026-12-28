@@ -1,0 +1,57 @@
+/* La pieza abierta (pieza.js): guion, video, ganchos, interesado o idea, con sus botones. Usa la base de oficina.css. Celular primero. */
+#pieza { position: fixed; z-index: 45; inset: 0; background: #0b1630e6; display: grid; }
+.pz { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; max-width: 620px; height: 100dvh; margin: 0 auto; background: var(--noche); animation: hoja .2s ease-out; }
+.pz-cab { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 10px; align-items: start; padding: calc(10px + env(safe-area-inset-top)) 10px 10px 16px; border-bottom: 2px solid var(--linea); }
+.pz-cab .etq { color: var(--celeste); font-weight: 800; font-size: 14px; } .pz-cab h2 { font-size: 21px; overflow-wrap: anywhere; text-wrap: pretty; } .pz-estado { margin-top: 3px; color: var(--amarillo); font-weight: 800; font-size: 15px; }
+.pz .cierra { width: 48px; height: 48px; display: grid; place-items: center; background: none; border: 2px solid var(--linea); border-radius: 5px; color: var(--blanco); } .pz .cierra .ico { width: 18px; height: 18px; }
+/* el cuerpo va en bloque (no en grilla) para que la grabadora se quede pegada abajo mientras se lee el guion */
+.pz-cuerpo { overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; } .pz-cuerpo > * + * { margin-top: 16px; } .pz-cuerpo .nota { margin-top: 8px; }
+.pz-tit { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; } .pz-tit .px { font-size: 15px; color: var(--amarillo); } .pz-sec > .pz-tit:not(:first-child) { margin-top: 14px; }
+.pz-sec p { line-height: 1.36; } .pz-sec .falta { margin-top: 6px; color: var(--amarillo); font-weight: 700; } .pz-quien { font-size: 19px; font-weight: 900; line-height: 1.25; } .pz-idea p + p { margin-top: 8px; } .pz-idea p { font-size: 17px; }
+.pz-aviso { padding: 14px; background: var(--consola2); border: 2px dashed var(--amarillo); border-radius: 6px; } .pz-aviso b { display: block; font-size: 19px; font-weight: 900; color: var(--amarillo); margin-bottom: 4px; } .pz-aviso .menor { margin-top: 6px; }
+.pz-consejo p { margin-top: 6px; font-weight: 600; } .pz-consejo summary { cursor: pointer; list-style: none; } .pz-consejo summary::-webkit-details-marker { display: none; } .pz-consejo summary small { display: block; margin-top: 2px; color: var(--celeste); font-size: 14px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; } .pz-consejo[open] summary small { display: none; } .pz-consejo { margin-bottom: 10px; padding: 9px 12px; background: var(--consola2); border-left: 4px solid var(--celeste); border-radius: 4px; font-weight: 700; }
+/* el guion: letra grande, una frase por renglón; se toca la que vas leyendo */
+.pz-guion { display: grid; gap: 6px; counter-reset: none; } .pz-guion li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 11px 10px 12px 8px; border-left: 4px solid var(--linea); border-radius: 0 5px 5px 0; font-size: clamp(23px, 6.5vw, 32px); font-weight: 900; line-height: 1.18; text-wrap: pretty; cursor: pointer; }
+.pz-guion .n { font: 400 14px/1 var(--px); color: var(--celeste); } .pz-guion em { display: block; font-style: normal; font-size: 14px; font-weight: 800; color: var(--amarillo); margin-bottom: 2px; } .pz-guion li.es { border-color: var(--amarillo); background: var(--consola); } .pz-guion li.ya { color: var(--gris); }
+/* video y dibujos */
+.pz-video { display: grid; place-items: center; background: #000; border: 2px solid var(--celeste); border-radius: 6px; overflow: hidden; } .pz-video video { display: block; height: min(58dvh, 560px); max-width: 100%; aspect-ratio: 9 / 16; background: #000; }
+.pz-video.ej { height: 300px; background: var(--consola2); gap: 8px; align-content: center; color: var(--gris); font-weight: 800; } .pz-video.ej img { width: 96px; height: 96px; }
+.pz-story, .pz-portada { display: block; width: 100%; height: auto; border: 2px solid var(--linea); border-radius: 6px; background: var(--consola2); } .pz-story + .pz-story { margin-top: 8px; } .pz-dos { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; }
+/* grabar: la voz se queda a la vista, abajo, mientras se lee; si la pieza pide voz y cara, la cámara va en su lugar, más abajo */
+.pz-graba.fija { position: sticky; bottom: 0; z-index: 2; } .pz-graba { display: grid; gap: 9px; padding: 12px; background: var(--consola); border: 2px solid var(--rosa); border-radius: 6px; box-shadow: 0 0 0 6px var(--noche); }
+.pz-graba .boton { width: 100%; min-height: 56px; } .pz-graba .nota { margin: 0; } .pz-graba audio { width: 100%; height: 44px; } .pz-graba progress { width: 100%; height: 12px; accent-color: var(--amarillo); } .pz-graba .sube { font-weight: 800; }
+.pz-par { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; } .pz-par .boton { padding-inline: 8px; font-size: 16px; line-height: 1.15; text-align: center; }
+.punto { width: 14px; height: 14px; flex: none; background: var(--noche); border-radius: 50%; } .punto.late { background: var(--rosa); animation: late 1s steps(2, jump-none) infinite; } @keyframes late { to { opacity: .25; } }
+.pz-rec { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; } .pz-rec .reloj { font: 400 26px/1 var(--px); color: var(--blanco); } .boton.para { background: var(--amarillo); border-color: var(--amarillo); }
+.pz-ok { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-weight: 800; } .pz-ok .ico { width: 20px; height: 20px; padding: 3px; background: var(--celeste); color: var(--noche); border-radius: 3px; } .pz-ok b { font-size: 19px; font-weight: 900; color: var(--celeste); } .mal { color: var(--amarillo); font-weight: 800; }
+.pz-otro { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .pz-link { flex: none; min-height: 44px; padding: 0; background: none; border: 0; color: var(--celeste); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+/* decidir, abajo */
+.pz-pie { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 2px solid var(--linea); display: grid; gap: 8px; background: var(--noche); } .pz-pie .preg { font-weight: 900; font-size: 17px; color: var(--amarillo); } .pz-pie label { font-weight: 800; }
+.pz-tres { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; } .pz-tres .boton { min-height: 52px; padding-inline: 6px; } .pz-pie textarea { width: 100%; min-height: 80px; padding: 12px; background: var(--noche); border: 2px solid var(--celeste); border-radius: 5px; font-size: 16px; resize: vertical; }
+.pz.grabando .pz-pie { display: none; }
+.pz-dicho { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .pz-dicho .ya { font-weight: 800; color: var(--celeste); }
+/* en la página: qué se puede tocar */
+.toca { cursor: pointer; } .espacio.toca:active { transform: translateY(2px); } .espacio.toca span::after { content: ' ›'; font-weight: 900; } .gente li.toca .n span:first-child::after { content: ' ›'; color: var(--celeste); }
+.pz-abre { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 50px; margin-top: 12px; padding: 8px 12px 8px 14px; background: var(--noche); border: 2px solid var(--celeste); border-radius: 5px; font-weight: 900; font-size: 17px; text-align: left; } .pz-abre .ico { width: 20px; height: 20px; color: var(--celeste); flex: none; } .pz-abre.sin { border-style: dashed; border-color: var(--amarillo); color: var(--amarillo); } .pz-abre.sin .ico { color: var(--amarillo); }
+.pz-sin { display: block; font-size: 12px; font-weight: 800; color: var(--amarillo); }
+/* Studio */
+.pz-primera { font-size: 17px; font-weight: 800; line-height: 1.25; } .pz-fila { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 9px; } .guion .pz-fila .boton { margin-top: 12px; } .guion .ya { margin-top: 8px; }
+.pz-llego { display: grid; gap: 8px; } .pz-llego li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 11px 12px; background: var(--consola2); border-radius: 6px; } .pz-llego b { display: block; font-weight: 900; } .pz-llego div span { display: block; line-height: 1.25; overflow-wrap: anywhere; }
+.chapa { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--celeste); color: var(--noche); border-radius: 4px; font-size: 13.5px; font-weight: 900; } .chapa .ico { width: 14px; height: 14px; }
+@media (min-width: 900px) { #pieza { place-items: center; } .pz { height: min(92dvh, 920px); border: 2px solid var(--celeste); border-radius: 8px; overflow: hidden; } .pz-cab { padding-top: 14px; } }
+/* computador: el modal más ancho y más bajo, la letra del guion a 18 px,
+   la grabadora y los botones de abajo en una sola fila. Así caben las 7 frases, «Grabar voz» y Dale/Cambiar/Después sin scroll a 1280 × 800.
+   En el teléfono no cambia: la letra grande es para leer mientras graba. */
+@media (min-width: 900px) {
+  .pz { display: flex; flex-direction: column; max-width: 880px; height: auto; max-height: min(94dvh, 880px); }
+  .pz-cab { padding: 12px 12px 10px 20px; } .pz-cab h2 { font-size: 20px; } .pz-cab .etq { font-size: 13.5px; } .pz-estado { margin-top: 1px; font-size: 14px; }
+  .pz-cuerpo { flex: 1 1 auto; min-height: 0; padding: 12px 20px 16px; } .pz-cuerpo > * + * { margin-top: 14px; }
+  .pz-tit { margin-bottom: 6px; } .pz-consejo { margin-bottom: 8px; padding: 7px 12px; font-size: 15px; }
+  .pz-guion { gap: 4px; } .pz-guion li { grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 6px 10px 7px 8px; font-size: 18px; font-weight: 800; line-height: 1.3; }
+  .pz-guion .n { font-size: 12px; } .pz-guion em { font-size: 12.5px; margin-bottom: 0; }
+  .pz-graba { padding: 10px 12px; } .pz-graba .boton { min-height: 48px; }
+  .pz-graba:has(> .pz-otro) { grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); align-items: center; gap: 8px 16px; } .pz-graba:has(> .pz-otro) > .mal { grid-column: 1 / -1; }
+  .pz-graba .pz-otro { justify-content: flex-end; flex-wrap: wrap; gap: 4px 14px; }
+  .pz-pie { padding: 10px 20px 12px; } .pz-pie:has(> .pz-tres) { grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); align-items: center; gap: 8px 16px; }
+  .pz-tres .boton { min-height: 46px; }
+}

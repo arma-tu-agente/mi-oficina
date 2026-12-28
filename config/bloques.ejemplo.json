@@ -1,0 +1,18 @@
+{
+  "_que": "Copia este archivo a config/bloques.json (queda fuera de git) y ajústalo: tu zona horaria, tus focos, tus calendarios y el ritmo de tu día hábil.",
+  "timezone": "America/Santiago",
+  "focos": {
+    "vender": { "label": "Vender / Prospectar", "color": "#C98A3E" },
+    "operar": { "label": "Operar / Implementar", "color": "#2175A1" },
+    "desarrollar": { "label": "Desarrollar", "color": "#34A583" }
+  },
+  "origenes": { "personal": "Personal", "empresa": "Mi empresa", "consultoria": "Consultoría", "cliente": "Cliente" },
+  "bloques": [
+    { "inicio": "09:00", "fin": "09:30", "titulo": "Partida del día", "detalle": "Pendientes · propuestas · operación", "foco": "operar" },
+    { "inicio": "09:30", "fin": "13:00", "titulo": "Trabajo profundo + reuniones", "foco": "desarrollar" },
+    { "inicio": "13:00", "fin": "14:30", "titulo": "Almuerzo", "foco": "operar" },
+    { "inicio": "14:30", "fin": "16:00", "titulo": "Clientes", "foco": "operar" },
+    { "inicio": "16:00", "fin": "17:00", "titulo": "Creativo", "foco": "desarrollar" },
+    { "inicio": "17:00", "fin": "18:30", "titulo": "Ventas", "foco": "vender" }
+  ]
+}

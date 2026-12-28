@@ -1,0 +1,9 @@
+{ "_que": "El tablero de reels (ejemplo): dos espacios por día, mañana y tarde. «e» es el estado: programado, publicado, audio, guion, visto, propuesto, producir, qa, listo o frenado.",
+  "dias": [
+  { "fecha": "{{HOY}}", "manana": { "t": "09:00 · Reel «La torta de chocolate en 30 segundos»", "e": "publicado" }, "tarde": { "t": "21:00 · Reel «El horno que no perdona»", "e": "programado" } },
+  { "fecha": "{{HOY+1}}", "manana": { "t": "09:00 · Reel «Tres preguntas antes de encargar una torta»", "e": "programado" }, "tarde": { "t": "21:00 · Reel «La masa que no subió»", "e": "listo" } },
+  { "fecha": "{{HOY+2}}", "manana": { "t": "09:00 · Reel «Los pedidos del fin de semana»", "e": "audio" }, "tarde": { "t": "21:00 · Reel «El cliente que quería todo para ayer»", "e": "guion" } },
+  { "fecha": "{{HOY+3}}", "manana": { "t": "09:00 · Reel «Un día en la pastelería»", "e": "producir" }, "tarde": { "t": "21:00 · Reel «La decoración imposible»", "e": "qa" } },
+  { "fecha": "{{HOY+4}}", "manana": { "t": "09:00 · Reel «El correo de los lunes»", "e": "propuesto" } },
+  { "fecha": "{{HOY+5}}", "manana": { "t": "09:00 · Reel «Galletas para el taller»", "e": "programado" } }
+  ] }

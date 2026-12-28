@@ -1,0 +1,111 @@
+// El panel de cada agente: la columna izquierda de la pestaña Agente. Lo arma la sesión del agente, no la oficina.
+//   paneles/<id>.json         lo que publicó el agente con «node chat.mjs panel --agente <id>» (modo 600; solo el agente lo reescribe)
+//   paneles/respuestas.jsonl  lo que el dueño contestó en cada card: una línea por respuesta, solo se agregan (la oficina nunca toca el panel del agente)
+// Forma: { areas: [{ id, titulo, cards: [{ id, titulo, detalle?, pregunta?, opciones?: ["…"], modo?: 'una' | 'varias' }] }] }
+// El agente de la marca, si no publicó el suyo, tiene uno armado solo desde lo que espera su sí (delEstado).
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+import { DIR, CON, limpio, sello } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+export const PANELES = path.join(DIR, 'paneles'), RESPUESTAS = path.join(PANELES, 'respuestas.jsonl');
+export const TOPE = { areas: 12, cards: 30, opciones: 6, area: 60, titulo: 300, detalle: 600, pregunta: 300, opcion: 300, bytes: 262144 };
+const ID = /^[a-z0-9][a-z0-9-]{0,39}$/, DESPUES = 3 * 36e5;
+export const DECISION = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después' };
+
+// ---------- validar lo que manda el agente: o pasa entero o no se guarda nada
+export function valida(crudo, con) {
+  const mal = (t) => ({ error: t }); let d;
+  try { d = JSON.parse(crudo); } catch { return mal('No es JSON válido.'); }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).some((k) => k !== 'areas') || !Array.isArray(d.areas)) return mal('Tiene que ser { "areas": [ … ] } y nada más.');
+  if (d.areas.length > TOPE.areas) return mal(`Son ${d.areas.length} áreas: el tope es ${TOPE.areas}.`);
+  const texto = (v, tope, donde, opcional) => {
+    if (v == null && opcional) return { v: '' }; if (typeof v !== 'string') return { e: `${donde}: tiene que ser texto.` };
+    const t = limpio(v).replace(/\n{3,}/g, '\n\n'); if (!t && !opcional) return { e: `${donde}: está vacío.` }; if (t.length > tope) return { e: `${donde}: ${t.length} caracteres, el tope es ${tope}.` };
+    if (filtra(t) !== t) return { e: `${donde}: trae un correo, un teléfono, un RUT o un enlace, y eso no va en pantalla.` };
+    if (con === CON && /(?<!\p{L})gratis(?!\p{L})/iu.test(t)) return { e: `${donde}: en la marca se dice «sin costo».` };
+    return { v: t };
+  };
+  const areas = [], ids = new Set(), aIds = new Set();
+  for (const [i, a] of d.areas.entries()) {
+    const da = `Área ${i + 1}`; if (!a || typeof a !== 'object' || Array.isArray(a)) return mal(`${da}: tiene que ser un objeto.`);
+    const sobra = Object.keys(a).find((k) => !['id', 'titulo', 'cards'].includes(k)); if (sobra) return mal(`${da}: no conozco el campo «${sobra}».`);
+    if (typeof a.id !== 'string' || !ID.test(a.id)) return mal(`${da}: el id va en minúsculas, números o guiones (hasta 40).`); if (aIds.has(a.id)) return mal(`${da}: el id «${a.id}» está repetido.`); aIds.add(a.id);
+    const t = texto(a.titulo, TOPE.area, `${da} (${a.id}), título`); if (t.e) return mal(t.e);
+    if (!Array.isArray(a.cards)) return mal(`${da} (${a.id}): «cards» tiene que ser una lista (puede ir vacía).`); if (a.cards.length > TOPE.cards) return mal(`${da} (${a.id}): ${a.cards.length} cards, el tope es ${TOPE.cards}.`);
+    const cards = [];
+    for (const [j, c] of a.cards.entries()) {
+      const dc = `${da} (${a.id}), card ${j + 1}`; if (!c || typeof c !== 'object' || Array.isArray(c)) return mal(`${dc}: tiene que ser un objeto.`);
+      const s2 = Object.keys(c).find((k) => !['id', 'titulo', 'detalle', 'pregunta', 'opciones', 'modo'].includes(k)); if (s2) return mal(`${dc}: no conozco el campo «${s2}».`);
+      if (typeof c.id !== 'string' || !ID.test(c.id)) return mal(`${dc}: el id va en minúsculas, números o guiones (hasta 40).`); if (ids.has(c.id)) return mal(`${dc}: el id «${c.id}» está repetido (tiene que ser único en todo el panel).`); ids.add(c.id);
+      const x = { id: c.id };
+      for (const [k, tope, opc] of [['titulo', TOPE.titulo, false], ['detalle', TOPE.detalle, true], ['pregunta', TOPE.pregunta, true]]) { const r = texto(c[k], tope, `${dc} (${c.id}), ${k}`, opc); if (r.e) return mal(r.e); if (r.v) x[k] = r.v; }
+      if (c.opciones != null) {
+        if (!Array.isArray(c.opciones) || c.opciones.length > TOPE.opciones) return mal(`${dc} (${c.id}): «opciones» es una lista de hasta ${TOPE.opciones} textos.`);
+        const o = []; for (const [k, v] of c.opciones.entries()) { const r = texto(v, TOPE.opcion, `${dc} (${c.id}), opción ${k + 1}`); if (r.e) return mal(r.e); o.push(r.v); } if (o.length) x.opciones = o;
+      }
+      if (c.modo != null) { if (!['una', 'varias'].includes(c.modo)) return mal(`${dc} (${c.id}): «modo» es "una" o "varias".`); if (x.opciones) x.modo = c.modo; }
+      cards.push(x);
+    }
+    areas.push({ id: a.id, titulo: t.v, cards });
+  }
+  return { panel: { areas } };
+}
+export function guarda(con, panel) {
+  fs.mkdirSync(PANELES, { recursive: true, mode: 0o700 }); const f = path.join(PANELES, `${con}.json`), tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify({ publicado: sello(), ...panel }, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(tmp, f);
+}
+// lo publicado, ya validado de nuevo (un archivo tocado a mano que no pasa se trata como si no hubiera panel)
+export function publicado(con) {
+  let t; try { t = fs.readFileSync(path.join(PANELES, `${con}.json`), 'utf8'); } catch { return null; }
+  let j; try { j = JSON.parse(t); } catch { return null; } const r = valida(JSON.stringify({ areas: j?.areas }), con); return r.panel ? { publicado: typeof j.publicado === 'string' ? j.publicado : null, ...r.panel } : null;
+}
+
+// ---------- las respuestas: la última de cada card manda, y solo si la card no cambió de texto desde entonces
+export const huella = (c) => crypto.createHash('sha1').update(JSON.stringify([c.titulo, c.detalle ?? '', c.pregunta ?? '', c.opciones ?? []])).digest('hex').slice(0, 12);
+export function respuestas(con) {
+  const m = new Map(); let t = ''; try { t = fs.readFileSync(RESPUESTAS, 'utf8'); } catch {}
+  for (const l of t.split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; } if (o?.con === con && typeof o.card === 'string') m.set(o.card, o); }
+  return m;
+}
+export function anota(linea) {
+  fs.mkdirSync(PANELES, { recursive: true, mode: 0o700 }); const fd = fs.openSync(RESPUESTAS, 'a', 0o600);
+  try { if (fs.fstatSync(fd).mode & 0o077) fs.fchmodSync(fd, 0o600); fs.writeSync(fd, `${JSON.stringify(linea)}\n`); } finally { fs.closeSync(fd); }
+}
+const corta = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// el panel con el estado de cada card: pendiente, respondida o después (vuelve a pendiente a las 3 horas)
+export function conEstado(p, R) {
+  return { ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => {
+    const r = R.get(c.id); if (!r || r.huella !== huella(c) || (r.decision === 'despues' && Date.now() - Date.parse(r.cuando) > DESPUES)) return { ...c, estado: 'pendiente' };
+    return { ...c, estado: r.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: r.decision, comentario: r.comentario ?? '', cuando: r.cuando, hora: corta(r.cuando) } };
+  }) })) };
+}
+
+// ---------- el del agente de la marca, armado desde lo que ya espera su sí (las mismas tarjetas de Hoy y Operaciones, con sus decisiones de decisiones.jsonl)
+export function delEstado(E) {
+  const card = (x) => {
+    const c = { id: x.id, titulo: x.titulo, origen: x.etiqueta }; const det = [x.detalle ?? x.gancho, x.falta].filter(Boolean).join(' · '); if (det) c.detalle = det.slice(0, TOPE.detalle);
+    if (x.pregunta) c.pregunta = x.pregunta; if (x.opciones?.length) { c.opciones = x.opciones.map((o) => (typeof o === 'string' ? o : o.t)); c.modo = x.modo === 'una' ? 'una' : 'varias'; }
+    if (x.cerrado || x.listo) return { ...c, estado: 'respondida', respuesta: { decision: 'dale', comentario: '', hora: '' } };
+    if (x.decidido) return { ...c, estado: x.decidido.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: x.decidido.decision, comentario: x.decidido.comentario ?? '', hora: (x.decidido.hora ?? '').replace(/^hoy /, '') } };
+    return { ...c, estado: 'pendiente' };
+  };
+  const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items]]
+    .map(([id, titulo, L]) => ({ id, titulo, cards: L.slice(0, TOPE.cards).map(card) })).filter((a) => a.cards.length);
+  return { areas, armado: true, publicado: null };
+}
+// para buscar la card que el dueño contestó
+export function busca(p, id) { for (const a of p.areas) { const c = a.cards.find((x) => x.id === id); if (c) return { area: a, card: c }; } return null; }
+
+// ---------- modo Grabar: un panel inventado, igual para todos
+export function ejemplo(nombre = 'Tu agente') {
+  const ahora = sello();
+  return { publicado: ahora, ejemplo: true, nombre, areas: [
+    { id: 'ventas', titulo: 'Ventas', cards: [
+      { id: 'e1', titulo: 'Seguimiento a la propuesta del colegio', detalle: 'Pasaron 5 días sin respuesta. Tengo listo un mensaje corto que abre con un resultado.', pregunta: '¿Lo mando hoy?', estado: 'pendiente' },
+      { id: 'e2', titulo: 'Precio del taller de enero', pregunta: '¿Con cuál partimos?', opciones: ['Precio de lanzamiento', 'Precio normal'], modo: 'una', estado: 'pendiente' },
+      { id: 'e3', titulo: 'Reunión del jueves', detalle: 'Confirmada a las 10:00.', estado: 'respondida', respuesta: { decision: 'dale', comentario: '', cuando: ahora, hora: ahora.slice(11, 16) } } ] },
+    { id: 'contenido', titulo: 'Contenido', cards: [
+      { id: 'e4', titulo: 'Reel del martes: la IA con peras y manzanas', detalle: 'Guion listo, 38 segundos.', pregunta: '¿Va ese guion?', estado: 'pendiente' },
+      { id: 'e5', titulo: 'Carrusel de las 3 preguntas', pregunta: '¿Lo dejamos para la otra semana?', estado: 'pendiente' } ] },
+    { id: 'operacion', titulo: 'Operación', cards: [
+      { id: 'e6', titulo: 'Factura de diciembre', detalle: 'Lista para revisar.', pregunta: '¿La emito?', estado: 'pendiente' } ] },
+  ] };
+}

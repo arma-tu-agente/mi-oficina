@@ -1,0 +1,45 @@
+/* Panel del agente · la columna izquierda de la pestaña Agente (panel.js). Usa las clases comunes de la oficina (.boton, .opciones, .botonera, .escribe, .caja, .menor, .px, .nota)
+   y sus colores (--noche, --consola, --consola2, --celeste, --amarillo, --rosa, --gris, --linea, --blanco). El ancho y la posición de .cm-panel los pone quien lo aloje. */
+.cm-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; } .cm-cab .px { font-size: 12px; color: var(--amarillo); } .cm-cab h2 { font-size: 20px; } .cm-cab .menor.vivo { color: #4fd18b; }
+.cm-ini { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 8px; background: var(--celeste); color: var(--noche); font: 400 26px/1 var(--px); }
+.cm-tarjeta { padding: 14px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 6px; display: grid; gap: 8px; } .cm-tarjeta h3 { font-size: 19px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .cm-tarjeta .etq { display: flex; justify-content: space-between; gap: 10px; color: var(--celeste); font-weight: 800; font-size: 14px; } .cm-tarjeta .etq span:last-child { color: var(--gris); flex: none; }
+.cm-tarjeta > .menor { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cm-tarjeta.fin { grid-template-columns: auto 1fr; align-items: center; border-color: var(--linea); } .cm-tarjeta.fin img { width: 84px; height: 54px; object-fit: cover; object-position: 50% 78%; } .cm-tarjeta.pausa { grid-template-columns: 1fr auto; align-items: center; border-color: var(--linea); }
+.cm-pliega { display: none; min-height: 36px; padding: 0 10px; background: none; border: 2px solid var(--linea); border-radius: 5px; color: var(--celeste); font-weight: 900; font-size: 13px; }
+.cm-empieza { width: 100%; min-height: 48px; flex-direction: column; gap: 0; line-height: 1.1; } .cm-empieza small { font-size: 12px; font-weight: 800; opacity: .8; } .cm-empieza:disabled { background: none; border-color: var(--linea); color: var(--gris); }
+.cm-areas { display: grid; gap: 6px; }
+.cm-area { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 7px; padding: 6px 9px; background: var(--consola2); border: 2px solid #0000; border-radius: 6px; color: var(--blanco); font-weight: 900; font-size: 15px; text-align: left; } .cm-area[aria-expanded=true] { border-color: var(--celeste); background: var(--consola); }
+.cm-area .fl { width: 12px; color: var(--celeste); flex: none; } .cm-area .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-area .n { margin-left: auto; flex: none; min-width: 22px; padding: 1px 6px; border-radius: 10px; background: var(--amarillo); color: var(--noche); font-size: 12px; font-weight: 900; text-align: center; } .cm-area .n.cero { background: none; color: #4fd18b; border: 1px solid var(--linea); }
+.cm-cards { display: grid; gap: 3px; margin: 5px 0 2px 6px; padding-left: 7px; border-left: 2px solid var(--linea); }
+.cm-c { width: 100%; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 7px; align-items: start; padding: 6px 7px; background: none; border: 0; border-radius: 5px; text-align: left; color: var(--blanco); font-size: 14px; font-weight: 700; line-height: 1.25; }
+.cm-c:hover, .cm-c[aria-expanded=true] { background: var(--consola2); } .cm-c i { width: 8px; height: 8px; margin-top: 5px; border-radius: 2px; background: var(--amarillo); } .cm-c.respondida i { background: #4fd18b; } .cm-c.despues i { background: var(--gris); }
+.cm-c span { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .cm-c.respondida span, .cm-c.despues span { color: var(--gris); } .cm-c small { font-size: 11.5px; font-weight: 800; color: var(--gris); }
+.cm-card { margin: 4px 0 6px; padding: 10px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 6px; scroll-margin: 8px; } .cm-card:focus { outline: none; } .cm-card.brilla { border-color: var(--amarillo); }
+.cm-card .etq { display: flex; justify-content: space-between; gap: 8px; color: var(--celeste); font-weight: 800; font-size: 12.5px; margin-bottom: 3px; } .cm-card .etq span:last-child { color: var(--gris); }
+.cm-card h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; } .cm-card .det { margin-top: 5px; font-size: 14px; line-height: 1.35; color: var(--blanco); white-space: pre-wrap; overflow-wrap: anywhere; } .cm-card .preg { margin: 9px 0 6px; font-weight: 900; font-size: 15px; color: var(--amarillo); }
+.cm-card .ya { margin: 8px 0 6px; font-weight: 800; font-size: 14px; color: #4fd18b; overflow-wrap: anywhere; } .cm-card .opciones { gap: 5px; } .cm-card .opciones button { min-height: 38px; padding: 6px 8px; font-size: 14px; grid-template-columns: 18px 1fr; gap: 7px; }
+.cm-card .botonera { gap: 6px; margin-top: 8px; } .cm-card .botonera .boton, .cm-card .botonera .boton:first-child { min-height: 40px; padding: 4px 6px; font-size: 15px; } .cm-card .botonera .boton:first-child { font-size: 17px; }
+.cm-card .escribe { margin-top: 8px; gap: 6px; } .cm-card .escribe textarea { min-height: 76px; padding: 8px; font-size: 15px; } .cm-card .nota { margin-top: 8px; font-size: 12px; } .cm-card .pz-abre { margin-top: 8px; }
+.cm-turnobar { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; } .cm-turnobar .px { font-size: 12px; color: var(--amarillo); }
+.cm-panel.andando .cm-card { margin: 0; } .cm-sin { padding: 4px 8px 2px 14px; } .cm-tarjeta.vacio { border-color: var(--linea); }
+@media (min-width: 900px) {
+  .cm-cab { gap: 8px; } .cm-cab .cara.grande, .cm-ini { width: 36px; height: 36px; } .cm-ini { font-size: 17px; border-radius: 6px; } .cm-cab .px { font-size: 10.5px; } .cm-cab h2 { font-size: 15px; } .cm-cab .menor { font-size: 12px; }
+  .cm-tarjeta { padding: 10px; gap: 6px; } .cm-tarjeta h3 { font-size: 14.5px; line-height: 1.25; } .cm-tarjeta .etq { font-size: 12px; } .cm-tarjeta > .menor { font-size: 12px; } .cm-tarjeta p { font-size: 14px; } .cm-tarjeta .boton.linea { min-height: 36px; font-size: 14px; }
+  .cm-tarjeta.fin img { width: 56px; height: 36px; }
+}
+@media (max-width: 899px) { .cm-tarjeta > .menor { display: none; } .cm-cab .cara.grande, .cm-ini { width: 44px; height: 44px; } .cm-tarjeta { padding: 11px 12px; gap: 6px; } .cm-tarjeta h3 { font-size: 17px; -webkit-line-clamp: 2; } .cm-cab h2 { font-size: 18px; } }
+@media (max-width: 899px) { .cm-pliega { display: block; } .cm-panel.plegado { padding-block: 8px; } .cm-panel.plegado .cm-cab .menor { display: none; } }
+/* el cajón (opción «cajon» de creaPanel, el celular): una barra que parte plegada y, al tocarla, una hoja encima de lo que sigue.
+   La hoja y el velo van en position: absolute: quien aloje el panel le da un contenedor posicionado. Botones de 44 px o más. */
+.cm-barra { width: 100%; min-height: 50px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 12px; background: var(--consola); border: 2px solid var(--linea); border-radius: 6px; color: var(--blanco); text-align: left; }
+.cm-barra.hay { border-color: var(--amarillo); } .cm-barra:active { transform: translateY(2px); }
+.cm-barra .px { font-size: 12px; color: var(--amarillo); } .cm-barra b { font-weight: 900; font-size: 16px; white-space: nowrap; }
+.cm-barra .cm-nombre { justify-self: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 800; color: var(--gris); } .cm-barra .fl { color: var(--celeste); font-size: 16px; }
+.cm-panel.cajon .cm-velo { position: absolute; z-index: 5; inset: 0; background: #0b1630c4; }
+.cm-panel.cajon .cm-hoja { position: absolute; z-index: 6; inset: 0 0 auto; max-height: calc(100% - 28px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 10px; align-content: start; padding: 12px 14px 16px; background: var(--noche); border-bottom: 2px solid var(--celeste); border-radius: 0 0 10px 10px; box-shadow: 0 14px 30px #000a; animation: cm-baja .18s ease-out; }
+@keyframes cm-baja { from { transform: translateY(-14px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cm-panel.cajon .cm-hoja { animation: none; } }
+.cm-panel.cajon .cm-cierra { min-height: 44px; } .cm-panel.cajon .cm-empieza { min-height: 54px; }
+.cm-panel.cajon .cm-area { min-height: 48px; font-size: 16px; } .cm-panel.cajon .cm-c { min-height: 44px; padding: 10px 8px; font-size: 15px; }
+.cm-panel.cajon .cm-card .botonera .boton, .cm-panel.cajon .cm-card .botonera .boton:first-child { min-height: 48px; } .cm-panel.cajon .cm-card .opciones button { min-height: 44px; }

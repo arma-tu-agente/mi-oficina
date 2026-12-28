@@ -1,0 +1,14 @@
+# lo que la oficina genera al correr
+public/portadas/
+datos-ejemplo/fuentes/
+datos-ejemplo/oficina/
+*.log
+!datos-ejemplo/plantilla-fuentes/rutina.log
+.DS_Store
+node_modules/
+# tu configuración y tus datos (nunca al repo)
+config/bloques.json
+config/*.json
+!config/*.ejemplo.json
+.env
+.env.*

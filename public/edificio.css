@@ -1,0 +1,46 @@
+/* Oficina · el edificio (edificio.js). El mapa manda; la lista de agentes va a la derecha. Mismo manual: noche, Silkscreen corto, Nunito, rosa y amarillo escasos. */
+.edificio { display: grid; gap: 14px; padding: 10px 12px 16px; }
+.ed-mapa { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 1080 / 1170; overflow: hidden; border: 2px solid var(--celeste); border-radius: 6px; background: #101c3a; }
+.ed-fondo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ed-sentado, .ed-parado { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
+.ed-sentado img { position: absolute; left: 0; top: 0; width: 100%; image-rendering: pixelated; animation: ed-respira 2.4s steps(2) infinite; }
+.ed-parado img { width: 100%; height: 100%; image-rendering: pixelated; animation: ed-respira 2.4s steps(2) infinite; }
+@keyframes ed-respira { 50% { transform: translateY(1.5%); } }
+.ed-placa { position: absolute; z-index: 2; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px 2px; background: #0b1630e6; border: 1px solid var(--linea); border-radius: 3px; font: 400 clamp(8px, 1.6cqw, 12px)/1.2 var(--px); color: var(--blanco); white-space: nowrap; pointer-events: none; }
+.ed-placa.izq { transform: translateX(-65%); } .ed-placa.der { transform: translateX(-35%); }
+.ed-placa.ed-duerme { color: var(--gris); }
+.ed-zona { position: absolute; z-index: 3; background: none; border: 0; padding: 0; border-radius: 4px; cursor: pointer; }
+.ed-zona:hover, .ed-zona.es { box-shadow: inset 0 0 0 3px var(--amarillo); background: #ffc23d14; }
+.ed-zona:focus-visible { outline: 3px solid var(--rosa); outline-offset: -3px; }
+.ed-pto { width: 6px; height: 6px; flex: none; border-radius: 1px; background: var(--gris); display: inline-block; }
+.ed-pto.ed-vivo { background: var(--amarillo); box-shadow: 0 0 0 2px #ffc23d40; animation: ed-late 1.6s steps(2) infinite; } .ed-pto.ed-libre { background: var(--celeste); }
+@keyframes ed-late { 50% { box-shadow: 0 0 0 3px #ffc23d00; } }
+.oculta .ed-mapa *, .oculta .ed-pto { animation-play-state: paused; }
+
+.ed-lista { display: grid; align-content: start; gap: 4px; }
+.ed-cab h1 { font-size: 24px; line-height: 1.1; } .ed-cab .menor { margin-top: 2px; }
+.ed-lista h3 { margin: 8px 0 2px; font: 400 12px/1.2 var(--px); color: var(--celeste); letter-spacing: 0; }
+.ed-lista ul { display: grid; gap: 3px; }
+.ed-lista button { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 9px; align-items: center; width: 100%; min-height: 40px; padding: 2px 8px; text-align: left; background: var(--consola2); border: 2px solid #0000; border-radius: 5px; color: inherit; }
+.ed-lista button:hover { border-color: var(--linea); } .ed-lista button.es { border-color: var(--amarillo); background: var(--consola); }
+.ed-lista .cara { width: 30px; height: 30px; }
+.ed-txt { display: grid; min-width: 0; } .ed-txt b { font-weight: 900; font-size: 15px; line-height: 1.15; } .ed-txt small { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-ini { width: 30px; height: 30px; display: grid; place-items: center; background: var(--consola); border: 2px solid var(--celeste); border-radius: 5px; font: 400 16px/1 var(--px); color: var(--amarillo); }
+.ed-ini.grande { width: 72px; height: 72px; font-size: 32px; }
+
+/* la hoja: abajo en el teléfono, al centro en el computador */
+.ed-ficha .quien { grid-template-columns: 72px 1fr; gap: 12px; } .ed-ficha .quien img { width: 72px; height: 72px; }
+.ed-ficha .nombre { font-size: 22px; } .ed-ficha .oficio { margin-top: 4px; font-size: 15px; }
+.ed-estado { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 14px; font-weight: 800; color: var(--gris); } .ed-estado.ed-vivo { color: var(--amarillo); }
+.ed-luego { margin-top: 12px; padding: 8px 11px; background: var(--consola2); border-radius: 4px; font-weight: 700; font-size: 14.5px; line-height: 1.3; } .ed-luego .clave { color: var(--amarillo); font-weight: 900; }
+.ed-instruccion { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 14px; } .ed-instruccion label { grid-column: 1 / -1; font-weight: 900; color: var(--celeste); font-size: 15px; }
+.ed-instruccion textarea { width: 100%; min-height: 76px; resize: vertical; padding: 10px 12px; background: var(--noche); color: var(--blanco); border: 2px solid var(--celeste); border-radius: 5px; font: inherit; } .ed-instruccion textarea:focus { outline: 2px solid var(--amarillo); outline-offset: 1px; }
+.ed-instruccion .boton { align-self: end; min-height: 48px; } .ed-ficha > .boton.linea { width: 100%; margin-top: 10px; min-height: 46px; }
+.ed-ui { display: block; margin-top: 10px; text-align: center; font-weight: 800; color: var(--celeste); }
+
+@media (max-width: 899px) { .edificio { padding-inline: 0; } .ed-mapa { border-radius: 0; border-inline: 0; } .ed-lista { padding: 0 12px; } .ed-lista ul { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
+@media (min-width: 900px) {
+  .edificio { grid-template-columns: min(calc((100dvh - 132px) * 1080 / 1170), calc(100% - 314px)) 300px; justify-content: center; gap: 14px; padding: 0; align-items: start; }
+  .ed-lista { max-height: calc(100dvh - 132px); overflow-y: auto; scrollbar-width: thin; }
+  #hoja.ed-modal { align-items: center; justify-items: center; padding: 24px; } #hoja.ed-modal .ficha { width: min(440px, 100%); border: 2px solid var(--celeste); border-radius: 8px; padding: 20px; }
+}

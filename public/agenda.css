@@ -1,0 +1,63 @@
+/* Agenda · el calendario con la ropa de la oficina. Es una pieza: se acomoda al ancho del elemento que la aloja, no al de la ventana. */
+/* El alto de la línea de tiempo lo puede fijar quien la aloje con --cal-alto. Los colores van por origen (o-…) y por foco del bloque (f-…). */
+.agenda { container-type: inline-size; min-width: 0; --o: var(--gris); --f: var(--gris); }
+.o-personal { --o: #ff8fb3; } .o-empresa { --o: #4fd6a8; } .o-consultoria { --o: #b9a2ff; } .o-cliente { --o: #6ec6f2; } .o-otro { --o: var(--gris); }
+.f-vender { --f: #ffc23d; } .f-operar { --f: #7fa6f5; } .f-desarrollar { --f: #4fd6a8; }
+.agenda .chapa { padding: 2px 9px; background: var(--amarillo); color: var(--noche); border-radius: 4px; font-size: 13px; font-weight: 900; }
+/* la cabecera en una fila: título, Día / Semana / Hoy, flechas, la fecha corta («Lun 28 dic · 9») y el «!». Desde 480 px de ancho no baja de fila, ni con «Hoy»; en el teléfono puede bajar. */
+.agenda .cal-cab { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 10px; margin-bottom: 8px; padding-bottom: 10px; } .cal-cab h2 { flex: none; }
+.cal-mandos { display: flex; align-items: center; gap: 6px; flex: none; } .cal-mandos .filtros { margin: 0; padding: 0; overflow: visible; gap: 6px; } .cal-mandos .filtros button { min-height: 38px; padding: 0 9px; font-size: 14px; }
+.cal-hoy { min-height: 38px; padding: 0 7px; background: none; border: 2px solid var(--amarillo); border-radius: 5px; color: var(--amarillo); font-weight: 900; font-size: 13px; }
+.cal-flecha { width: 38px; height: 38px; display: grid; place-items: center; background: none; border: 2px solid var(--linea); border-radius: 5px; color: var(--celeste); } .cal-flecha .ico { width: 18px; height: 18px; } .cal-flecha.izq .ico { transform: scaleX(-1); } .cal-flecha:active { transform: translateY(2px); }
+.cal-cab h2 { font-size: 20px; } .cal-fecha { flex: 1 1 90px; min-width: 0; display: flex; align-items: center; gap: 6px; line-height: 1.2; cursor: default; } .cal-fecha h3 { min-width: 0; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-fecha > span:empty { display: none; } .cal-fecha > span { flex: none; font-size: 12px; font-weight: 800; color: var(--amarillo); } .cal-fecha > .chapa { padding: 0 6px; font-size: 11.5px; color: var(--noche); }
+@container (min-width: 480px) { .agenda .cal-cab { flex-wrap: nowrap; } }
+@container (max-width: 560px) { .cal-fecha > .chapa { display: none; } .cal-flecha { width: 34px; } }   /* angosto: el «Ejemplo» queda en el title y las flechas se achican */
+@container (max-width: 700px) { .cal-cab h2 { font-size: 16px; } .agenda .cal-cab { gap: 8px; } .cal-mandos .filtros button { padding: 0 7px; font-size: 13px; } }
+.cal-marca.cal-alerta { width: 20px; height: 20px; margin: 0; font-size: 14px; cursor: help; }
+.agenda.espera .cal-linea, .agenda.espera .cal-sem { opacity: .45; }
+.cal-aviso { padding: 8px 12px; background: var(--consola2); border-left: 5px solid var(--amarillo); border-radius: 4px; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
+.cal-marca { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 5px; background: var(--amarillo); color: var(--noche); border-radius: 3px; font: 900 12px/1 Nunito, sans-serif; vertical-align: 1px; flex: none; }
+.cal-ahora { margin-top: 8px; padding: 8px 13px; display: grid; gap: 4px; }
+/* la línea de tiempo: una caja con su propio desplazamiento */
+.cal-linea { position: relative; margin-top: 10px; max-height: var(--cal-alto, 62dvh); overflow-y: auto; overscroll-behavior: contain; background: var(--consola2); border: 2px solid var(--linea); border-radius: 6px; padding: 12px 0 8px; scrollbar-width: thin; }
+.cal-lienzo { position: relative; --g: 46px; --ev0: calc(var(--g) + (100% - var(--g)) * .36); } .cal-lienzo.sin-bloques { --ev0: var(--g); }
+.cal-hora { position: absolute; left: var(--g); right: 0; border-top: 1px solid var(--linea); } .cal-hora span { position: absolute; right: 100%; top: -8px; margin-right: 8px; font: 400 12px/16px var(--px); color: var(--gris); }
+.cal-bloque { position: absolute; left: var(--g); right: 6px; overflow: hidden; border-left: 4px solid var(--f); background: color-mix(in srgb, var(--f) 11%, transparent); }
+.cal-bloque span { display: block; width: calc(36% - 10px); padding: 2px 0 0 8px; font-size: 12.5px; font-weight: 800; line-height: 1.2; color: color-mix(in srgb, var(--f) 65%, var(--blanco)); overflow-wrap: anywhere; } .cal-bloque.bajo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-bloque.pasado { opacity: .5; } .cal-bloque.activo { background: color-mix(in srgb, var(--f) 24%, transparent); box-shadow: inset 0 0 0 2px var(--f); }
+.cal-ev { position: absolute; z-index: 2; display: block; text-align: left; padding: 3px 8px 3px 9px; background: color-mix(in srgb, var(--o) 24%, var(--noche)); border: 0; border-left: 4px solid var(--o); border-radius: 5px; overflow: hidden; line-height: 1.2; }
+.cal-ev .h { display: block; font: 400 12px/1.3 var(--px); color: var(--o); letter-spacing: 0; } .cal-ev b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.cal-ev.bajo { display: flex; align-items: center; gap: 7px; padding-block: 0; white-space: nowrap; } .cal-ev.bajo .h { flex: none; } .cal-ev.bajo b { display: block; text-overflow: ellipsis; min-width: 0; }
+.cal-ev:hover, .cal-ev:focus-visible, .cal-se:hover { box-shadow: 0 0 0 2px var(--amarillo); }
+/* lo que viene de una copia vieja va atenuado y con su marca */
+.cal-ev.viejo, .cal-se.viejo { border-left-style: dashed; background: color-mix(in srgb, var(--o) 10%, var(--noche)); } .cal-ev.viejo b, .cal-se.viejo b { color: var(--gris); }
+.cal-ya { position: absolute; z-index: 3; left: var(--g); right: 0; border-top: 2px solid var(--rosa); pointer-events: none; } .cal-ya span { position: absolute; right: 100%; top: -10px; margin-right: 2px; padding: 2px 3px; background: var(--rosa); color: var(--noche); border-radius: 3px; font: 400 11px/14px var(--px); }
+.cal-ley { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; font-weight: 800; color: var(--gris); } .cal-ley li { display: flex; align-items: center; gap: 6px; } .cal-ley i, .cal-donde i { width: 11px; height: 11px; flex: none; background: var(--o); border-radius: 2px; }
+/* las notas: un botón chico bajo el calendario y un modal simple al centro */
+.cal-notas-btn { justify-self: start; align-self: flex-start; width: auto; margin-top: 12px; min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--consola2); border: 2px solid var(--linea); border-radius: 6px; color: var(--blanco); font-weight: 900; font-size: 15px; } .cal-notas-btn:hover { border-color: var(--celeste); }
+.cal-notas-pto { width: 9px; height: 9px; border-radius: 2px; background: var(--amarillo); }
+.cal-modal { width: min(560px, calc(100vw - 32px)); max-height: min(86dvh, 720px); padding: 0; background: var(--noche); color: var(--blanco); border: 2px solid var(--celeste); border-radius: 6px; overflow: auto; }
+.cal-modal::backdrop { background: #0b1630b8; }
+.cal-modal-in { display: grid; gap: 8px; padding: 16px; } .cal-modal-cab { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; } .cal-modal-cab h3 { font-size: 21px; }
+.cal-modal .cierra { position: static; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 2px solid var(--linea); border-radius: 5px; color: var(--blanco); } .cal-modal .cierra .ico { width: 16px; height: 16px; }
+.cal-modal-pie { min-height: 18px; text-align: right; }
+.cal-modal textarea { display: block; width: 100%; min-height: 180px; padding: 12px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 6px; color: var(--blanco); font: 600 16.5px/1.4 Nunito, sans-serif; resize: vertical; } .cal-modal textarea::placeholder { color: var(--gris); opacity: 1; } .cal-modal textarea:focus-visible { outline: none; border-color: var(--amarillo); } .cal-modal textarea:disabled { opacity: .5; }
+.cal-cierre { display: grid; margin-top: 6px; } .cal-cierre label { margin-top: 10px; font-weight: 900; color: var(--amarillo); } .cal-cierre textarea { min-height: 84px; margin-top: 4px; }
+/* la semana: un día por tarjeta; con espacio, los cinco lado a lado */
+.cal-sem { display: grid; gap: 10px; margin-top: 10px; }
+.cal-d { min-width: 0; padding: 6px 8px 8px; background: var(--consola2); border: 2px solid #0000; border-radius: 6px; } .cal-d.es { border-color: var(--celeste); background: var(--consola); } .cal-d ul { display: grid; gap: 6px; }
+.cal-dh { width: 100%; min-height: 44px; display: flex; align-items: baseline; gap: 8px; padding: 0 4px; background: none; border: 0; text-align: left; } .cal-dh .px { font-size: 15px; color: var(--celeste); } .cal-dh b { font-size: 20px; font-weight: 900; } .cal-dh .menor { margin-left: auto; }
+.cal-se { width: 100%; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 0 8px; align-items: start; text-align: left; padding: 7px 8px; background: color-mix(in srgb, var(--o) 20%, var(--noche)); border: 0; border-left: 4px solid var(--o); border-radius: 5px; }
+.cal-se .h { font: 400 12.5px/1.45 var(--px); color: var(--o); letter-spacing: 0; } .cal-se b { font-size: 14.5px; font-weight: 800; line-height: 1.22; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .cal-se small { grid-column: 2; font-size: 12.5px; font-weight: 700; color: var(--gris); } .cal-se em { font-style: normal; color: var(--amarillo); }
+@container (min-width: 820px) { .cal-sem { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; } .cal-se { grid-template-columns: minmax(0, 1fr); } .cal-se small { grid-column: 1; } }
+/* una reunión en grande: hoja desde abajo en el teléfono, tarjeta al centro en el computador */
+.cal-hoja { position: fixed; z-index: 30; inset: 0; background: #0b1630b8; display: grid; align-items: end; }
+.cal-donde { display: flex; align-items: center; gap: 8px; padding-right: 44px; font-weight: 900; color: var(--o); } .cal-ficha h3 { margin-top: 6px; font-size: 22px; overflow-wrap: anywhere; } .cal-cuando { margin-top: 4px; font: 400 16px/1.3 var(--px); } .cal-ficha .cal-aviso { margin-top: 12px; }
+.cal-inv li { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 7px 0; border-bottom: 1px solid var(--linea); font-weight: 600; overflow-wrap: anywhere; }
+/* el contenedor provisorio (#agenda), mientras la pieza no vive dentro de Hoy */
+.cal-prueba { padding: 16px 16px 0; max-width: 760px; margin: 0 auto; }
+@media (min-width: 900px) {
+  .cal-prueba { padding: 0; } .cal-linea { max-height: var(--cal-alto, calc(100dvh - 330px)); min-height: 320px; }
+  .cal-hoja { place-items: center; } .cal-hoja .ficha { width: min(520px, calc(100vw - 48px)); max-height: 80dvh; border: 2px solid var(--celeste); border-radius: 6px; animation: none; }
+}

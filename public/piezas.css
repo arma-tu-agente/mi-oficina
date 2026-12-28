@@ -1,0 +1,6 @@
+/* «Para tu sí» · usa la base de oficina.css */
+.lista { max-width: 560px; padding: 12px 16px 48px; } .lista h1 { margin: 8px 0 6px; } .lista .bajada { color: var(--gris); font-weight: 700; margin-bottom: 18px; }
+.pieza { margin-bottom: 34px; } .pieza .cuando { color: var(--celeste); font-weight: 800; } .pieza h2 { margin: 4px 0 6px; font-size: 24px; } .pieza p { font-size: 17px; margin-bottom: 12px; }
+.pieza img { width: 100%; height: auto; display: block; border: 2px solid var(--celeste); border-radius: 6px; } .pieza .falta { color: var(--amarillo); font-weight: 800; } .despedida { font-size: 18px; font-weight: 800; }
+#barra { justify-content: flex-start; } body.sola { padding-bottom: 0; }
+.guiones li { padding: 12px 0; border-top: 2px solid var(--linea); font-size: 17px; } .guiones b { display: block; font-weight: 900; }

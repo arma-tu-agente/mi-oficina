@@ -1,0 +1,10 @@
+/* Pantallas de entrada · Manual de marca 2026 */
+@font-face { font-family: Nunito; font-weight: 200 1000; font-display: swap; src: url(/fuentes/Nunito.ttf) format('truetype'); }
+@font-face { font-family: Silkscreen; font-display: swap; src: url(/fuentes/Silkscreen-Regular.ttf) format('truetype'); }
+* { box-sizing: border-box; } html { background: #0b1630; color-scheme: dark; } [hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #0b1630; color: #f3f6fb; font: 500 17px/1.4 Nunito, -apple-system, sans-serif; }
+main { width: 100%; max-width: 360px; } .marca { margin: 0 0 28px; font: 400 18px/1 Silkscreen, monospace; } .marca b { color: #ff3d8e; font-weight: 400; }
+h1 { margin: 0 0 20px; font-size: 30px; font-weight: 900; line-height: 1.12; } label { display: block; margin: 16px 0 6px; font-weight: 700; color: #6ec6f2; }
+input { width: 100%; min-height: 52px; padding: 0 14px; font: 600 18px Nunito, sans-serif; color: #f3f6fb; background: #22355e; border: 2px solid #6ec6f2; border-radius: 6px; }
+button { width: 100%; min-height: 56px; margin-top: 22px; font: 900 19px Nunito, sans-serif; color: #0b1630; background: #ff3d8e; border: 0; border-radius: 6px; cursor: pointer; }
+:focus-visible { outline: 3px solid #ffc23d; outline-offset: 2px; } .aviso { margin: 0 0 8px; padding: 12px 14px; font-weight: 700; color: #0b1630; background: #ffc23d; border-radius: 6px; } .nota { color: #a9bad4; font-size: 15px; }

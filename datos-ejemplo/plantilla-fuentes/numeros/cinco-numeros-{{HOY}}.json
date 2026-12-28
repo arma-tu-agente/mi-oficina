@@ -1,0 +1,4 @@
+{ "fecha": "{{HOY}}", "hora": "08:00",
+  "ventas_curso": { "total": 3, "meta": 10 },
+  "seguidores": { "total": 1236, "nuevos": 9 },
+  "pagina_curso": { "entradas": 140, "bajaron_un_cuarto": 61, "clics_comprar": 7 } }

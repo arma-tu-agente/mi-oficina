@@ -1,0 +1,127 @@
+/* Oficina en línea (iso.js): el mapa isométrico a la izquierda y el chat de la sala a la derecha; en el teléfono, el mapa arriba y el chat abajo.
+   Mismo manual: noche, Silkscreen corto, Nunito, rosa y amarillo escasos. Las letras del mapa crecen con el mapa (cqw), con un mínimo para el teléfono. */
+.iso { display: grid; gap: 14px; padding: 8px 0 16px; }
+.iso-izq { position: relative; display: grid; gap: 8px; }
+.iso-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; }
+.iso-cab h1 { display: grid; font-size: 22px; line-height: 1.05; } .iso-cab h1 .px { color: var(--amarillo); }
+.iso-cuantos { font: 800 13.5px/1.3 Nunito, sans-serif; color: var(--gris); }
+.iso-estado { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 5px; font-weight: 900; font-size: 14.5px; line-height: 1.2; }
+.iso-pto { width: 9px; height: 9px; flex: none; display: inline-block; border-radius: 1px; background: var(--gris); }
+.iso-mapa { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 348 / 270; background: #0b1630; overflow: hidden; }
+.iso-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; cursor: pointer; }
+.iso-lienzo:focus-visible { outline: 3px solid var(--rosa); outline-offset: -3px; }
+.iso-capa { position: absolute; inset: 0; pointer-events: none; }
+.iso-capa > * { pointer-events: auto; position: absolute; }
+.iso-ayuda { text-align: center; font-weight: 800; font-size: 14px; color: var(--gris); padding: 0 12px; }
+
+/* los letreros: se tocan para ir a la sala */
+.iso-letrero { transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 2px; padding: clamp(3px, .7cqw, 7px) clamp(6px, 1.3cqw, 13px); background: var(--consola); color: var(--blanco); border: clamp(2px, .34cqw, 3px) solid var(--celeste); border-radius: 2px; box-shadow: 0 0 0 clamp(1px, .3cqw, 3px) #070c1c; cursor: pointer; white-space: nowrap; }
+.iso-letrero b { font: 400 clamp(10px, 2.6cqw, 24px)/1.05 var(--px); text-transform: uppercase; letter-spacing: .04em; }
+.iso-letrero span { display: inline-flex; align-items: center; gap: .45em; font: 800 clamp(9px, 1.85cqw, 17px)/1.15 Nunito, sans-serif; color: #e6eefb; }
+.iso-letrero .iso-pto { width: .55em; height: .55em; }
+.iso-letrero.aqui { border-color: var(--amarillo); background: #2b4170; }
+.iso-letrero:hover { border-color: var(--amarillo); } .iso-letrero:focus-visible { outline: 3px solid var(--rosa); outline-offset: 2px; }
+.iso-letrero:not(.suelto)::after { content: ''; position: absolute; left: 14%; right: 14%; bottom: calc(-1 * clamp(6px, 1.2cqw, 12px) - 3px); height: clamp(6px, 1.2cqw, 12px); border-inline: 3px solid #070c1c; }
+.iso-libre { transform: translate(-50%, -50%); padding: 2px 8px; border: 1px dashed #3d6fae; color: #8fa8d0; font: 800 clamp(9px, 1.5cqw, 14px)/1.3 Nunito, sans-serif; border-radius: 2px; white-space: nowrap; pointer-events: none !important; }
+.iso-visitas { transform: translate(-50%, -50%); padding: 2px 9px; background: #070c1cd0; color: #cfe0f5; font: 800 clamp(9px, 1.8cqw, 16px)/1.3 Nunito, sans-serif; border-radius: 2px; pointer-events: none !important; }
+
+/* la placa del dueño, que lo sigue */
+.iso-placa { transform: translate(-50%, calc(-100% - 6px)); display: grid; justify-items: center; padding: clamp(3px, .6cqw, 6px) clamp(7px, 1.3cqw, 13px); background: #f4f7fb; color: var(--noche); border-radius: 2px; box-shadow: 0 0 0 3px #070c1c; white-space: nowrap; pointer-events: none !important; z-index: 2; }
+.iso-placa::after { content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #f4f7fb; border-bottom: 0; filter: drop-shadow(0 3px 0 #070c1c); }
+.iso-placa b { font: 400 clamp(9px, 1.75cqw, 16px)/1.15 var(--px); text-transform: uppercase; color: var(--consola); }
+.iso-placa span { display: inline-flex; align-items: center; gap: .4em; font: 900 clamp(10px, 1.75cqw, 15px)/1.2 Nunito, sans-serif; }
+.iso-placa .iso-pto { width: .62em; height: .62em; }
+
+/* cada agente: un botón sobre su monito, con su nombre arriba */
+.iso-agente { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 3px; }
+.iso-agente span { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 1px 7px 2px; background: #070c1cd9; color: #fff; font: 800 clamp(9px, 1.8cqw, 16px)/1.25 Nunito, sans-serif; border-radius: 2px; white-space: nowrap; }
+.iso-agente.duerme span { color: var(--gris); }
+.iso-agente:hover, .iso-agente.es { box-shadow: 0 0 0 2px var(--amarillo); } .iso-agente:focus-visible { outline: 3px solid var(--rosa); }
+
+/* el chat de la sala */
+.iso-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; background: #132044; border: 2px solid var(--celeste); border-radius: 6px; }
+.iso-chat header { display: grid; gap: 8px; padding: 14px 16px 10px; border-bottom: 2px solid var(--consola); }
+.iso-chat h2 { font-size: 17px; font-weight: 800; color: #cfe0f5; } .iso-chat h2 .px { font-size: 22px; color: var(--blanco); margin-right: 4px; }
+.iso-linea { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-weight: 800; font-size: 14px; color: #cfe0f5; } .iso-linea > span:first-child { margin-right: 4px; }
+.iso-en { position: relative; } .iso-en::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; background: #5be08a; border: 2px solid #132044; }
+.iso-en .iso-cara { width: 26px; height: 26px; }
+.iso-cara { width: 38px; height: 38px; flex: none; background: var(--consola); border-radius: 3px; object-fit: cover; object-position: 50% 15%; display: block; }
+.iso-ini { display: grid; place-items: center; background: var(--celeste); color: var(--noche); font: 400 16px/1 var(--px); }
+.iso-en .iso-ini { font-size: 12px; }
+.iso-msjs { list-style: none; margin: 0; padding: 12px 16px; overflow-y: auto; display: grid; align-content: start; gap: 16px; scrollbar-width: thin; }
+.iso-msj { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; }
+.iso-msj .iso-quien { display: flex; align-items: baseline; gap: 8px; } .iso-msj b { font-weight: 900; font-size: 17px; color: #ff8fbd; } .iso-msj.de-dueno b { color: var(--amarillo); } .iso-msj.de-sesion b { color: var(--celeste); }
+.iso-msj time { font-weight: 700; font-size: 14px; color: #7f9cc8; }
+.iso-msj .txt { font-weight: 600; font-size: 17px; line-height: 1.32; color: #f0f5fd; white-space: pre-wrap; overflow-wrap: anywhere; }
+.iso-vacio { color: var(--gris); font-weight: 700; padding: 8px 0; }
+.iso-redactor { display: grid; grid-template-columns: 1fr 48px; gap: 8px; padding: 12px 14px 14px; border-top: 2px solid var(--consola); }
+.iso-redactor textarea { min-height: 48px; max-height: 120px; resize: none; padding: 12px 14px; background: #0f1a38; color: var(--blanco); border: 2px solid #3d5288; border-radius: 4px; font: 700 16px/1.3 Nunito, sans-serif; }
+.iso-redactor textarea:focus { outline: 2px solid var(--amarillo); outline-offset: 1px; } .iso-redactor textarea::placeholder { color: #8fa8d0; }
+.iso-envia { min-height: 48px; background: var(--rosa); color: var(--blanco); border: 0; border-radius: 4px; font: 900 20px/1 Nunito, sans-serif; cursor: pointer; } .iso-envia:disabled { opacity: .45; cursor: default; }
+
+.iso-ir { display: none; }
+/* teléfono: el mapa de borde a borde, letreros solo con el nombre, el chat abajo */
+@container (max-width: 560px) { .iso-letrero span, .iso-visitas, .iso-libre, .iso-agente span { display: none; } }
+@media (hover: none) { .con-teclado { display: none; } .iso-ayuda::first-letter { text-transform: uppercase; } }
+@media (max-width: 899px) { .iso { padding-top: 6px; } .iso-chat { margin: 0 10px; height: min(70dvh, 560px); } }
+/* computador: la oficina ocupa toda la pantalla bajo la barra de metas, como el chat del Agente.
+   El mapa llena el alto (o el ancho, lo que se acabe primero) y crece con la pantalla; lo que sobra es el mismo cielo. El chat, una columna angosta.
+   El título y tu estado van sobre el cielo del mapa. */
+@media (min-width: 900px) {
+  .iso { position: fixed; z-index: 10; top: calc(var(--barra) + 12px); bottom: 12px; left: max(16px, calc(50% - 900px)); right: max(16px, calc(50% - 900px));
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 23vw, 340px); gap: 14px; padding: 0; }
+  .iso-izq { gap: 0; min-height: 0; container-type: size; display: grid; place-items: center; overflow: hidden; background: linear-gradient(#0b1630, #101d3d); border: 2px solid var(--consola); border-radius: 6px; }
+  .iso-mapa { width: min(100cqw, calc(100cqh * 348 / 270)); }
+  .iso-cab { position: absolute; z-index: 3; inset: 12px 12px auto 12px; padding: 0; pointer-events: none; align-items: flex-start; }
+  .iso-cab h1 { padding: 8px 14px 9px; background: var(--consola); border: 3px solid var(--celeste); box-shadow: 0 0 0 3px #070c1c; font-size: 24px; }
+  .iso-ayuda { position: absolute; inset: auto 0 8px; }
+  .iso-chat { height: 100%; }
+  .iso-chat header { padding: 12px 14px 10px; } .iso-msjs { padding: 12px 14px; } .iso-redactor { padding: 10px 12px 12px; }
+}
+
+/* celular (mismo corte que movil.css): como una app de mensajería. Todo cabe en la pantalla, sin scroll de página:
+   una línea chica con el título y tu estado, el mapa fijo (~42 % del alto, sin el cielo que sobra), una fila de salas que se desliza de lado
+   y el chat con todo el resto: los mensajes se desplazan por dentro y la caja queda abajo, sobre las pestañas.
+   Con el teclado abierto manda lo que se ve de verdad (visualViewport, iso.js pone --iso-vvt y --iso-vvh): el mapa se achica y la caja queda sobre el teclado. */
+@media (max-width: 759px) {
+  .iso { --disp: calc(100dvh - var(--barra) - var(--nav) - env(safe-area-inset-bottom)); --ventana: calc(var(--disp) * .42);
+    position: fixed; z-index: 10; left: 0; right: 0; top: var(--barra); height: var(--disp); display: flex; flex-direction: column; gap: 0; padding: 0; background: var(--noche); }
+  .iso-izq { flex: none; display: flex; flex-direction: column; gap: 0; overflow: hidden; container-type: inline-size; background: linear-gradient(#0b1731, #101c3c); }   /* el mismo degradé del cielo del mapa (iso-cuadro.js): si el mapa no llena el ancho, no se le ve el borde */
+  .iso-cab { position: relative; z-index: 2; min-height: 40px; padding: 4px 10px; }
+  .iso-cab h1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 17px; white-space: nowrap; }
+  .iso-cuantos { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  .iso-estado { flex: none; gap: 6px; padding: 4px 9px; font-size: 13px; border-width: 2px; }
+  .iso-estado .iso-pto { width: 8px; height: 8px; }
+  /* el mapa: alto de la ventana más el cielo que se recorta (arriba 62 %, abajo 38 %), sin pasarse del ancho; centrado si sobra ancho */
+  .iso-mapa { --mh: min(calc(var(--ventana) / .8), calc(100cqw * 266 / 292)); flex: none; align-self: center; width: auto; height: var(--mh); aspect-ratio: 292 / 266;
+    --arriba: .62; margin: calc((var(--ventana) - var(--mh)) * var(--arriba)) 0 calc((var(--ventana) - var(--mh)) * (1 - var(--arriba))); }
+  /* el cuadro creció a la derecha para el espacio libre; acá se ve solo el pedazo de las salas, igual que antes: 348 / 292 y 270 / 266 */
+  .iso-lienzo, .iso-capa { inset: 0 auto auto 0; width: calc(100% * 348 / 292); height: calc(100% * 270 / 266); }
+  .iso-ayuda { display: none; }
+  /* las salas: una fila delgada de chips con scroll lateral */
+  .iso-ir { position: relative; z-index: 2; display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .iso-ir::-webkit-scrollbar { display: none; }
+  .iso-ir button { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 12px; background: var(--consola); color: var(--blanco); border: 2px solid #0000; border-radius: 19px; cursor: pointer; }
+  .iso-ir button[aria-pressed=true] { border-color: var(--amarillo); background: #2b4170; }
+  .iso-ir b { font: 400 12.5px/1 var(--px); text-transform: uppercase; letter-spacing: .03em; } .iso-ir small { display: none; }
+  .iso-ir .iso-pto { width: 8px; height: 8px; }
+  /* el chat: todo el resto; cabecera en una sola línea chica */
+  .iso-chat { flex: 1 1 auto; height: auto; min-height: 0; margin: 0; border-width: 2px 0 0; border-radius: 0; }
+  .iso-chat header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 4px 12px; }
+  .iso-chat h2 { flex: none; font-size: 13.5px; white-space: nowrap; } .iso-chat h2 .px { font-size: 15px; }
+  .iso-linea { flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; font-size: 12.5px; } .iso-linea > span:first-child { margin-right: 2px; white-space: nowrap; }
+  .iso-en .iso-cara { width: 22px; height: 22px; } .iso-en .iso-ini { font-size: 10px; }
+  .iso-msjs { padding: 10px 12px; gap: 12px; overscroll-behavior: contain; }
+  .iso-msj { grid-template-columns: 32px minmax(0, 1fr); gap: 9px; } .iso-msj .iso-cara { width: 32px; height: 32px; }
+  .iso-msj b { font-size: 15.5px; } .iso-msj time { font-size: 12.5px; } .iso-msj .txt { font-size: 16px; line-height: 1.3; }
+  .iso-redactor { grid-template-columns: 1fr 46px; padding: 8px 10px; }
+  .iso-redactor textarea { min-height: 46px; padding: 11px 12px; font-size: 16px; }   /* 16 px: iOS no hace zoom al escribir */
+  .iso-envia { min-height: 46px; }
+  /* teclado abierto: solo lo visible; el mapa más chico y sin la línea de título; las pestañas se esconden */
+  @media (max-height: 700px) { .iso { --ventana: calc(var(--disp) * .4); } }   /* iPhone chico: un poco más de alto para el chat */
+  @media (max-width: 379px) { .iso-cuantos { display: none; } }
+  .iso-teclado #barra { transform: translateY(var(--iso-vvt, 0px)); } .iso-teclado #nav { display: none; }
+  .iso-teclado .iso { --disp: calc(var(--iso-vvh) - var(--barra)); --ventana: calc(var(--disp) * .3); top: calc(var(--barra) + var(--iso-vvt, 0px)); }
+  .iso-teclado .iso-cab { display: none; } .iso-teclado .iso-mapa { --arriba: .42; }   /* sin la línea de título, el recorte se reparte para que no se corte el letrero de Studio */
+  .iso-bajito { --barra: 0px; } .iso-bajito #barra, .iso-bajito .iso-izq { display: none; }
+}

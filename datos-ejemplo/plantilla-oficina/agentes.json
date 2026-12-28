@@ -1,0 +1,4 @@
+{ "agentes": [
+  { "id": "ventas", "nombre": "Ventas", "de": "Propuestas y seguimiento de interesados", "cuando": "{{HOY}}T08:00:00.000Z" },
+  { "id": "pasteleria", "nombre": "Pastelería", "de": "Pedidos, producción y entregas", "cuando": "{{HOY}}T08:00:00.000Z" }
+] }

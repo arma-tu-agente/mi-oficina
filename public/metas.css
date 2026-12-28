@@ -1,0 +1,34 @@
+/* La franja de las metas.
+   Una línea de 28 px colgada bajo la barra (va dentro de #barra, así se mueve con ella cuando el teclado la corre). Con la franja, --barra crece 28 px
+   y todo lo que se ancla a --barra (Hoy, el chat del Agente, el mapa de la Oficina en el teléfono) baja solo. La barra misma queda de su alto: --barra-alta. */
+:root { --barra-alta: 52px; --franja: 28px; }
+@media (min-width: 900px) { :root { --barra-alta: 64px; } }
+body.con-meta { --barra: calc(var(--barra-alta) + var(--franja)); }
+body.con-meta.bajito, body.con-meta.iso-bajito { --barra: 0px; }
+body.con-meta #barra { height: var(--barra-alta); }
+.franja { position: absolute; left: 0; right: 0; top: calc(100% + 2px); height: var(--franja); display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0 max(10px, calc(50% - 620px));
+  background: #0f1e40; border: 0; border-bottom: 2px solid var(--linea); color: var(--blanco); text-align: left; font: 700 13px/1 Nunito, sans-serif; cursor: pointer; overflow: hidden; }
+.franja:hover { background: #142650; }
+.fr-meta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 10px; white-space: nowrap; }
+.fr-meta + .fr-meta { border-left: 2px solid var(--linea); }
+.fr-tipo { flex: none; font: 400 10.5px/1 var(--px); text-transform: uppercase; letter-spacing: .03em; padding: 3px 5px 2px; border-radius: 3px; color: var(--noche); }
+.fr-resultado .fr-tipo { background: var(--rosa); } .fr-proceso .fr-tipo { background: var(--celeste); }
+.fr-tit { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gris); font-weight: 700; }
+.fr-num { flex: none; color: var(--gris); } .fr-num b { color: var(--blanco); font-weight: 900; font-size: 14px; } .fr-corto { display: none; }
+.fr-barra { flex: none; position: relative; width: 72px; height: 7px; background: var(--consola); border-radius: 2px; overflow: hidden; }
+.fr-barra i { position: absolute; inset: 0 auto 0 0; display: block; background: var(--amarillo); min-width: 2px; }
+.fr-resultado .fr-barra i { background: var(--rosa); } .fr-proceso .fr-barra i { background: var(--celeste); } .fr-meta.lista .fr-barra i { background: #4fd18b; }
+/* computador: la Oficina se ancla a --barra (iso.css), que ya incluye la franja */
+@media (min-width: 900px) {
+  .fr-meta { flex: 0 1 auto; max-width: 50%; padding: 0 18px; } .fr-meta:first-child { padding-left: 0; }
+}
+/* teléfono: las dos en una sola línea; si no caben, se acorta el título, nunca pasa a dos líneas */
+@media (max-width: 759px) {
+  .fr-meta { gap: 5px; padding: 0 7px; } .fr-meta:first-child { padding-left: 2px; }
+  .fr-tipo { width: 8px; height: 8px; padding: 0; font-size: 0; border-radius: 2px; }   /* en angosto, el tipo es un cuadrito de color: el detalle lo dice entero */
+  .fr-tit { font-size: 12.5px; } .fr-largo { display: none; } .fr-corto { display: inline; } .fr-num b { font-size: 13.5px; }
+  .fr-barra { width: 26px; height: 6px; }
+}
+/* el detalle, en el módulo que abre la franja */
+.fr-detalle { display: grid; gap: 12px; } .fr-d-tipo { font-size: 13px; } .fr-d-proceso .fr-d-tipo { color: var(--celeste); }
+.fr-barra.grande { display: block; width: 100%; height: 12px; margin: 10px 0 8px; background: var(--noche); } .fr-d-resultado .fr-barra i { background: var(--rosa); } .fr-d-proceso .fr-barra i { background: var(--celeste); }
