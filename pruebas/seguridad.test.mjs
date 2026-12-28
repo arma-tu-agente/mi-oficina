@@ -146,7 +146,7 @@ describe('invitaciones', () => {
   test('una inventada no sirve, y la clave corta tampoco', async () => {
     assert.equal((await navegador(o).unirse('A'.repeat(43), 'clave-larga-de-nadie')).status, 400);
     const r = await marta.post('/api/equipo/invitar', { nombre: 'Dani Ficticio' }), token = r.json.enlace.split('#')[1]; usados.push(token);
-    assert.equal((await navegador(o).unirse(token, 'corta')).status, 400); assert.equal((await navegador(o).unirse(token, 'clave-de-dani-55')).status, 303, 'con una clave buena, sí');
+    assert.equal((await navegador(o).unirse(token, 'corta')).status, 400); assert.equal((await navegador(o).unirse(token, 'clave-de-dani-55')).status, 200, 'con una clave buena, sí (y le muestra su código de recuperación)');
   });
   test('solo queda la huella del enlace', () => { const t = fs.readFileSync(path.join(o.datos, 'equipo', 'invitaciones.json'), 'utf8'); assert.ok(!t.includes(ana.token)); });
 });

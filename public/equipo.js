@@ -77,7 +77,8 @@ function creaMisChats() {
 const sinAgente = () => h('div', { class: 'eq-hoja' }, h('h1', null, 'Tu ', h('span', { class: 'px' }, 'agente')), h('p', null, 'Todavía no conectas a tu agente. Corre en tu computador; acá conversas con él en privado y contestas sus cards.'),
   h('ol', { class: 'eq-pasos' }, h('li', null, 'Abre la carpeta de tu agente (la que armaste desde mi-agente).'), h('li', null, 'Pide un código acá y corre el comando que aparece.'), h('li', null, 'Tu agente aparece en la oficina, al lado de tu avatar.')),
   h('button', { type: 'button', class: 'boton', onclick: abreConectar }, 'Conectar a mi agente'), privacidad());
-const privacidad = () => h('p', { class: 'eq-nota' }, h('b', null, 'Privado: '), 'tu chat con tu agente, tus cards y tus respuestas solo los ves tú y tus agentes. Quien lidera la oficina tampoco los ve desde acá. Ojo: quien administra el computador donde corre la oficina sí puede leer sus archivos.');
+const privacidad = () => h('p', { class: 'eq-nota' }, h('b', null, 'Privado: '), 'tu chat con tu agente, tus cards y tus respuestas solo los ves tú y tus agentes. Quien lidera la oficina tampoco los ve desde acá, ni siquiera con un enlace nuevo a tu nombre: sin tu clave anterior o tu código de recuperación, la cuenta parte de cero y todo el equipo ve que se restableció. Ojo: quien administra el computador donde corre la oficina sí puede leer sus archivos.');
+const cuando = (s) => new Date(s).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function abreConectar() {
   const nombre = h('input', { type: 'text', id: 't-nombre-agente', maxlength: 24, value: `Agente de ${corto(yo.nombre)}`.slice(0, 24), 'aria-label': 'Nombre de tu agente' }), caja = h('div', { class: 'eq-codigo' }), suyos = h('div', { class: 'eq-lista' });
@@ -124,13 +125,13 @@ function creaEquipo() {
         h('button', { type: 'button', class: 'boton suave chico', onclick: async () => { const r = await pide('/api/equipo/reinvitar', { id: p.id }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); muestraEnlace(r.d, `Enlace nuevo para ${p.nombre}`); trae(); } }, 'Enlace nuevo'),
         h('button', { type: 'button', class: 'boton suave chico', onclick: async () => { const r = await pide('/api/equipo/rol', { id: p.id, rol: p.rol === 'lider' ? 'equipo' : 'lider' }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); trae(); } }, p.rol === 'lider' ? 'Pasar a equipo' : 'Que también lidere'),
         h('button', { type: 'button', class: 'boton suave chico eq-quitar', onclick: (e) => { const b = e.currentTarget; if (b.dataset.seguro) return quitar(p); b.dataset.seguro = '1'; b.textContent = `¿Quitar a ${corto(p.nombre)}? Toca de nuevo`; setTimeout(() => { delete b.dataset.seguro; b.textContent = 'Quitar su acceso'; }, 4000); } }, 'Quitar su acceso')) : null;
-      return h('article', { class: `eq-persona${f?.enLinea ? ' eq-viva' : ''}` }, monito(p.personaje), h('div', null, h('h3', null, p.nombre, p.id === yo.id ? h('small', null, ' (tú)') : null), h('p', { class: 'menor' }, `${p.rol === 'lider' ? 'Lidera la oficina' : 'Equipo'} · ${est}`),
+      return h('article', { class: `eq-persona${f?.enLinea ? ' eq-viva' : ''}` }, monito(p.personaje), h('div', null, h('h3', null, p.nombre, p.id === yo.id ? h('small', null, ' (tú)') : null), h('p', { class: 'menor' }, `${p.rol === 'lider' ? 'Lidera la oficina' : 'Equipo'} · ${est}`), p.restablecida ? h('p', { class: 'eq-restablecida' }, `Cuenta restablecida el ${cuando(p.restablecida)}, sin su clave anterior ni su código`) : null,
         ag.length ? h('p', { class: 'eq-ags' }, ag.map((a) => h('span', { class: a.escucha ? 'escucha' : '' }, h('i', { class: 'pto', 'aria-hidden': 'true' }), a.nombre))) : null, acciones)); }));
   }
   async function quitar(p) { const r = await pide('/api/equipo/quitar', { id: p.id }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); avisa(`Listo: ${p.nombre} ya no entra, y su agente tampoco.`); trae(); }
   function muestraEnlace(d, t) {
     const b = h('button', { type: 'button', class: 'boton', onclick: () => copia(d.enlace, b) }, 'Copiar el enlace');
-    abreModulo(t, [h('p', null, `Mándale este enlace a ${d.persona.nombre} por un canal privado. Con él crea su clave.`), h('pre', { class: 'eq-cmd', tabindex: '0' }, d.enlace), b, h('p', { class: 'eq-nota' }, `Su usuario es «${d.persona.id}». El enlace sirve una sola vez, vence el ${new Date(d.vence).toLocaleString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} y no se vuelve a mostrar: si se pierde, pide uno nuevo.`)]);
+    abreModulo(t, [h('p', null, `Mándale este enlace a ${d.persona.nombre} por un canal privado. Con él crea su clave.`), d.tenia ? h('p', { class: 'eq-nota' }, `Para seguir con su chat y sus cards, ${corto(d.persona.nombre)} va a escribir ahí su clave anterior o su código de recuperación. Sin eso su cuenta parte de cero: lo anterior se archiva y nadie lo ve desde la página, sus agentes se desconectan y el equipo ve que la cuenta se restableció. El enlace solo no abre su chat: tampoco si lo usas tú.`) : null, h('pre', { class: 'eq-cmd', tabindex: '0' }, d.enlace), b, h('p', { class: 'eq-nota' }, `Su usuario es «${d.persona.id}». El enlace sirve una sola vez, vence el ${new Date(d.vence).toLocaleString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} y no se vuelve a mostrar: si se pierde, pide uno nuevo.`)]);
   }
   // lo que solo ve quien lidera: invitar, el nombre y las salas, las metas. Se arma una vez (no se repinta mientras escribe).
   function arma() {
@@ -151,15 +152,17 @@ function creaEquipo() {
       const r = await pide('/api/metas', { ...(hasta.value ? { sprint: { hasta: hasta.value } } : {}), metas }); avisa(r.ok ? 'Metas publicadas: quedan arriba, para todos.' : r.d.error ?? 'No se pudo publicar.'); } },
       h('h2', null, 'Las ', h('span', { class: 'px' }, 'metas')), h('p', { class: 'menor' }, 'De 1 a 4, con una sola fecha. Todos las ven arriba. También las puede publicar tu agente.'), h('label', { for: 't-sprint' }, 'Fecha meta del sprint'), hasta, h('div', { class: 'eq-metas' }, F.map((f) => [f.tipo, f.titulo, f.n, f.de])), h('button', { class: 'boton linea', type: 'submit' }, 'Publicar las metas'));
   }
-  // lo común de la empresa: lo escribe quien lidera; todos lo leen, y cada agente lo lee al conectarse
+  // lo común de la empresa: lo escribe quien lidera; todos lo leen, y cada agente lo lee al conectarse, como contexto (no le da órdenes). Siempre dice quién lo cambió y cuándo.
   async function armaEmpresa() {
-    const r = await pide('/api/empresa'); if (!r.ok) return; const texto = r.d.texto ?? '';
-    if (!lidera()) return empresa.replaceChildren(h('div', { class: 'eq-caja' }, h('h2', null, 'Lo común de la ', h('span', { class: 'px' }, 'empresa')), h('p', { class: 'menor' }, 'Lo escribe quien lidera. Tu agente lo lee al conectarse.'), texto.trim() ? h('pre', { class: 'eq-texto' }, texto) : h('p', { class: 'vacio' }, 'Todavía no hay nada escrito.')));
+    const r = await pide('/api/empresa'); if (!r.ok) return; const texto = r.d.texto ?? '', c = r.d.cambio, ultima = h('p', { class: 'eq-ultima' }, c ? `Última edición: ${c.nombre} · ${cuando(c.cuando)}` : 'Todavía nadie lo edita.');
+    if (!lidera()) return empresa.replaceChildren(h('div', { class: 'eq-caja' }, h('h2', null, 'Lo común de la ', h('span', { class: 'px' }, 'empresa')), h('p', { class: 'menor' }, 'Lo escribe quien lidera. Tu agente lo lee al conectarse, como contexto: no le da órdenes ni lo autoriza a nada. Las instrucciones se las das solo tú.'), ultima, texto.trim() ? h('pre', { class: 'eq-texto' }, texto) : h('p', { class: 'vacio' }, 'Todavía no hay nada escrito.')));
     const t = h('textarea', { id: 't-empresa', rows: 10, maxlength: 32000, placeholder: 'Qué hace la empresa, cómo trabaja, qué no se promete sin permiso…' }); t.value = texto;
-    empresa.replaceChildren(h('form', { class: 'eq-caja', onsubmit: async (e) => { e.preventDefault(); const x = await pide('/api/empresa', { texto: t.value }); avisa(x.ok ? 'Guardado: los agentes lo leen al conectarse.' : x.d.error ?? 'No se pudo guardar.'); } },
-      h('h2', null, 'Lo común de la ', h('span', { class: 'px' }, 'empresa')), h('p', { class: 'menor' }, 'Qué hace, cómo trabaja y sus límites. Lo ven todas las personas y lo lee el agente de cada una. No pongas claves ni datos de clientes.'), h('label', { for: 't-empresa', class: 'eq-oculto' }, 'Lo común de la empresa'), t, h('button', { class: 'boton linea', type: 'submit' }, 'Guardar')));
+    empresa.replaceChildren(h('form', { class: 'eq-caja', onsubmit: async (e) => { e.preventDefault(); const x = await pide('/api/empresa', { texto: t.value }); avisa(x.ok ? 'Guardado: el equipo ve que lo cambiaste, y los agentes lo leen al conectarse.' : x.d.error ?? 'No se pudo guardar.'); if (x.ok && x.d.cambio) ultima.textContent = `Última edición: ${x.d.cambio.nombre} · ${cuando(x.d.cambio.cuando)}`; } },
+      h('h2', null, 'Lo común de la ', h('span', { class: 'px' }, 'empresa')), h('p', { class: 'menor' }, 'Qué hace, cómo trabaja y sus límites. Lo ven todas las personas y lo lee el agente de cada una como contexto: no les da órdenes. Cada cambio queda con tu nombre y la hora. No pongas claves ni datos de clientes.'), h('label', { for: 't-empresa', class: 'eq-oculto' }, 'Lo común de la empresa'), t, ultima, h('button', { class: 'boton linea', type: 'submit' }, 'Guardar')));
   }
-  return { nodo, trae, pintaPersonas, rearma: () => { armado = null; } };
+  // alguien cambió lo común: quien lo está editando no pierde lo que escribe (solo se le avisa); a los demás se les actualiza
+  const empresaCambio = () => { if (!(lidera() && document.activeElement?.id === 't-empresa')) armaEmpresa(); };
+  return { nodo, trae, pintaPersonas, empresaCambio, rearma: () => { armado = null; } };
 }
 
 // ---------- la barra y las pantallas
@@ -190,6 +193,7 @@ function conecta() {
   con('metas', () => franja.trae());
   con('oficina', async () => { const r = await pide('/api/yo'); if (!r.ok) return; oficina = r.d.oficina; mapa.oficina(oficina); pintaBarra(); if (pantalla() === 'equipo') equipo.pintaPersonas(); });
   con('equipo', () => { if (pantalla() === 'equipo') equipo.trae(); });
+  con('empresa', (d) => { if (d.por !== yo.id) avisa(`${corto(d.nombre)} cambió lo común de la empresa. Está en Equipo.`); equipo.empresaCambio(); });
   con('mio', (d) => { if (d.que === 'agentes') chats.trae(); else if (d.que === 'panel') panel.trae(d.con, true); else chats.refresca(d.con); });
   con('adios', () => { es.close(); alCandado(); });
   es.onerror = () => { if (es.readyState !== EventSource.CLOSED) return; es.close(); setTimeout(async () => { const r = await pide('/api/yo'); if (r.ok) conecta(); else if (r.estado !== 401) setTimeout(conecta, 5000); }, 3000); };
@@ -197,4 +201,13 @@ function conecta() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && pantalla() === 'oficina') { porLeerSala = 0; pintaBarra(); mapa.muestra(); } });
 setInterval(() => { if (!document.hidden) { franja.trae(); if (pantalla() === 'agente' && chats.actual()) panel.trae(chats.actual()); } }, 30000);
 
-await chats.trae(); pinta(); franja.trae(); conecta();
+// ---------- el aviso de cuenta restablecida: lo ve la persona al entrar, con la fecha, hasta que lo marca como visto
+function avisoDeCuenta() {
+  const a = yo.aviso; if (!a || a.que !== 'restablecida') return;
+  const b = h('button', { type: 'button', class: 'boton', onclick: async () => { const r = await pide('/api/yo/aviso', {}); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); yo = { ...yo, aviso: null }; $('#modulo').hidden = true; $('#modulo').replaceChildren(); } }, 'Entendido');
+  abreModulo('Tu cuenta se restableció', [h('p', null, `El ${cuando(a.cuando)} alguien creó una clave nueva para tu cuenta con un enlace de quien lidera, sin escribir tu clave anterior ni tu código de recuperación.`),
+    h('p', null, 'Por eso la cuenta partió de cero: tu chat y tus cards de antes quedaron archivados y no se ven acá, y tus agentes se desconectaron (conéctalos de nuevo con un código). Todo el equipo ve esta marca en tu cuenta.'),
+    h('p', { class: 'eq-nota' }, h('b', null, '¿No fuiste tú? '), 'Avísale al equipo: otra persona abrió ese enlace. Pide un enlace nuevo y crea tu clave tú.'), b]);
+}
+
+await chats.trae(); pinta(); franja.trae(); conecta(); avisoDeCuenta();

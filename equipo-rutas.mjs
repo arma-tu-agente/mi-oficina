@@ -17,7 +17,10 @@ const LIBRES = new Set(['/candado.css', '/candado.js', '/unirse.js', '/fuentes/N
 const HTML = 'text/html; charset=utf-8';
 const pagina = (titulo, dentro, extra = '') => `<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${titulo}</title><link rel="stylesheet" href="/candado.css">${extra}</head><body><main><p class="marca">MI <b>OFICINA</b></p>${dentro}</main></body></html>`;
 const pEntrar = (aviso = '') => pagina('Entrar · Mi oficina', `<h1>¡Hola!</h1>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/entrar"><label for="u">Tu usuario</label><input id="u" name="usuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required autofocus><label for="c">Tu clave</label><input id="c" name="clave" type="password" autocomplete="current-password" maxlength="200" required><button>Entrar</button></form><p class="nota">¿Todavía sin clave? Pídele tu invitación a quien lidera la oficina.</p>`);
-const pUnirse = (aviso = '') => pagina('Crea tu clave · Mi oficina', `<h1 id="saludo">Crea tu clave</h1><p class="nota" id="quien"></p>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/unirse"><input type="hidden" name="token" id="t"><input type="text" name="usuario" id="usr" autocomplete="username" hidden><label for="a">Clave nueva, 10 letras o más</label><input id="a" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><label for="b">Repítela</label><input id="b" name="otra" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y entrar</button></form><p class="nota">Solo la sabes tú: en la oficina queda su huella, no la clave.</p>`, '<script src="/unirse.js" defer></script>');
+// «antes»: solo se muestra (unirse.js) a quien ya tenía una clave. Es lo que separa «cambié mi clave» de «alguien abrió un enlace nuevo a mi nombre».
+const pUnirse = (aviso = '') => pagina('Crea tu clave · Mi oficina', `<h1 id="saludo">Crea tu clave</h1><p class="nota" id="quien"></p>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/unirse"><input type="hidden" name="token" id="t"><input type="text" name="usuario" id="usr" autocomplete="username" hidden><div id="antes" hidden><label for="p">Tu clave anterior o tu código de recuperación</label><input id="p" name="prueba" type="password" autocomplete="off" maxlength="200"><p class="nota">Con una de las dos sigues con tu chat y tus cards. Si dejas este campo vacío, tu cuenta parte de cero: lo anterior se archiva y ya no se ve en la página, tus agentes se desconectan y el equipo ve que la cuenta se restableció.</p></div><label for="a">Clave nueva, 10 letras o más</label><input id="a" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><label for="b">Repítela</label><input id="b" name="otra" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y seguir</button></form><p class="nota">Solo la sabes tú: en la oficina queda su huella, no la clave. Al guardarla vas a ver tu código de recuperación.</p>`, '<script src="/unirse.js" defer></script>');
+// después de crear la clave: el código de recuperación, una sola vez. En la oficina queda solo su huella.
+const pCodigo = (codigo, restablecida) => pagina('Tu código de recuperación · Mi oficina', `<h1>Guarda tu código de recuperación</h1>${restablecida ? '<p class="aviso" role="alert">Esta cuenta partió de cero: no se escribió la clave anterior ni el código. El chat y las cards de antes quedaron archivados y no se ven en la página, y los agentes hay que conectarlos de nuevo.</p>' : ''}<p class="codigo" data-codigo="${codigo}">${codigo}</p><p>Anótalo en un lugar tuyo (un gestor de claves o un papel). <b>No se vuelve a mostrar</b> y no se lo pases a nadie, tampoco a quien lidera la oficina.</p><p class="nota">Si un día olvidas tu clave, quien lidera te manda un enlace nuevo. Con este código sigues con tu chat y tus cards; sin él (y sin tu clave anterior), tu cuenta parte de cero.</p><a class="boton" href="/">Ya lo guardé: entrar a la oficina</a>`);
 
 // los pedidos largos de cada agente (esperar): hasta 3 a la vez
 const largos = new Map();
@@ -37,12 +40,23 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (!a) return no(401, 'Esa credencial no sirve. Conecta de nuevo a tu agente con un código de la pestaña Agente.');
     yo = { tipo: 'agente', persona: a.persona, agente: a.agente, clave: `a:${a.persona.id}:${a.agente.id}` };
   } else { const s = E.sesionDe(req, publico); if (s) yo = { tipo: 'persona', persona: s.persona, h: s.h, clave: `p:${s.persona.id}` }; }
-  const esPersona = yo?.tipo === 'persona', esAgente = yo?.tipo === 'agente', lider = yo?.persona.rol === 'lider', pid = yo?.persona.id, aid = yo?.agente?.id;
-  // lo que escribe: JSON, del origen de la oficina, de tamaño acotado y solo con los campos conocidos. Devuelve null si ya respondió.
-  async function recibe(campos, tope = 4096) {
+  const esPersona = yo?.tipo === 'persona', esAgente = yo?.tipo === 'agente', pid = yo?.persona.id, aid = yo?.agente?.id, lidera = () => yo?.persona.rol === 'lider';
+  // El cuerpo de un pedido puede tardar lo que quiera quien lo manda. Por eso, DESPUÉS de leerlo y justo antes de actuar, se mira de nuevo quién es:
+  // si en el camino le quitaron el acceso, cerró su sesión, se anuló su credencial o le cambiaron el rol, el pedido no se ejecuta.
+  function vigente(soloLider) {
+    if (yo) {
+      if (esAgente) { const a = E.agenteDe(req, ip); if (!a?.agente || a.persona.id !== pid || a.agente.id !== aid) return no(401, 'Esa credencial ya no sirve.'), false; yo.persona = a.persona; yo.agente = a.agente; }
+      else { const x = E.sesionDe(req, publico); if (!x || x.persona.id !== pid || x.h !== yo.h) return no(401, 'Falta entrar'), false; yo.persona = x.persona; }
+    }
+    if (soloLider && !lidera()) return no(403, 'Esto lo hace quien lidera la oficina.'), false;
+    return true;
+  }
+  // lo que escribe: JSON, del origen de la oficina, de tamaño acotado y solo con los campos conocidos. Devuelve null si ya respondió. soloLider: lo vuelve a exigir después del cuerpo.
+  async function recibe(campos, tope = 4096, soloLider = false) {
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return no(415, 'Solo JSON'), null;
     if (!origenOk(esAgente ? 'agente' : 'pagina')) return no(403, 'Origen no permitido'), null;
-    let d; try { d = JSON.parse(await cuerpo(req, tope)); } catch (e) { return no(e.codigo ?? 400, e.codigo === 413 ? 'Muy largo' : 'No se pudo leer'), null; }
+    let d; try { d = JSON.parse(await cuerpo(req, tope)); } catch (e) { return no(e.codigo ?? 400, e.codigo === 413 ? 'Muy largo' : e.codigo === 408 ? 'El pedido tardó demasiado en llegar' : 'No se pudo leer', e.codigo === 408 ? { Connection: 'close' } : undefined), null; }
+    if (!vigente(soloLider)) return null;
     if (!d || typeof d !== 'object' || Array.isArray(d) || (campos && Object.keys(d).some((k) => !campos.includes(k)))) return no(400, 'Campos no válidos'), null;
     return d;
   }
@@ -54,17 +68,22 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (metodo !== 'POST') return no(405, 'Solo GET o POST');
     const pag = ruta === '/entrar' ? pEntrar : pUnirse;
     if (!origenOk('pagina') || !/^application\/x-www-form-urlencoded\b/.test(req.headers['content-type'] ?? '')) return manda(res, 403, 'No', 'text/plain; charset=utf-8');
-    let q; try { q = new URLSearchParams(await cuerpo(req, 2048)); } catch (e) { return manda(res, e.codigo ?? 400, pag('No se pudo leer. Prueba de nuevo.'), HTML, FORM); }
+    let q; try { q = new URLSearchParams(await cuerpo(req, 2048)); } catch (e) { return manda(res, e.codigo ?? 400, pag('No se pudo leer. Prueba de nuevo.'), HTML, { ...FORM, ...(e.codigo === 408 ? { Connection: 'close' } : {}) }); }
+    const LLENA = 'La oficina está atendiendo muchos intentos a la vez. Prueba de nuevo en unos segundos.';
     if (ruta === '/entrar') {
-      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico); if (r.frenado) return manda(res, 429, pEntrar('Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': '900' });
+      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico); if (r.frenado) return manda(res, 429, pEntrar(r.corto ? LLENA : 'Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': r.corto ? '5' : '900' });
       return r.galleta ? irse('/', r.galleta) : manda(res, 401, pEntrar('Ese usuario o esa clave no son. Prueba de nuevo.'), HTML, FORM);
     }
-    const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico); if (r.galleta) { V.emite('equipo', {}); return irse('/', r.galleta); }
-    return manda(res, r.frenado ? 429 : 400, pUnirse(r.error), HTML, FORM);
+    const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico, q.get('prueba') ?? '');
+    if (r.galleta) {   // la clave quedó: se cortan sus páginas abiertas de antes y, si la cuenta partió de cero, sus agentes (su credencial ya no sirve)
+      V.corta(r.persona); V.avisaPersona(r.persona); V.emite('equipo', {});
+      return manda(res, 200, pCodigo(r.codigo, r.restablecida), HTML, { ...FORM, 'Set-Cookie': r.galleta, 'Referrer-Policy': 'no-referrer' });
+    }
+    return manda(res, r.frenado ? 429 : 400, pUnirse(r.error), HTML, { ...FORM, ...(r.frenado ? { 'Retry-After': r.corto ? '5' : '900' } : {}) });
   }
   if (ruta === '/api/invitacion') {
     if (metodo !== 'POST') return no(405, 'Solo POST'); const d = await recibe(['token'], 512); if (!d) return;
-    const r = E.miraInvitacion(d.token, ip); return r?.frenado ? no(429, 'Muchos intentos. Espera 15 minutos.') : r ? manda(res, 200, r) : no(404, 'Este enlace ya se usó o venció.');
+    const r = await E.miraInvitacion(d.token, ip); return r?.frenado ? no(429, r.corto ? 'Muchos intentos a la vez. Prueba de nuevo en unos segundos.' : 'Muchos intentos. Espera 15 minutos.', { 'Retry-After': r.corto ? '5' : '900' }) : r ? manda(res, 200, r) : no(404, 'Este enlace ya se usó o venció.');
   }
   if (ruta === '/api/agente/alta') {
     if (metodo !== 'POST') return no(405, 'Solo POST'); if (req.headers.origin) return no(403, 'Origen no permitido');
@@ -72,7 +91,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     let d; try { d = JSON.parse(await cuerpo(req, 1024)); } catch (e) { return no(e.codigo ?? 400, 'No se pudo leer'); }
     if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).some((k) => !['codigo', 'id', 'nombre', 'de'].includes(k)) || ['codigo', 'id', 'nombre'].some((k) => typeof d[k] !== 'string') || (d.de != null && typeof d.de !== 'string')) return no(400, 'Campos no válidos');
     if (filtra(`${d.nombre} ${d.de ?? ''}`) !== `${d.nombre} ${d.de ?? ''}`) return no(400, 'El nombre no puede traer un correo, un teléfono ni un RUT.');
-    const r = E.altaAgente(d.codigo, { id: d.id, nombre: d.nombre, de: d.de ?? '' }, ip); if (r.frenado) return no(429, 'Muchos intentos. Espera 15 minutos.', { 'Retry-After': '900' }); if (r.error) return no(400, r.error);
+    const r = await E.altaAgente(d.codigo, { id: d.id, nombre: d.nombre, de: d.de ?? '' }, ip); if (r.frenado) return no(429, r.corto ? 'Muchos intentos a la vez. Prueba de nuevo en unos segundos.' : 'Muchos intentos. Espera 15 minutos.', { 'Retry-After': r.corto ? '5' : '900' }); if (r.error) return no(400, r.error);
     V.avisaPersona(r.persona.id); V.emite('mio', { que: 'agentes' }, { solo: r.persona.id });
     return manda(res, 200, { version: VERSION, credencial: r.credencial, agente: r.agente, persona: r.persona, oficina: E.oficina().nombre });
   }
@@ -81,7 +100,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     return ruta.startsWith('/api/') ? no(401, 'Falta entrar') : metodo === 'GET' ? irse('/entrar') : no(401, 'Falta entrar');
   }
   if (!V.pasa(`todo:${yo.clave}`, 900, 60000)) return no(429, 'Vas muy rápido. Espera un momento.', { 'Retry-After': '30' });
-  const hola = () => ({ yo: { ...E.publica(yo.persona), usuario: pid }, oficina: E.oficina(), personas: V.todos(), local: !publico });
+  const hola = () => ({ yo: E.propia(E.activa(pid) ?? yo.persona), oficina: E.oficina(), personas: V.todos(), local: !publico });
 
   // ---------- los dos: el chat común, el avatar, las metas y lo común de la empresa
   if (ruta === '/api/sala') {
@@ -103,15 +122,16 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   }
   if (ruta === '/api/metas') {
     if (metodo === 'GET') return manda(res, 200, M.leeMetas() ?? { sprint: null, metas: null });
-    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!lider) return no(403, 'Las metas las publica quien lidera la oficina.');
-    const d = await recibe(['sprint', 'metas'], M.TOPE.bytes); if (!d || !ritmo('metas', 20, 60000)) return;
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!lidera()) return no(403, 'Las metas las publica quien lidera la oficina.');
+    const d = await recibe(['sprint', 'metas'], M.TOPE.bytes, true); if (!d || !ritmo('metas', 20, 60000)) return;
     const r = M.valida(d); if (r.error) return no(400, r.error); M.guarda(r); E.registra('metas', { quien: pid, ...(aid ? { agente: aid } : {}) }); V.emite('metas', {}); return manda(res, 200, { ok: true, ...M.leeMetas() });
   }
   if (ruta === '/api/empresa') {
-    if (metodo === 'GET') return manda(res, 200, { oficina: E.oficina().nombre, texto: E.empresa() });
-    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!esPersona || !lider) return no(403, 'Lo común de la empresa lo escribe quien lidera la oficina, desde la página.');
-    const d = await recibe(['texto'], E.TOPE.empresa * 2); if (!d || !ritmo('admin', 30, 60000)) return; if (typeof d.texto !== 'string') return no(400, 'Datos no válidos');
-    const r = E.ponEmpresa(d.texto); if (r.error) return no(400, r.error); E.registra('empresa', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true });
+    // es contexto para leer, no una orden: va siempre con quién lo cambió y cuándo, y cada persona se entera en vivo de que cambió
+    if (metodo === 'GET') return manda(res, 200, { oficina: E.oficina().nombre, texto: E.empresa(), cambio: E.empresaCambio() });
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!esPersona || !lidera()) return no(403, 'Lo común de la empresa lo escribe quien lidera la oficina, desde la página.');
+    const d = await recibe(['texto'], E.TOPE.empresa * 2, true); if (!d || !ritmo('admin', 30, 60000)) return; if (typeof d.texto !== 'string') return no(400, 'Datos no válidos');
+    const r = E.ponEmpresa(d.texto, pid); if (r.error) return no(400, r.error); E.registra('empresa', { quien: pid }); V.emite('empresa', { por: pid, nombre: r.cambio.nombre, cuando: r.cambio.cuando }); return manda(res, 200, { ok: true, cambio: r.cambio });
   }
 
   // su personaje en el mapa: cada quien cambia solo el suyo (la persona desde la página, o su agente). No hay forma de nombrar a otra persona.
@@ -138,7 +158,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       } finally { const k = (largos.get(yo.clave) ?? 1) - 1; if (k > 0) largos.set(yo.clave, k); else largos.delete(yo.clave); }
     }
     const segundos = () => { const s = u.searchParams.get('espera') ?? '0'; return /^\d{1,2}$/.test(s) ? Math.min(25, Number(s)) : null; };
-    if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), empresa: E.empresa() }); }
+    if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), empresa: E.empresa(), empresaCambio: E.empresaCambio() }); }
     if (ruta === '/api/agente/agentes' && metodo === 'GET') return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, conectado: a.conectado, escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id), yo: a.id === aid })) });
     if (ruta === '/api/agente/esperar' && metodo === 'GET') {
       const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, () => { const x = sinVer(); return x.length ? x : null; }); if (L === undefined) return;
@@ -166,8 +186,10 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (ruta === '/api/agente/sala' && metodo === 'GET') {
       const s = segundos(), n = u.searchParams.get('desde'); if (s == null || (n != null && !/^\d{1,9}$/.test(n))) return no(400, 'Datos no válidos');
       if (n == null) return manda(res, 200, { hasta: V.sala().total, reinicia: false, mensajes: [] });   // la primera vez parte desde ahora: no le cae toda la historia encima
-      const menos = { persona: pid, agente: aid }, r = await aguanta(s, () => { const x = V.deLaSala(Number(n), menos); return x.mensajes.length || x.reinicia ? x : null; }); if (r === undefined) return;
-      return manda(res, 200, r ?? V.deLaSala(Number(n), menos));
+      // la oficina le dice de quién es cada mensaje: solo lo que escribió SU persona (ella, no un agente) cuenta como instrucción
+      const menos = { persona: pid, agente: aid }, mira = () => { const x = V.deLaSala(Number(n), menos); return { ...x, mensajes: x.mensajes.map((m) => ({ ...m, de_tu_persona: m.de === 'persona' && m.persona === pid })) }; };
+      const r = await aguanta(s, () => { const x = mira(); return x.mensajes.length || x.reinicia ? x : null; }); if (r === undefined) return;
+      return manda(res, 200, r ?? mira());
     }
     return no(404, 'No está');
   }
@@ -175,15 +197,16 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   // ---------- desde acá, solo personas con su sesión
   if (!esPersona) return ruta.startsWith('/api/') ? no(403, 'Esto es para una persona, desde la página.') : no(404, 'No está');
   if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, hola());
+  if (ruta === '/api/yo/aviso' && metodo === 'POST') { const d = await recibe([]); if (!d) return; E.quitaAviso(pid); return manda(res, 200, { ok: true }); }   // «ya lo vi»: el aviso de cuenta restablecida deja de salir (la marca para el equipo queda)
   if (ruta === '/api/vivo' && metodo === 'GET') return V.abre(req, res, { persona: yo.persona, h: yo.h }, { ...SEGURO }, hola);
   if (ruta === '/api/salir' && metodo === 'POST') { const d = await recibe([]); if (!d) return; const g = E.cierra(yo.h, publico); V.corta(pid, yo.h); return manda(res, 200, { ok: true }, undefined, { 'Set-Cookie': g }); }
 
   // el equipo: todos ven quiénes son; solo quien lidera invita, quita y cambia roles
-  if (ruta === '/api/equipo' && metodo === 'GET') return manda(res, 200, { personas: E.lista().map((p) => (lider ? p : { ...p, invitacion: undefined })) });
+  if (ruta === '/api/equipo' && metodo === 'GET') return manda(res, 200, { personas: E.lista().map((p) => (lidera() ? p : { ...p, invitacion: undefined })) });
   if (ruta.startsWith('/api/equipo/') || ruta === '/api/oficina') {
-    if (metodo !== 'POST') return no(405, 'Solo POST'); if (!lider) return no(403, 'Esto lo hace quien lidera la oficina.'); if (!ritmo('admin', 30, 60000)) return;
+    if (metodo !== 'POST') return no(405, 'Solo POST'); if (!lidera()) return no(403, 'Esto lo hace quien lidera la oficina.'); if (!ritmo('admin', 30, 60000)) return;
     if (ruta === '/api/oficina') {
-      const d = await recibe(['nombre', 'salas'], 4096); if (!d) return;
+      const d = await recibe(['nombre', 'salas'], 4096, true); if (!d) return;
       if (d.nombre != null) { if (typeof d.nombre !== 'string') return no(400, 'Datos no válidos'); const r = E.ponNombre(d.nombre); if (r.error) return no(400, r.error); }
       if (d.salas != null) {
         if (typeof d.salas !== 'object' || Array.isArray(d.salas)) return no(400, 'Datos no válidos');
@@ -192,10 +215,10 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       E.registra('oficina', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true, oficina: E.oficina() });
     }
     if (ruta === '/api/equipo/invitar') {
-      const d = await recibe(['nombre', 'rol', 'usuario'], 1024); if (!d) return; if (typeof d.nombre !== 'string' || (d.usuario != null && typeof d.usuario !== 'string') || filtra(d.nombre) !== d.nombre) return no(400, 'Datos no válidos');
+      const d = await recibe(['nombre', 'rol', 'usuario'], 1024, true); if (!d) return; if (typeof d.nombre !== 'string' || (d.usuario != null && typeof d.usuario !== 'string') || filtra(d.nombre) !== d.nombre) return no(400, 'Datos no válidos');
       const r = E.invitar({ nombre: d.nombre, rol: d.rol ?? 'equipo', usuario: d.usuario || null, por: pid }); if (r.error) return no(400, r.error); V.emite('equipo', {}); return manda(res, 200, r);
     }
-    const d = await recibe(['id', 'rol'], 512); if (!d) return; if (!E.esUsuario(d.id)) return no(400, 'Datos no válidos');
+    const d = await recibe(['id', 'rol'], 512, true); if (!d) return; if (!E.esUsuario(d.id)) return no(400, 'Datos no válidos');
     if (ruta === '/api/equipo/reinvitar') { const r = E.reinvitar(d.id, { por: pid }); return r.error ? no(400, r.error) : manda(res, 200, r); }
     if (ruta === '/api/equipo/quitar') { const r = E.quitar(d.id, pid); if (r.error) return no(400, r.error); V.corta(d.id); V.emite('fuera', { id: d.id }); V.emite('equipo', {}); return manda(res, 200, { ok: true }); }
     if (ruta === '/api/equipo/rol') { const r = E.cambiaRol(d.id, d.rol, pid); if (r.error) return no(400, r.error); V.avisaPersona(d.id); V.emite('equipo', {}); return manda(res, 200, { ok: true }); }

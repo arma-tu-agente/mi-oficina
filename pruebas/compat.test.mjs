@@ -2,7 +2,8 @@
 import { test, before, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { oficina, navegador, agente, corre, uuid, dormir, archivos } from './ayuda.mjs';
 
-let o, yo; const huellas = () => Object.fromEntries(archivos(o.datos).filter((f) => !f.includes(`${path.sep}equipo${path.sep}`) && !f.includes(`${path.sep}personas${path.sep}`)).map((f) => [path.relative(o.datos, f), crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex')]));
+let o, yo; // lo que había antes de ser equipo: todo menos las carpetas nuevas (se mira la ruta dentro de los datos, no la carpeta temporal, que puede llamarse como sea)
+const huellas = () => Object.fromEntries(archivos(o.datos).map((f) => [path.relative(o.datos, f), f]).filter(([r]) => !/^(equipo|personas)[\\/]/.test(r)).map(([r, f]) => [r, crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex')]));
 before(async () => { o = await oficina(); await o.prende(); yo = navegador(o); });
 after(async () => { await o?.borra(); });
 
@@ -26,12 +27,16 @@ test('una persona: su agente se anota y conversa por archivos, como siempre', as
 test('pasa a ser de equipo sin reiniciar, y lo que había se conserva', async () => {
   const antes = huellas(), r = await o.equipo('iniciar', 'Pastelería Ficticia', '--lider', 'Marta Ficticia'); assert.equal(r.codigo, 0, r.error); assert.match(r.salida, /Traje lo que había/); await dormir(900);
   assert.equal((await yo.get('/api/estado')).status, 401, 'desde ahora nadie entra sin identificarse'); assert.equal((await yo.get('/api/mensajes?con=ventas')).status, 401);
-  const marta = navegador(o); assert.equal((await marta.unirse(o.enlace(r.salida), 'clave-de-marta-1')).status, 303);
-  assert.deepEqual(huellas(), antes, 'los archivos de antes no se tocaron');
+  const marta = navegador(o); assert.equal((await marta.unirse(o.enlace(r.salida), 'clave-de-marta-1')).status, 200);
+  // su chat con sus agentes, sus paneles y lo demás quedan donde estaban (y copiados a su carpeta). El chat de la sala y las metas eran solo suyos:
+  // se mueven, tal cual, a su archivo privado, porque desde ahora esos dos los ve todo el equipo y parten de cero.
+  const ahora = huellas(), movidos = ['sala.jsonl', 'metas.json'], ar = path.join(o.datos, 'personas', 'marta', 'archivo', 'antes-de-equipo');
+  assert.deepEqual(ahora, Object.fromEntries(Object.entries(antes).filter(([f]) => !movidos.includes(f))), 'los demás archivos de antes no se tocaron');
+  for (const f of movidos) assert.equal(crypto.createHash('sha1').update(fs.readFileSync(path.join(ar, f))).digest('hex'), antes[f], `${f} quedó entero en su archivo`);
   const A = (await marta.get('/api/agentes')).json.agentes; assert.deepEqual(A.map((a) => a.id).sort(), ['marca', 'ventas']); assert.ok(A.every((a) => !a.conectado), 'sus agentes quedan en la lista, sin credencial todavía');
   assert.ok((await marta.get('/api/mensajes?con=ventas')).texto.includes('Va lista para revisar')); assert.ok((await marta.get('/api/mensajes?con=marca')).texto.includes('Hola, agente de siempre'));
   const p = (await marta.get('/api/panel?con=ventas')).json; assert.equal(p.areas[0].cards[0].estado, 'respondida', 'su panel y lo que ya contestó');
-  const S = (await marta.get('/api/sala')).json.mensajes; assert.equal(S.length, 2); assert.equal(S.find((m) => m.texto === 'Buenos días, equipo').firma, 'Marta Ficticia'); assert.equal((await marta.get('/api/metas')).json.metas[0].titulo, 'Tortas');
+  assert.equal((await marta.get('/api/sala')).json.mensajes.length, 0, 'el chat común parte vacío'); assert.equal((await marta.get('/api/metas')).json.metas, null, 'y las metas, en blanco');
   assert.equal((await marta.get('/api/avatar')).json.avatar.asiento, 'focus-2', 'su avatar sigue donde estaba');
   // su agente de antes se conecta con un código y la conversación sigue
   const ag = await agente(o, marta, 'ventas', 'Ventas'); assert.equal((await ag.post('/api/agente/responder', { id: uuid(), texto: 'Sigo acá, ahora con credencial' })).status, 200);
