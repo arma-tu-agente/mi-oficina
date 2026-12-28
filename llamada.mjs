@@ -177,7 +177,7 @@ function frasesDe(todo, desde, fin) {
   if (fin) { const r = hablado.slice(i).trim(); if (r) out.push(r); i = hablado.length; }
   return { frases: out, hasta: i };
 }
-async function frase(req, res, u, { manda }) {
+async function frase(req, res, u, { manda, vigente = () => true }) {
   const ll = actual, t0 = Date.now(), tipo = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), largo = Number(req.headers['content-length']);
   if (!ll || u.searchParams.get('llamada') !== ll.id) return manda(res, 409, { error: 'Esa llamada ya terminó' });
   if (!FORMATO[tipo]) return manda(res, 415, { error: 'Ese audio no lo recibo' });
@@ -190,6 +190,7 @@ async function frase(req, res, u, { manda }) {
     const fd = fs.openSync(crudo, 'wx', 0o600); let n = 0;
     try { for await (const d of req) { n += d.length; if (n > largo || n > MAX_BYTES) throw Object.assign(new Error('sobra'), { codigo: 413 }); fs.writeSync(fd, d); } } finally { fs.closeSync(fd); }
     if (n !== largo) return manda(res, 400, { error: 'Se cortó el audio' });
+    if (!vigente(req)) { borra(crudo); return manda(res, 401, { error: 'Falta la clave' }); }   // cerró la sesión mientras mandaba el audio: no se escucha
     ms.subida = Date.now() - t0; let t = Date.now();
     try { await aWav(crudo, FORMATO[tipo], wav); } catch { return manda(res, 422, { error: 'No pude leer ese audio' }); } finally { borra(crudo); }
     ms.ffmpeg = Date.now() - t; t = Date.now();
@@ -232,9 +233,9 @@ async function frase(req, res, u, { manda }) {
   } catch (e) { borra(crudo, wav); if (!abierto) return manda(res, e.codigo ?? 500, { error: 'No pude con esa frase' }); evento('fin', { ms, error: true }); res.end(); if (!e.codigo) console.error(new Date().toISOString(), 'llamada:', e.message); }
 }
 // las tres rutas. servidor.mjs ya pidió la clave (puerta) y pasa «origenOk» y «recibe», los mismos controles del resto del sitio.
-export async function llamada(req, res, u, ruta, { manda, recibe, origenOk, leeEstado }) {
+export async function llamada(req, res, u, ruta, { manda, recibe, origenOk, leeEstado, vigente }) {
   if (req.method !== 'POST') return manda(res, 405, { error: 'Solo POST' });
-  if (ruta === '/api/llamada/frase') { if (!origenOk(req)) return manda(res, 403, { error: 'Origen no permitido' }); return frase(req, res, u, { manda }); }
+  if (ruta === '/api/llamada/frase') { if (!origenOk(req)) return manda(res, 403, { error: 'Origen no permitido' }); return frase(req, res, u, { manda, vigente }); }
   if (ruta === '/api/llamada/empieza') { const d = await recibe(req, res, [], 64); if (!d) return; try { return manda(res, 200, await empieza(leeEstado)); } catch (e) { console.error(new Date().toISOString(), 'llamada:', e.message); if (e.codigo !== 409) cuelga('no pudo partir'); return manda(res, e.codigo ?? 503, { error: e.codigo === 507 ? 'El Mac está muy cargado' : 'No pude abrir la llamada' }); } }
   if (ruta === '/api/llamada/cuelga') { const d = await recibe(req, res, ['llamada'], 256); if (!d) return; if (actual && d.llamada === actual.id) cuelga(); return manda(res, 200, { ok: true }); }
   return manda(res, 404, { error: 'No está' });

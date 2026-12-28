@@ -11,11 +11,12 @@
 // En una oficina de equipo, o desde otro computador, los mismos comandos van por la dirección de la oficina, con la credencial del agente: conexion.mjs y GUIA-PERSONA.md.
 import crypto from 'node:crypto'; import { agrega, agentes, conecta, dormir, esCon, esUi, late, lee, limpio, sello, CON, FIRMAS, MAX } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { valida, guarda, publicado, respuestas, conEstado, TOPE, DECISION } from './paneles.mjs';
 import * as M from './metas.mjs';
-import { corre as porDireccion, esRemoto } from './conexion.mjs'; import { esEquipo } from './equipo.mjs';
+import { corre as porDireccion, esRemoto } from './conexion.mjs'; import { esEquipo, modo, ROTO } from './equipo.mjs';
 const sale = (t) => { console.error(t); process.exit(2); }; let [orden, ...resto] = process.argv.slice(2);
 // Con una credencial (.oficina/<id>.json en esta carpeta, o al conectar con --oficina y --codigo), estos mismos comandos van por la dirección de la oficina: conexion.mjs.
 if (esRemoto()) { await porDireccion(process.argv.slice(2)); process.exit(0); }
 // Una oficina de equipo no se escribe por archivos: cada agente entra con su credencial, también en este computador (GUIA-PERSONA.md).
+if (modo() === 'roto') sale(ROTO);
 if (esEquipo()) sale('Esta oficina es de equipo: tu agente se conecta con su credencial, también desde este computador.\nPide un código en la pestaña Agente y corre:\n  node chat.mjs conectar <id> "<Nombre>" --oficina <dirección> --codigo <código>\nLa guía: GUIA-PERSONA.md.');
 const USO = `Uso:\n  node chat.mjs esperar [--agente <id>]\n  echo "texto" | node chat.mjs responder [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs conectar <id> "<Nombre>" ["de qué se ocupa"] [--ui https://…tu dominio (OFICINA_DOMINIO_UI)]\n  node chat.mjs agentes\n  node chat.mjs panel --agente <id> < panel.json\n  node chat.mjs panel --agente <id> --ver\n  node chat.mjs meta --agente <id> < metas.json\n  node chat.mjs meta --ver\n  node chat.mjs meta --actualizar-youtube\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …`;
 const escribe = (t) => new Promise((ok, mal) => process.stdout.write(t, (e) => (e ? mal(e) : ok())));

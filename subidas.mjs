@@ -10,7 +10,7 @@ const libre = () => { const s = fs.statfsSync(os.homedir()); return s.bavail * s
 const mal = (codigo, error) => ({ codigo, cuerpo: { error } });
 const mide = (f) => new Promise((ok) => execFile(process.env.OFICINA_FFPROBE || ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((f) => fs.existsSync(f)) || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', f], { timeout: 15000 }, (e, s) => { try { const d = JSON.parse(s), v = d.streams?.[0]; ok({ ancho: v?.width ?? 0, alto: v?.height ?? 0, segundos: Math.round(Number(d.format?.duration) || 0) }); } catch { ok({}); } }));
 const ocupados = new Set();
-export async function subir(req, u, extra = {}) {   // extra: para qué pieza es y si es voz o video (lo resuelve piezas.mjs, nunca el navegador)
+export async function subir(req, u, extra = {}, vigente = () => true) {   // extra: para qué pieza es y si es voz o video (lo resuelve piezas.mjs, nunca el navegador). vigente: ¿la sesión sigue viva? Se pregunta después de recibir el pedazo.
   const q = u.searchParams, id = q.get('id') ?? '', total = Number(q.get('total')), desde = Number(q.get('desde')), nombre = path.basename((q.get('nombre') ?? '').normalize('NFC')), ext = path.extname(nombre).toLowerCase(), largo = Number(req.headers['content-length']);
   if (!/^[0-9a-f]{32}$/.test(id) || !Number.isSafeInteger(total) || !Number.isSafeInteger(desde) || total < 1 || desde < 0 || !Number.isSafeInteger(largo) || largo < 1 || desde + largo > total) return mal(400, 'Datos no válidos');
   if (!EXT.has(ext)) return mal(415, 'Ese tipo de archivo no lo recibo');
@@ -24,6 +24,7 @@ export async function subir(req, u, extra = {}) {   // extra: para qué pieza es
     const fd = fs.openSync(parte, 'a', 0o600); let n = 0;
     try { for await (const d of req) { n += d.length; if (n > largo) throw new Error('sobra'); fs.writeSync(fd, d); } } catch { n = -1; } finally { fs.closeSync(fd); }
     if (n !== largo) { fs.truncateSync(parte, desde); return mal(400, 'Se cortó el pedazo'); }
+    if (!vigente()) { fs.truncateSync(parte, desde); return mal(401, 'Falta la clave'); }   // cerró la sesión mientras subía: ese pedazo no se guarda
     if (desde + largo < total) return { codigo: 200, cuerpo: { ok: true, desde: desde + largo } };
     const c = path.join(DIR, dia()); fs.mkdirSync(c, { recursive: true });
     const base = path.basename(nombre, path.extname(nombre)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'archivo';
