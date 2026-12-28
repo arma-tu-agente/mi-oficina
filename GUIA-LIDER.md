@@ -12,7 +12,7 @@ flowchart LR
 ## Lo que necesitas
 
 - Un computador que quede siempre prendido (o un servidor), con Node 22 o más nuevo.
-- Opcional: `ffmpeg`, para que el equipo pueda mandar audios y videos en su chat (sin él, entran imágenes y PDF). Los archivos de cada chat quedan en ese computador, en la carpeta de cada persona: hasta 1 GB por persona (se cambia con `OFICINA_CUOTA_MB`, en megas). Cuando alguien llena su espacio, lo libera ella misma en «Tu cuenta»; tú no ves ni borras sus archivos desde la oficina.
+- Opcional: `ffmpeg`, para que el equipo pueda mandar audios y videos en su chat (sin él, entran imágenes y PDF). Los archivos de cada chat quedan en ese computador, en la carpeta de cada persona: hasta 1 GB por persona (se cambia con `OFICINA_CUOTA_MB`, en megas). Cuando alguien llena su espacio, lo libera ella misma en «Tu cuenta»; tú no ves ni borras sus archivos desde la oficina. Los audios y videos se preparan de a uno y por turnos, uno de cada persona, con 30 segundos cada uno: nadie deja esperando al resto.
 - Esta carpeta, y una carpeta aparte para los datos: ahí queda todo lo de la oficina.
 - Para que el equipo entre desde su casa: un dominio con HTTPS que llegue a este computador (un túnel o un proxy).
 

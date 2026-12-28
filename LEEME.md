@@ -2,13 +2,13 @@
 
 El detalle de todo. Para partir por primera vez, ve al [README](README.md).
 
-Una oficina en pixel art para trabajar con tus agentes de IA. Un sitio local, en tu computador, que junta en una sola pantalla lo que hacen tus agentes, lo que espera tu respuesta y tu día. Tiene cinco pestañas: **Hoy, Oficina, Operaciones, Studio y Agente**.
+Una oficina en pixel art para trabajar con tus agentes de IA. Un sitio local, en tu computador, que junta en una sola pantalla lo que hacen tus agentes, lo que espera tu respuesta y tu día. Tiene cinco pestañas: **Hoy, Oficina, Operaciones, Studio y Agente**. Y sirve para un equipo: ver [«Para un equipo»](#para-un-equipo-opcional).
 
 - **Hoy:** tu calendario del día y de la semana, lo que espera tu sí, los interesados, las metas y un acceso rápido para grabar o subir.
 - **Oficina:** un mapa con salas y tu avatar; el estado de cada sala (Disponible, No disponible, Grabando, Fuera, Descansando…) y un chat común con tus agentes. En Focus, Patio y Quincho tu avatar se sienta; en Focus puedes decir hasta qué hora. Se tocan la cafetera, la parrilla y la pizarra.
 - **Operaciones:** qué hizo cada agente hoy, qué le toca después y los números.
 - **Studio:** el tablero de piezas (reels, ideas, guiones) y lo que te falta grabar.
-- **Agente:** la conversación con cada agente y su panel de preguntas. En el computador, la manija entre el panel y el chat cambia el ancho (doble clic vuelve al de siempre); con clic derecho en la ficha de un agente, o dejándola apretada en el teléfono, le pones un color.
+- **Agente:** la conversación con cada agente y su panel de cards. Le mandas fotos, audios, videos y PDF, y él te responde con archivos o con una vista con botones. En el computador, la manija entre el panel y el chat cambia el ancho (doble clic vuelve al de siempre); con clic derecho en la ficha de un agente, o dejándola apretada en el teléfono, le pones un color.
 
 La oficina **solo muestra y anota**: no publica, no envía y no gasta nada por sí sola. Lo que decides en ella queda escrito en archivos que tus agentes leen y ejecutan con sus propias reglas de aprobación.
 
@@ -39,12 +39,13 @@ Todo se configura con variables de entorno (ver `ajustes.mjs`):
 | `OFICINA_TRABAJOS` | las piezas en producción, una subcarpeta con `ficha.json` por pieza | `<fuentes>/trabajos` |
 | `OFICINA_EVENTOS` | el archivo de reuniones | `<fuentes>/agenda/eventos.json` |
 | `OFICINA_ZONA` | tu zona horaria | la de `config/bloques.json` |
+| `OFICINA_CUOTA_MB` | en una oficina de equipo, el espacio de cada persona para los archivos de su chat, en megas | 1024 (1 GB) |
 | `OFICINA_PUBLICO` | el dominio por el que llega desde internet, si la expones | vacío: solo este computador |
 | `OFICINA_DOMINIO_UI` | el dominio donde viven las pantallas propias de tus agentes | vacío: no se aceptan |
 | `OFICINA_CANAL_YT` | la dirección de tu canal de YouTube, para la meta de suscriptores | vacío |
 | `OFICINA_CHECKLIST` | tu checklist: un texto o un programa `.py` que lo imprime | `<fuentes>/checklist.txt` |
 
-El ritmo de tu día (bloques, focos y nombres de tus calendarios) va en `config/bloques.json`: copia `config/bloques.ejemplo.json` y ajústalo. Ese archivo queda fuera de git.
+Tu zona horaria y el nombre de cada uno de tus calendarios van en `config/bloques.json`: copia `config/bloques.ejemplo.json` y ajústalo. Ese archivo queda fuera de git. (Conserva su nombre, pero los bloques del ritmo ya no existen: si el tuyo todavía los trae, se ignoran.)
 
 Con `OFICINA_FUENTES` y `OFICINA_DATOS` puestos, la oficina deja de usar los datos de ejemplo.
 
@@ -72,7 +73,7 @@ Los nombres de los agentes del ejemplo (Productor, Revisor, Conector, Radar, Con
 
 ## La agenda
 
-Un calendario del día y de la semana dentro de Hoy: a la izquierda los bloques de tu ritmo (de `config/bloques.json`), a la derecha tus reuniones, con la línea de «ahora», y abajo las notas del día.
+Un calendario del día y de la semana dentro de Hoy: solo tus eventos, a todo el ancho, con la línea de «ahora», y abajo las notas del día. Arriba dice qué tienes ahora (o hasta qué hora estás libre) y qué sigue. Lo cancelado no se muestra ni cuenta, y un evento sin título dice «Ocupado».
 
 La oficina **no se conecta a ningún calendario** ni guarda claves: tu agente lee tus calendarios y escribe `agenda/eventos.json`. Dos formas, que se pueden juntar:
 
@@ -82,7 +83,7 @@ La oficina **no se conecta a ningún calendario** ni guarda claves: tu agente le
   "semana":  { "1": [ ["10:00", "10:45", "Reunión de avance", "cliente", ["Ana"]] ] } }
 ```
 
-Para el aviso de reuniones, un evento puede traer además `"video"` (el enlace de la videollamada), `"descripcion"`, `"lugar"`, `"cancelada": true` o `"rechazada": true`.
+Un evento puede traer además `"video"` (el enlace de la videollamada), `"descripcion"`, `"lugar"`, `"cancelada": true` o `"rechazada": true`. Uno cancelado sale del calendario: por `"cancelada": true` o porque su título parte con «Cancelado:», «[Cancelada]» o «Cancelled:». Uno rechazado sigue a la vista, pero no avisa.
 
 `origen` es una de las claves de `origenes` en tu `config/bloques.json` (le da el color). `semana` es una semana tipo por día (0 = domingo). Las notas del día se guardan en una base SQLite dentro de `OFICINA_DATOS` (usa `node:sqlite`, que viene sin opciones extra desde Node 22.13; al partir avisa una vez que es experimental).
 
@@ -92,7 +93,7 @@ Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus (�
 
 Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualquier pantalla, con cuenta regresiva y «Entrar» si trae videollamada. Se va solo 2 minutos después de empezar.
 
-- **Qué avisa** (`avisos.mjs`): eventos con invitados o con videollamada. **Qué no:** los bloques del ritmo, lo de todo el día o de 12 horas o más, lo que anotaste solo para ti, títulos como «Almuerzo» o «Deep work», y lo rechazado o cancelado.
+- **Qué avisa** (`avisos.mjs`): eventos con invitados o con videollamada. **Qué no:** lo de todo el día o de 12 horas o más, lo que anotaste solo para ti, títulos como «Almuerzo» o «Deep work», y lo rechazado o cancelado.
 - **Enlace:** solo https de Meet, Zoom, Teams o Webex, y solo si apunta a una reunión.
 - **En la página** (`public/avisos.js`): la campana de la barra muestra la próxima, silencia el sonido y pide el permiso para avisar en otra ventana. No suena durante una llamada ni mientras se graba.
 - **Modo Grabar:** avisa, pero dice solo «Reunión» y la hora, sin enlace.
@@ -103,7 +104,7 @@ Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualq
 - **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. Tu agente lee ese archivo. En el panel de la pestaña Agente hay además «Más info»: le pide al agente que te cuente más en el chat, y la tarjeta sigue pendiente.
 - **Metas:** de 1 a 4, arriba en Hoy, Oficina y Agente, con una sola fecha para todas, la del sprint. Las publica tu agente (ver `CONECTAR-UN-AGENTE.md`, «Metas»).
 - **Chat:** una conversación por agente, en `mensajes.jsonl` (modo 600, solo se agregan líneas): `{id, cuando, de: 'dueno'|'agente', firma, texto}` y `{id, visto}`. El agente la lee y la responde con `chat.mjs` (ver `CONECTAR-UN-AGENTE.md`). «Enviado» es guardado en tu computador; «Visto», que el agente ya lo leyó.
-- **Archivos en el chat:** con el clip, pegando, arrastrando o grabando un audio. Imágenes, audios, videos y PDF, hasta 5 por mensaje y 25 MB cada uno, en `adjuntos/` dentro de `OFICINA_DATOS` (modo 600). Se guardan sin metadatos (ubicación, aparato). Qué es cada archivo se decide por su contenido. Los audios se transcriben en este computador si está instalado el oído de la llamada. Para audio y video hace falta `ffmpeg`; HEIC y las miniaturas, solo en macOS. Un audio o un video se prepara de a uno y no puede pasar de 2 horas ni de 50 MB ya preparado. Tu agente puede responder con archivos y con un HTML chico, que se muestra aislado y solo dentro del chat: su dirección, abierta en una pestaña, responde 403 (ver `CONECTAR-UN-AGENTE.md`, «Archivos»).
+- **Archivos en el chat:** con el clip, pegando, arrastrando o grabando un audio. Imágenes, audios, videos y PDF, hasta 5 por mensaje y 25 MB cada uno, en `adjuntos/` dentro de `OFICINA_DATOS` (modo 600). Se guardan sin metadatos (ubicación, aparato). Qué es cada archivo se decide por su contenido. Los audios se transcriben en este computador si está instalado el oído de la llamada. Para audio y video hace falta `ffmpeg`; HEIC y las miniaturas, solo en macOS. Un audio o un video se prepara de a uno: no puede pasar de 2 horas ni de 50 MB ya preparado, y tiene 30 segundos para quedar listo (uno muy largo que haya que convertir se rechaza: mándalo en partes). Una imagen con miles de trozos no entra. Tu agente puede responder con archivos y con un HTML chico, que se muestra aislado y solo dentro del chat: su dirección, abierta en una pestaña, responde 403 (ver `CONECTAR-UN-AGENTE.md`, «Archivos»).
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 
 ## Llamada (opcional)
@@ -116,9 +117,30 @@ En la pestaña Agente hay un botón «Llamar»: hablas sin tocar nada y un «rec
 - **Registro:** cada llamada deja su transcripción en `llamadas/` dentro de `OFICINA_DATOS`, con correos, teléfonos y RUT tapados.
 - Sin Claude Code, whisper o ffmpeg, la oficina funciona igual: solo la llamada no parte.
 
+## Tu personaje
+
+Tu avatar del mapa se cambia por partes: audífonos, polera, pantalón, pelo, peinado, barba, lentes, piel y tatuajes. Pídeselo a tu agente con tus palabras («ponme una polera verde») o corre `node chat.mjs personaje --ver` para ver las opciones. Se ve en unos segundos, sin recargar, y queda en `personaje.json` dentro de `OFICINA_DATOS`. En una oficina de equipo, además, cada persona cambia el suyo en «Tu cuenta», y nadie cambia el de otra. El detalle está en `CONECTAR-UN-AGENTE.md`, «Personaliza su personaje».
+
 ## Para un equipo (opcional)
 
-Con `node equipo.mjs iniciar "Nombre" --lider "Tu nombre"` la oficina pasa a ser de varias personas: cada una con su clave, su avatar y su chat privado con sus agentes, que se conectan por la dirección de la oficina (`conexion.mjs`). Mientras no lo corras, nada cambia. Guías: [GUIA-LIDER.md](GUIA-LIDER.md) y [GUIA-PERSONA.md](GUIA-PERSONA.md); diseño, permisos y modelo de amenazas: [EQUIPO.md](EQUIPO.md). Pruebas: `node --test pruebas/*.test.mjs`.
+Con `node equipo.mjs iniciar "Nombre" --lider "Tu nombre"` la oficina pasa a ser de varias personas. Mientras no lo corras, nada cambia.
+
+- **Personas y permisos:** quien lidera invita con un enlace de un solo uso (72 horas), y cada persona crea su clave. Hay dos roles, líder y equipo. Quitar el acceso corta al tiro la página de esa persona y a su agente.
+- **Agentes por internet:** cada agente se conecta desde el computador de su persona, por la dirección de la oficina y con una credencial propia (`conexion.mjs`, que va copiado en mi-agente). Fuera de `127.0.0.1`, solo por HTTPS.
+- **Chats privados:** el chat de cada persona con sus agentes, sus archivos, sus cards y sus respuestas los ven solo ella y sus agentes. Quien lidera tampoco, desde la oficina. Quien administra el computador sí puede abrir los archivos: se guardan sin cifrar.
+- **En vivo:** los avatares de todos se mueven en el mapa, un asiento lo ocupa una sola persona y el chat común muestra quién está en línea.
+- **Archivos:** cada persona tiene 1 GB para los archivos de su chat (`OFICINA_CUOTA_MB`) y lo libera ella misma en «Tu cuenta». Las conversiones de audio y video van por turnos, una de cada persona.
+- **Lo que no está:** Hoy, Operaciones, Studio y el aviso de reuniones leen archivos de una sola persona, así que en una oficina de equipo no aparecen.
+
+Guías, de 10 minutos cada una: [GUIA-LIDER.md](GUIA-LIDER.md) y [GUIA-PERSONA.md](GUIA-PERSONA.md). Diseño, tabla de permisos y modelo de amenazas: [EQUIPO.md](EQUIPO.md).
+
+## Pruebas
+
+```bash
+node --test pruebas/*.test.mjs
+```
+
+Prenden oficinas de verdad en puertos libres, con datos en carpetas temporales (`PRUEBAS_TMP` dice dónde), y las apagan al terminar. No tocan tus datos ni tu oficina prendida. Las de audio y video se saltan si falta `ffmpeg`.
 
 ## En internet (opcional)
 
@@ -139,7 +161,8 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `servidor.mjs` | el servidor HTTP (solo Node) |
 | `ajustes.mjs` | la configuración (variables de entorno) |
 | `datos.mjs` | lee las fuentes y arma el estado de las pantallas |
-| `agenda.mjs` | el calendario y las notas |
+| `agenda.mjs`, `avisos.mjs` | el calendario, las notas y el aviso de reuniones |
+| `adjuntos.mjs`, `adjuntos-rutas.mjs`, `snippet.mjs` | los archivos del chat y el HTML aislado que manda un agente |
 | `mensajes.mjs`, `chat.mjs` | el chat con tus agentes y su línea de comandos |
 | `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas |
 | `enlinea.mjs`, `enlinea-cli.mjs` | el avatar y el chat de la sala |
@@ -149,5 +172,6 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |
 | `candado.mjs` | la clave para entrar desde internet |
+| `pruebas/` | las pruebas automáticas, incluidas las de seguridad |
 | `public/` | la página: HTML, CSS, JavaScript, fuentes y dibujos |
 | `datos-ejemplo/` | las plantillas de los datos de ejemplo y quien los arma |

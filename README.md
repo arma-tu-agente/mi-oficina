@@ -8,11 +8,12 @@ Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo!
 
 ## Qué puedes hacer
 
-- **Hoy:** ver tu día, tus metas y lo que espera tu sí.
-- **Oficina:** mover tu avatar por las salas (disponible, en focus, grabando) y escribirle a todo el equipo.
+- **Hoy:** ver tu calendario, tus metas y lo que espera tu sí. Dos minutos antes de cada reunión, la oficina te avisa.
+- **Oficina:** mover tu avatar por las salas (disponible, en focus, grabando), y escribirle a todo el equipo. Tu personaje se cambia por partes: pídeselo a tu agente («ponme una polera verde»).
 - **Operaciones:** ver qué hizo cada agente y qué le toca después.
 - **Studio:** ordenar tus videos, ideas y guiones.
-- **Agente:** conversar con cada agente y responder sus cards con «Dale», «Cambiar», «Más info» o «Después».
+- **Agente:** conversar con cada agente, mandarle fotos, audios, videos y PDF, y responder sus cards con «Dale», «Cambiar», «Más info» o «Después».
+- **En equipo:** la misma oficina para varias personas, cada una con su clave, su avatar y su chat privado con su agente.
 
 La oficina muestra y anota. No publica, no envía y no gasta nada por sí sola.
 
@@ -77,6 +78,7 @@ También puedes tener las dos prendidas sobre la misma carpeta. Lo probamos: lo 
 
 - **Sale `EADDRINUSE`:** ya hay algo en ese puerto, quizás la misma oficina. Ciérralo o usa otro: `OFICINA_PUERTO=3080 node servidor.mjs`, y abre <http://127.0.0.1:3080>.
 - **Sale un error al partir, o las notas del día no se leen:** tu Node es antiguo. Mira la versión con `node --version` y actualízalo.
+- **No puedes mandar audios ni videos:** falta `ffmpeg` en el computador de la oficina. Las imágenes y los PDF entran igual.
 - **Tu agente no aparece en la pestaña Agente:** si partiste la oficina con `OFICINA_DATOS`, tu agente tiene que usar esa misma variable en sus comandos.
 - **Tu agente aparece, pero no contesta:** corre `node chat.mjs agentes`. Si no dice «escuchando», pídele que vuelva a escuchar: la espera termina con cada mensaje y hay que lanzarla de nuevo.
 

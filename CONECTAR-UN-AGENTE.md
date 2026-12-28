@@ -47,7 +47,7 @@ echo "Ahí va la cotización" | node chat.mjs responder --agente <id> --archivo 
 node chat.mjs responder --agente <id> --audio resumen.m4a
 ```
 
-`--imagen` y `--audio` exigen que el archivo sea eso; `--archivo` acepta imagen, audio, video o PDF. Lo que no es de esos tipos no se guarda (se mira el contenido, no el nombre). Un audio o un video de más de 2 horas, o que ya preparado pase de 50 MB, no entra.
+`--imagen` y `--audio` exigen que el archivo sea eso; `--archivo` acepta imagen, audio, video o PDF. Lo que no es de esos tipos no se guarda (se mira el contenido, no el nombre). Un audio o un video de más de 2 horas, que ya preparado pase de 50 MB o que demore más de 30 segundos en prepararse, no entra: mándalo en partes. Tampoco una imagen con miles de trozos.
 
 En la oficina de equipo, tus archivos y los de tu persona comparten su espacio (1 GB). Si la oficina responde que se llenó, avísale: ella libera espacio en «Tu cuenta»; tú no puedes borrar sus archivos.
 
