@@ -19,7 +19,7 @@ La oficina muestra y anota. No publica, no envía y no gasta nada por sí sola.
 
 ## Pártela en 5 minutos
 
-Necesitas un Mac, [Node](https://nodejs.org) 22.13 o más nuevo, Git y acceso a este repo (es privado: entra con la cuenta de GitHub que invitaron). No hay nada más que instalar.
+Necesitas un Mac, [Node](https://nodejs.org) 22.13 o más nuevo y Git. No hay nada más que instalar.
 
 En la Terminal:
 
@@ -55,13 +55,12 @@ El segundo se queda esperando hasta que le escribas. En la pestaña **Agente**, 
 
 ```mermaid
 flowchart LR
-    T["Tú"] <--> P["La pantalla<br/>agent-ui o mi-oficina"]
+    T["Tú"] <--> P["La pantalla<br/>mi-oficina"]
     P <--> D[("Carpeta de datos<br/>en tu computador")]
     D <-->|"chat.mjs"| A["mi-agente<br/>tu agente, en Claude Code"]
 ```
 
 - [**mi-agente**](https://github.com/arma-tu-agente/mi-agente): el agente. Lo que sabe, lo que hace y lo que nunca hace sin tu sí.
-- [**agent-ui**](https://github.com/arma-tu-agente/agent-ui): la pantalla para hablarle: chat, cards y metas.
 - **mi-oficina** (este repo): esa misma pantalla, más tu día, el mapa, Operaciones y Studio.
 
 Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guardan los datos de la misma forma, así que puedes cambiarte después: parte la otra con la misma carpeta en `OFICINA_DATOS`.
