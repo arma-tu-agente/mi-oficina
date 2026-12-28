@@ -1,13 +1,13 @@
 // Las fallas que encontró la revisión independiente del 28-dic, una por una. Cada prueba fallaba antes del arreglo.
 //   node --test pruebas/revision.test.mjs
 import { test, describe, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
-import { oficina, oficinaDeEquipo, navegador, suma, agente, uuid, dormir, archivos, corre, aMedias, RAIZ } from './ayuda.mjs';
+import { oficina, oficinaDeEquipo, navegador, suma, agente, uuid, dormir, archivos, corre, aMedias, RAIZ, atado } from './ayuda.mjs';
 
 const abiertas = []; after(async () => { for (const o of abiertas) await o.borra(); });
 const deEquipo = async (op) => { const o = await oficinaDeEquipo(op); abiertas.push(o); return o; };
 const todoEn = (dir) => archivos(dir).map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n');
 const origenDe = (o) => (o.publico ? `https://${o.publico}` : o.base);
-const cliente = (cwd, args, { entrada = '', env = {} } = {}) => new Promise((ok) => { const h = spawn('node', [path.join(RAIZ, 'conexion.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, NODE_NO_WARNINGS: '1', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '200', ...env } }); let salida = '', error = ''; h.stdout.on('data', (d) => { salida += d; }); h.stderr.on('data', (d) => { error += d; }); h.stdin.end(entrada); h.on('exit', (codigo) => ok({ codigo, salida, error })); });
+const cliente = (cwd, args, { entrada = '', env = {} } = {}) => new Promise((ok) => { const h = atado(spawn('node', [path.join(RAIZ, 'conexion.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, NODE_NO_WARNINGS: '1', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '200', ...env } })); let salida = '', error = ''; h.stdout.on('data', (d) => { salida += d; }); h.stderr.on('data', (d) => { error += d; }); h.stdin.end(entrada); h.on('exit', (codigo) => ok({ codigo, salida, error })); });
 
 describe('1 · el enlace nuevo de quien lidera no abre el historial privado', () => {
   let o, marta, ana, ag;

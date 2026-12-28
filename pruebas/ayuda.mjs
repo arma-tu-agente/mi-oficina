@@ -8,6 +8,8 @@ export const corre = (args, { env = {}, cwd = RAIZ, entrada = null } = {}) => ne
 
 // las oficinas prendidas por este proceso: si termina sin apagarlas (una prueba que falla a medias), se apagan igual
 const vivas = new Set(); process.on('exit', () => { for (const h of vivas) try { h.kill(); } catch {} });
+// lo mismo para cualquier otro proceso que prenda una prueba (un cliente escuchando, por ejemplo): atado(spawn(…))
+export const atado = (h) => { vivas.add(h); h.once('exit', () => vivas.delete(h)); return h; };
 // una oficina corriendo. publico: el dominio (para probar lo que llega «de internet»: se le habla con http.request y la cabecera Host)
 export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), 'oficina-prueba-')), puerto = await puertoLibre(), dir = datos ?? path.join(tmp, 'datos');

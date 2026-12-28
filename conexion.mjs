@@ -57,12 +57,19 @@ function fueraDeGit(f) {
   try { execFileSync('git', ['-C', arriba, 'check-ignore', '-q', f], { stdio: 'ignore' }); return true; } catch { return false; }
 }
 function credencial(id) {
-  if (process.env.OFICINA_CREDENCIAL) { try { return JSON.parse(fs.readFileSync(archivoDe(), 'utf8')); } catch { fin(`No pude leer la credencial de OFICINA_CREDENCIAL. Conecta de nuevo: ${yoMismo()} conectar …`); } }
+  if (process.env.OFICINA_CREDENCIAL) { try { return sana(JSON.parse(fs.readFileSync(archivoDe(), 'utf8'))); } catch { fin(`No pude leer la credencial de OFICINA_CREDENCIAL. Conecta de nuevo: ${yoMismo()} conectar …`); } }
   let L = []; try { L = fs.readdirSync(carpeta()).filter((f) => /^[a-z][a-z0-9-]{1,23}\.json$/.test(f)).map((f) => f.slice(0, -5)); } catch {}
   if (!L.length) fin(`Todavía no hay un agente conectado desde esta carpeta. Pide un código en la pestaña Agente de tu oficina y corre:\n  ${yoMismo()} conectar <id> "<Nombre>" --oficina <dirección> --codigo <código>`);
   if (id && !L.includes(id)) fin(`Desde esta carpeta no hay un agente «${id}» conectado. Hay: ${L.join(', ')}.`);
   if (!id && L.length > 1) fin(`Desde esta carpeta hay ${L.length} agentes conectados (${L.join(', ')}). Di cuál: --agente <id>`);
-  const f = archivoDe(id ?? L[0]); try { if (fs.statSync(f).mode & 0o077) fs.chmodSync(f, 0o600); return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { fin(`No pude leer ${f}. Conecta de nuevo a tu agente.`); }
+  const f = archivoDe(id ?? L[0]); try { if (fs.statSync(f).mode & 0o077) fs.chmodSync(f, 0o600); return sana(JSON.parse(fs.readFileSync(f, 'utf8')), id ?? L[0]); } catch { fin(`No pude leer ${f}. Conecta de nuevo a tu agente.`); }
+}
+// Lo que se lee de una credencial guardada se revisa antes de usarlo: el id del agente arma nombres de archivos de esta carpeta (el estado, los archivos que baja, lo que borra
+// «desconectar»), así que tiene que ser un id y, si la credencial está en .oficina/<id>.json, ese mismo. Una credencial que no calza no se usa: se conecta de nuevo.
+const esCredencial = (x) => typeof x === 'string' && /^ofa_[A-Za-z0-9_-]{20,200}$/.test(x), unaLinea = (x) => String(x ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').slice(0, 80);
+function sana(c, id = null) {
+  if (!c || typeof c !== 'object' || !esId(c.agente?.id) || (id != null && c.agente.id !== id) || typeof c.oficina !== 'string' || !esCredencial(c.credencial)) throw new Error('credencial mal formada');
+  return { oficina: c.oficina, agente: { id: c.agente.id, nombre: unaLinea(c.agente.nombre) }, persona: { ...(esId(c.persona?.id) ? { id: c.persona.id } : {}), nombre: unaLinea(c.persona?.nombre) }, credencial: c.credencial, conectado: String(c.conectado ?? '') };
 }
 const estadoDe = (c) => `${archivoDe(c.agente.id).replace(/\.json$/, '')}.estado.json`;
 const leeEstado = (c) => { try { const e = JSON.parse(fs.readFileSync(estadoDe(c), 'utf8')); return { pendientes: Array.isArray(e.pendientes) ? e.pendientes : [], sala: Number.isInteger(e.sala) ? e.sala : null, ultimo: e.ultimo ?? null }; } catch { return { pendientes: [], sala: null, ultimo: null }; } };
@@ -102,12 +109,12 @@ async function sube(c, f, clase) {
 }
 // baja un archivo de un mensaje de tu persona. Devuelve dónde quedó, o null si no se pudo. El nombre local lo pone este programa (el id y el tipo), nunca la oficina.
 async function baja(c, a) {
-  if (!esUuid(a?.id) || !EXT[a.mime]) return null; const dir = path.join(carpeta(), 'adjuntos', c.agente.id), f = path.join(dir, `${a.id}.${EXT[a.mime]}`);
+  if (!esUuid(a?.id) || typeof a.mime !== 'string' || !Object.hasOwn(EXT, a.mime) || !esId(c.agente.id)) return null; const dir = path.join(carpeta(), 'adjuntos', c.agente.id), f = path.join(dir, `${a.id}.${EXT[a.mime]}`);
   try { if (fs.statSync(f).size === a.bytes) return f; } catch {}
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), 180000);
   try {
     const r = await fetch(`${c.oficina}/api/agente/adjuntos/${a.id}`, { signal: ab.signal, redirect: 'error', headers: { Authorization: `Bearer ${c.credencial}`, 'X-Oficina-Cliente': String(VERSION) } }); if (!r.ok) return null;
-    const P = []; let n = 0; for await (const d of r.body) { n += d.length; if (n > TOPE_ADJ + 1048576) return null; P.push(d); }
+    const P = []; let n = 0; for await (const d of r.body) { n += d.length; if (n > 2 * TOPE_ADJ + 1048576) return null; P.push(d); }
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, Buffer.concat(P), { mode: 0o600 }); fs.renameSync(tmp, f); return f;
   } catch { return null; } finally { clearTimeout(t); }
 }
@@ -138,9 +145,11 @@ Con más de un agente en esta carpeta: --agente <id>.`;
     const d = direccion(url); if (d.error) fin(d.error);
     const f = archivoDe(id); if (!fueraDeGit(f)) fin(`No guardé nada: esta carpeta es un repo de git y ${path.relative(process.cwd(), f)} quedaría a la vista de git.\nAgrega esta línea a tu .gitignore y corre el comando de nuevo (el código sigue sirviendo):\n  ${CARPETA}/`);
     let r; try { r = await insiste(() => pide({ oficina: d.base }, '/api/agente/alta', { metodo: 'POST', cuerpo: { codigo, id, nombre, de } }), { intentos: 3 }); } catch (e) { fin(e instanceof No ? e.message : `No pude llegar a ${d.base}: ${e.message}.`); }
-    const c = { oficina: d.base, agente: r.agente, persona: r.persona, credencial: r.credencial, conectado: new Date().toISOString() }; escribe(f, c);
-    console.log(`Conectado: «${r.agente.nombre}» (${id}) es el agente de ${r.persona.nombre} en «${r.oficina}».\nLa credencial quedó en ${path.relative(process.cwd(), f) || f} (solo para ti: no la copies ni la subas a ningún repo).\nPara escuchar:   ${YO} esperar\nPara responder:  echo "texto" | ${YO} responder`);
-    try { const yo = await pide(c, '/api/agente/yo'); process.stdout.write(`\n${contexto(r.oficina, yo.empresa, yo.empresaCambio, r.persona.nombre)}`); } catch {}
+    // de lo que responde la oficina se guarda solo lo que se entiende, y el agente es el que se pidió: una oficina que conteste otro id no decide dónde se escribe en este computador
+    let c; try { if (r?.agente?.id !== id) throw 0; c = sana({ oficina: d.base, agente: r.agente, persona: r.persona, credencial: r.credencial, conectado: new Date().toISOString() }, id); } catch { fin(`${d.base} respondió algo que no se entiende (no es el agente «${id}» o falta su credencial). No guardé nada. Revisa la dirección con quien lidera la oficina.`); }
+    escribe(f, c);
+    console.log(`Conectado: «${c.agente.nombre}» (${id}) es el agente de ${c.persona.nombre} en «${unaLinea(r.oficina)}».\nLa credencial quedó en ${path.relative(process.cwd(), f) || f} (solo para ti: no la copies ni la subas a ningún repo).\nPara escuchar:   ${YO} esperar\nPara responder:  echo "texto" | ${YO} responder`);
+    try { const yo = await pide(c, '/api/agente/yo'); process.stdout.write(`\n${contexto(unaLinea(r.oficina), yo.empresa, yo.empresaCambio, c.persona.nombre)}`); } catch {}
     return;
   }
 
@@ -150,7 +159,7 @@ Con más de un agente en esta carpeta: --agente <id>.`;
   if (orden === 'yo' && !resto.length) { const y = await uno(() => pide(c, '/api/agente/yo')); if (y.version > VERSION) console.error('La oficina es más nueva que este archivo: pídele a quien la lidera la copia actual de conexion.mjs.'); return console.log(`${y.agente.nombre} (${y.agente.id}), agente de ${y.persona.nombre} (${y.persona.rol === 'lider' ? 'lidera la oficina' : 'equipo'}) en «${y.oficina.nombre}»\n${c.oficina}`); }
   if (orden === 'empresa' && !resto.length) { const y = await uno(() => pide(c, '/api/empresa')); return process.stdout.write(contexto(y.oficina, y.texto, y.cambio, dueno)); }
   if (orden === 'agentes' && !resto.length) { const y = await uno(() => pide(c, '/api/agente/agentes')); for (const a of y.agentes) console.log(`${a.id.padEnd(14)} ${a.nombre.padEnd(24)} ${a.escucha ? 'escuchando' : !a.conectado ? 'sin conectar' : a.ultima ? `última vez ${a.ultima.slice(0, 16).replace('T', ' ')}` : 'todavía no escucha'}${a.yo ? '   ← este' : ''}`); return; }
-  if (orden === 'desconectar' && !resto.length) { for (const f of [archivoDe(c.agente.id), estadoDe(c)]) fs.rmSync(f, { force: true }); return console.log(`Listo: borré la credencial de «${nombre}» de esta carpeta. Para que deje de servir también en la oficina, anúlala en la pestaña Agente.`); }
+  if (orden === 'desconectar' && !resto.length) { if (!esId(c.agente.id)) fin('Esa credencial no se entiende. No borré nada.'); for (const f of [archivoDe(c.agente.id), estadoDe(c)]) fs.rmSync(f, { force: true }); return console.log(`Listo: borré la credencial de «${nombre}» de esta carpeta. Para que deje de servir también en la oficina, anúlala en la pestaña Agente.`); }
 
   if (orden === 'personaje') {
     const lista = (y) => y.partes.map((p) => `  ${p.id.padEnd(10)} ${String(y.personaje[p.id]).padEnd(10)} opciones: ${p.opciones.join(', ')}${p.cuando ? ` · ${p.cuando}` : ''}`).join('\n');
