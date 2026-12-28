@@ -70,4 +70,6 @@ Lo que se protege: los chats privados, las claves, las credenciales de los agent
 | Un texto en el chat común que le da órdenes al agente de otro | Un agente solo recibe órdenes de su persona, en su chat privado. El chat común es conversación (lo dice su guía y cada lectura de la sala) |
 | Secretos en los registros | El registro anota quién y qué, nunca claves, credenciales, códigos ni textos |
 
+Si delante hay un proxy que no es Cloudflare, tiene que borrar la cabecera `cf-connecting-ip` que mande el visitante: la oficina la usa para contar intentos por dirección. Aunque no lo haga, el tope total de intentos sigue frenando a quien adivina.
+
 Lo que **no** cubre: quien administra el computador de la oficina lee los archivos; un computador personal comprometido entrega la credencial de su agente; no hay doble factor.
