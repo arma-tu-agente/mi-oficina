@@ -45,6 +45,9 @@ export const MUROS = [
   [20 + G, 6 - G, 22.7, 6 + G], [24.4, 6 - G, 27, 6 + G],                      // Quincho | Patio
 ];
 
+// los escritorios del Equipo, en orden: tres atrás y tres adelante. Las dos filas van bien separadas para que el nombre de adelante no tape a quien está atrás.
+const MESAS = [[1.6, 7.35], [4.3, 7.35], [7, 7.35], [0.45, 12.3], [2.9, 12.3], [5.35, 12.3]];
+
 // los muebles: { tipo, x, y } (la esquina de atrás) y lo que cada tipo necesite. Ocupan casillas: no se camina por encima.
 export const MUEBLES = [
   // Studio: fondo rosado, cámara, luces y un piso
@@ -59,20 +62,16 @@ export const MUEBLES = [
   ...[22, 24].map((x) => ({ tipo: 'respaldo', x, y: 9.35, color: '#3f8f8a' })), { tipo: 'mesa', x: 21.6, y: 10.1, w: 3.7, h: 1.1 }, ...[21.9, 23.1, 24.3].map((x) => ({ tipo: 'piso-bajo', x, y: 11.6 })),
   // Soporte: el mesón con audífonos y las sillas de las visitas
   { tipo: 'meson', x: 15, y: 1.8, w: 4, h: 0.9 }, { tipo: 'silla', x: 16.6, y: 0.9, atras: true }, { tipo: 'espera', x: 15.2, y: 4.2 }, { tipo: 'espera', x: 16.6, y: 4.2 }, { tipo: 'espera', x: 18, y: 4.2 }, { tipo: 'planta', x: 19.2, y: 0.3 },
-  // Equipo: seis puestos, una pizarra y una planta
-  { tipo: 'pizarra', x: 0, y: 8 }, { tipo: 'puesto', x: 1.1, y: 7.9 }, { tipo: 'puesto', x: 3.8, y: 7.9 }, { tipo: 'puesto', x: 6.5, y: 7.9 }, { tipo: 'puesto', x: 1.1, y: 11.4 }, { tipo: 'puesto', x: 3.8, y: 11.4 }, { tipo: 'puesto', x: 6.5, y: 11.4 }, { tipo: 'planta', x: 0.2, y: 6.5 },
+  // Equipo: seis escritorios (MESAS), una pizarra y una planta
+  { tipo: 'pizarra', x: 0, y: 8 }, ...MESAS.map(([x, y]) => ({ tipo: 'puesto', x, y })), { tipo: 'planta', x: 0.2, y: 6.3 },
   // Lobby (la cafetera está en el Quincho): alfombra, sillón, mesa de centro, plantas y la entrada
   { tipo: 'alfombra', x: 12, y: 8.4, w: 6.4, h: 4, color: '#22355E', borde: '#FF3D8E' }, { tipo: 'sillon', x: 9.4, y: 7 }, { tipo: 'mesita', x: 14.6, y: 9.8 }, { tipo: 'planta', x: 19.2, y: 12.6 }, { tipo: 'planta', x: 9.5, y: 12.7 }, { tipo: 'entrada', x: 13.8, y: 13.3 },
 ];
 
-// los puestos fijos de los agentes: { id, sala, x, y, pose }. El equipo de la marca, sentado en sus puestos; Tu agente, de pie en el Lobby.
-export const PUESTOS = [
-  { id: 'marca', sala: 'lobby', x: 15.6, y: 9.4, pose: 'parado' },
-  { id: 'productor', sala: 'equipo', x: 1.6, y: 7.65 }, { id: 'revisor', sala: 'equipo', x: 4.3, y: 7.65 }, { id: 'conector', sala: 'equipo', x: 7, y: 7.65 },
-  { id: 'radar', sala: 'equipo', x: 1.6, y: 11.15 }, { id: 'contador', sala: 'equipo', x: 4.3, y: 11.15 }, { id: 'archivero', sala: 'equipo', x: 7, y: 11.15 },
-];
+// dónde se sienta cada agente: detrás de su escritorio. El lugar en el registro dice cuál le toca (iso.js), así que es siempre el mismo.
+export const PUESTOS = MESAS.map(([x, y]) => ({ x: x + 0.5, y: y - 0.25, pose: 'sentado' }));
 // dónde aparece el avatar en cada sala (el centro libre)
-export const LLEGADA = { lobby: [13.2, 10.8], focus: [10.8, 3.4], studio: [3, 2.4], soporte: [17, 3.3], equipo: [4.6, 10.2], patio: [24.4, 3.4], quincho: [23.4, 8.3] };
+export const LLEGADA = { lobby: [16.5, 9.2], focus: [10.8, 3.4], studio: [3, 2.4], soporte: [17, 3.3], equipo: [4.6, 10.2], patio: [24.4, 3.4], quincho: [23.4, 8.3] };
 // los asientos del avatar. pose: qué dibujo usa; z: alto del asiento; tras: hasta dónde ordena (por delante del mueble donde se sienta)
 export const ASIENTOS = [
   ...[7.6, 9.8, 12].map((x, i) => ({ id: `focus-${i + 1}`, sala: 'focus', x: x + 0.5, y: 2.25, pose: 'escritorio' })),
@@ -88,7 +87,7 @@ export const DESCANSO = [
   { asiento: 'mesa-2', x: 24.45, y: 9.85, pose: 'sentado' }, ...[[21.2, 13.2], [23.2, 13.4], [25.2, 13.2], [26.5, 11.9]].map(([x, y]) => ({ x, y, pose: 'parado' })),
 ];
 
-// las sesiones conectadas (los agentes de otras empresas) que están escuchando, de pie en el Lobby, en este orden. Las que no caben no salen en el mapa.
+// los que no alcanzan escritorio, de pie en el Lobby, en este orden
 export const SITIOS = [[18.4, 7.6], [18.9, 11.2], [10.9, 10.6], [11.6, 13.2], [12, 8.2], [13.4, 7.2], [19.0, 12.9], [17.0, 13.4]];
 
 // ---------- por dónde se camina: casillas de media casilla (40 × 28). Bloquean los muros, los muebles y los agentes en su puesto.
@@ -101,7 +100,7 @@ export const centro = (i, j) => [(i + 0.5) * CELDA, (j + 0.5) * CELDA];
 export const celdaDe = (x, y) => [Math.min(COLS - 1, Math.max(0, Math.floor(x / CELDA))), Math.min(FILAS - 1, Math.max(0, Math.floor(y / CELDA)))];
 export function caminable(extra = []) {
   const libre = new Uint8Array(COLS * FILAS).fill(1), dentro = (x, y, [a, b, c, d], m) => x > a - m && x < c + m && y > b - m && y < d + m;
-  const tapas = [...MUROS.map((r) => [r, 0.14]), ...MUEBLES.filter((m) => !PISABLE.has(m.tipo)).map((m) => [huella(m), 0.08]), ...[...PUESTOS.map((p) => [p.x, p.y]), ...DESCANSO.map((p) => [p.x, p.y]), ...extra].map(([x, y]) => [[x - 0.25, y - 0.25, x + 0.25, y + 0.25], 0])];
+  const tapas = [...MUROS.map((r) => [r, 0.14]), ...MUEBLES.filter((m) => !PISABLE.has(m.tipo)).map((m) => [huella(m), 0.08]), ...[...PUESTOS.map((p) => [p.x, p.y]), ...extra].map(([x, y]) => [[x - 0.25, y - 0.25, x + 0.25, y + 0.25], 0])];
   for (let j = 0; j < FILAS; j++) for (let i = 0; i < COLS; i++) { const [x, y] = centro(i, j); if (!salaEn(x, y) || tapas.some(([r, m]) => dentro(x, y, r, m))) libre[j * COLS + i] = 0; }
   return libre;
 }

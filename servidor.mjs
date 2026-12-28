@@ -11,7 +11,7 @@ import { sesion, entra, crea, cierra, frenado, pEntrar, pCrear } from './candado
 import { llamada } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
-import { enLinea, reunionAhoraDe } from './enlinea.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
+import { enLinea, reunionAhoraDe, ajustes } from './enlinea.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
 import { PUERTO, PUBLICO, DATOS, DUENO } from './ajustes.mjs';
 import { esEquipo } from './equipo.mjs'; import { rutasEquipo } from './equipo-rutas.mjs';   // la oficina de equipo (EQUIPO.md): varias personas, cada una con su clave y sus agentes
 const HOST = '127.0.0.1', PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -141,7 +141,7 @@ http.createServer(async (req, res) => {
     if (ruta === '/api/agenda' || ruta.startsWith('/api/agenda/')) return await agenda(req, res, u, ruta, { manda, recibe });   // la agenda: solo lee los eventos y guarda las notas del día; la puerta ya pidió la clave
     if (ruta === '/api/metas') return req.method === 'GET' ? manda(res, 200, u.searchParams.get('grabar') === '1' ? metasEjemplo() : (leeMetas() ?? { sprint: null, metas: null })) : manda(res, 405, { error: 'Solo GET' });   // las metas de arriba ({ sprint, metas }); solo lee (las escribe el agente con chat.mjs meta); la puerta ya pidió la clave
     if (ruta === '/api/agentes/color') return req.method === 'POST' ? await colorAgente(req, res) : manda(res, 405, { error: 'Solo POST' });   // el color de su ficha (colores.json)
-    if (ruta === '/api/agentes') return req.method === 'GET' ? manda(res, 200, { agentes: agentes() }) : manda(res, 405, { error: 'Solo GET' });   // con quién se puede hablar y quién está escuchando
+    if (ruta === '/api/agentes') return req.method === 'GET' ? manda(res, 200, { agentes: u.searchParams.get('grabar') === '1' ? [] : agentes(), equipoInterno: ajustes().equipoInterno }) : manda(res, 405, { error: 'Solo GET' });   // con quién se puede hablar y quién está escuchando
     if (ruta === '/api/avatar' || ruta === '/api/sala') return await enLinea(req, res, u, ruta, { manda, recibe, reunionAhora: () => reunionAhoraDe({ getEventos, medianoche, fechaLocal, sumarDias }) });   // enlinea.mjs; la puerta ya pidió la clave
     if (ruta.startsWith('/api/llamada/')) return await llamada(req, res, u, ruta, { manda, recibe, origenOk, leeEstado: lee });   // la puerta ya pidió la clave, como en /api/mensajes
     if (ruta === '/api/subir') {   // un pedazo de archivo; mismo control de origen que el resto, y la puerta ya pidió la clave

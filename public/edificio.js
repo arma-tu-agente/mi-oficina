@@ -27,15 +27,16 @@ const EJ_EQUIPO = {
 export function creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GRABAR, dibujo = null }) {
   // la hoja de estilo va con la pieza: así oficina.js e index.html no cambian
   if (!document.querySelector('link[href="/edificio.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: '/edificio.css' }));
+  let interno = false;   // ¿se muestra el equipo interno de la marca? Lo dice config/oficina.json, por /api/agentes
   let sesiones = GRABAR ? EJ_SESIONES : [], marca = GRABAR ? { escucha: true } : null, leidas = 0, pidiendo = false, abierto = null, enviando = false;
 
   async function traeSesiones() {
-    if (GRABAR || pidiendo || Date.now() - leidas < 25000) return; pidiendo = true;
+    if (pidiendo || Date.now() - leidas < 25000) return; pidiendo = true;
     try {
-      const r = await fetch('/api/agentes', { cache: 'no-store' }); if (!r.ok) throw 0; const d = await r.json(); leidas = Date.now();
-      const L = Array.isArray(d.agentes) ? d.agentes : [], antes = JSON.stringify([sesiones, marca]);
-      marca = L.find((a) => a.id === 'marca') ?? null; sesiones = L.filter((a) => a.id !== 'marca').sort((a, b) => a.id.localeCompare(b.id));
-      if (JSON.stringify([sesiones, marca]) !== antes && pantalla() === 'oficina') pinta();
+      const r = await fetch(`/api/agentes${GRABAR ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (!r.ok) throw 0; const d = await r.json(); leidas = Date.now();
+      const L = Array.isArray(d.agentes) ? d.agentes : [], antes = JSON.stringify([sesiones, marca, interno]); interno = d.equipoInterno === true;
+      if (!GRABAR) { marca = L.find((a) => a.id === 'marca') ?? null; sesiones = L.filter((a) => a.id !== 'marca'); }   // en el orden del registro: de ahí sale el escritorio de cada uno
+      if (JSON.stringify([sesiones, marca, interno]) !== antes && pantalla() === 'oficina') pinta();
     } catch { leidas = Date.now() - 15000; } finally { pidiendo = false; }
   }
 
@@ -49,9 +50,9 @@ export function creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantall
     const estado = { recien: 'Trabajando', toca: 'Le toca ahora', espera: ej?.texto?.startsWith('Libre') ? ej.texto : 'Libre', fin: 'Terminó por hoy', nada: 'Sin novedad hoy' }[t] ?? 'Sin novedad hoy';
     return { id: a.id, con: 'marca', para: a.nombre, nombre: a.nombre, oficio: a.oficio, frase: a.frase, cara: a.id, tipo: { recien: 'vivo', toca: 'vivo', espera: 'libre' }[t] ?? 'duerme', estado, luego, piso: 'marca', descansa: t === 'fin' };
   }
-  const tuAgente = () => ({ id: 'marca', con: 'marca', nombre: 'Tu agente', oficio: 'Coordina al equipo de tu marca', cara: 'agente', tipo: marca?.escucha ? 'vivo' : 'duerme', estado: marca?.escucha ? 'Escuchando' : marca?.ultima ? `Última vez ${hora(marca.ultima)}` : 'Sin conectar', piso: 'lobby' });
+  const tuAgente = () => ({ id: 'marca', con: 'marca', nombre: 'Tu agente', oficio: 'Coordina al equipo de tu marca', cara: 'agente', tipo: marca?.escucha ? 'vivo' : 'duerme', estado: marca?.escucha ? 'Escuchando' : marca?.ultima ? `Última vez ${hora(marca.ultima)}` : 'Sin conectar', piso: 'lobby', descansa: marca ? callado(marca) : false });
   function todos() {
-    const E = estado(), eq = (E?.agentes ?? []).filter((a) => EQUIPO.includes(a.id)).sort((a, b) => EQUIPO.indexOf(a.id) - EQUIPO.indexOf(b.id)).map(delEquipo);
+    const E = estado(), eq = (interno ? E?.agentes ?? [] : []).filter((a) => EQUIPO.includes(a.id)).sort((a, b) => EQUIPO.indexOf(a.id) - EQUIPO.indexOf(b.id)).map(delEquipo);
     return [tuAgente(), ...sesiones.map(deSesion), ...eq];   // una sola lista; cada uno dice su piso
   }
 

@@ -8,10 +8,16 @@
 // sin el nombre de la reunión). Al terminar, si sigue ahí por la regla, vuelve al Lobby. Lee agenda.mjs sin cambiarlo.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { DIR, agentes, esId, limpio, sello, CON } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs'; import { filtra } from './datos.mjs';
+import { revisa, limpia } from './public/personaje.js';
 import { SALAS, ESTADOS, LLEGADA, ASIENTO_DE, MAPA, salaEn, sala as laSala, asiento as elAsiento } from './public/iso-mapa.js';
-export const AVATAR = path.join(DIR, 'avatar.json'), SALA = path.join(DIR, 'sala.jsonl'), LEIDOS = path.join(DIR, 'sala-leidos.json');
+export const AVATAR = path.join(DIR, 'avatar.json'), SALA = path.join(DIR, 'sala.jsonl'), LEIDOS = path.join(DIR, 'sala-leidos.json'), PERSONAJE = path.join(DIR, 'personaje.json');
 export const MAX_SALA = 1000, MAX_MOTIVO = 80, MANO_MS = 30 * 60000;
 const ULTIMOS = 200;
+
+// ---------- los ajustes de esta oficina: config/oficina.json (OFICINA_CONFIG para probar con otro; hay un ejemplo en config/oficina.ejemplo.json). Se lee cada vez: cambiarlo no pide reiniciar.
+//   equipoInterno: true muestra en el mapa al equipo interno de la marca (Productor, Revisor, Conector…). Sin archivo, o con otra cosa, no se muestra.
+const CONFIG = process.env.OFICINA_CONFIG || path.join(path.dirname(new URL(import.meta.url).pathname), 'config/oficina.json');
+export const ajustes = () => { let c = {}; try { c = JSON.parse(fs.readFileSync(CONFIG, 'utf8')) ?? {}; } catch {} return { equipoInterno: c.equipoInterno === true }; };
 
 // ---------- el texto: sin correos, teléfonos ni RUT (los enlaces se dejan: filtra los saca, así que se comparan sin ellos)
 export const sinDatos = (t) => { const s = String(t).replace(/https?:\/\/\S+/g, ' '); return filtra(s) === s; };
@@ -36,7 +42,10 @@ export function calcula({ sala, x, y, asiento = null, hasta = null, motivo = '',
   const a = { sala: s.id, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, asiento, hasta, motivo: limpio(motivo), por: por === 'agente' ? 'agente' : 'dueno', ...(regla ? { regla } : {}), cuando: sello() };
   return a;
 }
-export const paraPantalla = (a) => { const s = laSala(a.sala); return { ...a, nombre: s.nombre, estado: ESTADOS[s.estado] }; };
+// cómo se ve su personaje (personaje.json: solo lo que cambió del original, modo 600): vale para todas las pantallas y todas las poses
+export const leePersonaje = () => { try { return limpia(JSON.parse(fs.readFileSync(PERSONAJE, 'utf8'))); } catch { return {}; } };
+export function cambiaPersonaje(textos) { const r = revisa(textos); if (r.error) return r; const p = limpia({ ...leePersonaje(), ...r.cambios }); escribe(PERSONAJE, p); return { personaje: p, cambios: r.cambios }; }
+export const paraPantalla = (a) => { const s = laSala(a.sala); return { ...a, personaje: leePersonaje(), nombre: s.nombre, estado: ESTADOS[s.estado] }; };
 export const ejemploAvatar = () => paraPantalla({ ...INICIO(), cuando: '2000-01-01T09:00:00-03:00' });
 
 // ---------- la regla de la reunión. reunionAhora: () => Promise<boolean>. Se revisa al leer y cada minuto mientras el servidor corre.

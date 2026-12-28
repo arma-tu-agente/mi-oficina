@@ -14,9 +14,9 @@ const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s:
 export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GRABAR }) {
   if (!document.querySelector('link[href="/iso.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: '/iso.css' }));
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let M = null, ocupados = new Map(), T = [], sel = null, abre = () => {}, libre = caminable(SITIOS);
+  let M = null, ocupados = new Map(), T = [], sel = null, abre = () => {}, libre = caminable();
   // el avatar: dónde se ve (x, y), su camino, y lo último que dijo el servidor
-  const av = { x: LLEGADA.lobby[0], y: LLEGADA.lobby[1], ruta: [], paso: 0, espejo: false, mio: false, t: 0, asiento: null, hasta: null, mano: null, despues: null }; let servidor = null, guardando = null, cargado = false;
+  const av = { x: LLEGADA.lobby[0], y: LLEGADA.lobby[1], ruta: [], paso: 0, espejo: false, mio: false, t: 0, asiento: null, hasta: null, mano: null, despues: null }; let personaje = null, servidor = null, guardando = null, cargado = false;
 
   // ---------- los nodos: se crean una vez y se reusan en cada pintada (así no parpadea ni se corta la caminata)
   const lienzo = h('canvas', { class: 'iso-lienzo', width: ANCHO, height: ALTO, tabindex: '0', 'aria-label': 'Mapa de la oficina. Muévete con las flechas o WASD, o toca una sala.' });
@@ -35,21 +35,24 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // el espacio libre: un rótulo chico, sin botón (todavía no hay sala a la que ir)
   const libres = LIBRES.map((l) => h('span', { class: 'iso-libre', 'aria-hidden': 'true', estilo: enPantalla((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2) }, 'Espacio libre'));
   capa.append(...libres, ...letreros, visitas, placa);
-  let botones = new Map();
+  let botones = new Map(), cuantos = 1;
 
   // ---------- quién aparece y dónde. El equipo en sus puestos de Equipo; Tu agente y las sesiones, de pie en el Lobby.
   // Los que descansan de verdad (edificio.js dice quién: no escucha hace rato o ya terminó por hoy) van al Quincho.
   function gente() {
-    const L = [av.asiento ? { ...av.asiento, id: 'dueno', cual: 'dueno' } : { id: 'dueno', cual: 'dueno', x: av.x, y: av.y, paso: av.ruta.length ? av.paso : 0, espejo: av.espejo, saluda: !av.ruta.length && salaEn(av.x, av.y)?.id === 'lobby', mano: av.mano }];
-    let k = 0; const lugares = DESCANSO.filter((d) => !d.asiento || d.asiento !== (av.asiento ?? av.voy)?.id); ocupados = new Map();
+    const L = [av.asiento ? { ...av.asiento, id: 'dueno', cual: 'dueno', personaje } : { id: 'dueno', cual: 'dueno', personaje, x: av.x, y: av.y, paso: av.ruta.length ? av.paso : 0, espejo: av.espejo, saluda: !av.ruta.length && salaEn(av.x, av.y)?.id === 'lobby', mano: av.mano }];
+    let n = 0, k = 0; const lugares = DESCANSO.filter((d) => !d.asiento || d.asiento !== (av.asiento ?? av.voy)?.id); ocupados = new Map();
     for (const q of T) {
-      const f = PUESTOS.find((p) => p.id === q.id), ojos = q.tipo === 'duerme' ? 'dormido' : ['conector', 'archivero'].includes(q.id) ? 'felices' : 'abiertos';
-      if (q.descansa && lugares.length) { const d = lugares.shift(); if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...d, id: q.id, cual: f ? 'robot' : 'sesion', ojos, q }); }
-      else if (f) L.push({ ...f, cual: 'robot', ojos, q });
-      else if (q.piso === 'empresas' && k < SITIOS.length) { const [x, y] = SITIOS[k++]; L.push({ id: q.id, cual: 'sesion', x, y, pose: 'parado', ojos, q }); }
+      const interno = q.piso === 'marca', apagado = !interno && q.descansa, p = { id: q.id, cual: interno || q.id === 'marca' ? 'robot' : 'sesion', ojos: (interno ? q.tipo === 'duerme' : apagado) ? 'dormido' : ['conector', 'archivero'].includes(q.id) ? 'felices' : 'abiertos', apagado, q };
+      if (interno && q.descansa && lugares.length) { const d = lugares.shift(); if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...p, ...d, id: q.id }); }
+      else if (n < PUESTOS.length) L.push({ ...p, ...PUESTOS[n++] });
+      else if (k < SITIOS.length) { const [x, y] = SITIOS[k++]; L.push({ ...p, x, y, pose: 'parado' }); }
     }
     return L;
   }
+  // por donde no se camina: donde hay alguien de pie
+  let depie = '';
+  function despeja(L) { const P = L.filter((p) => p.q && p.pose === 'parado').map((p) => [p.x, p.y]), k = JSON.stringify(P); if (k === depie) return; depie = k; libre = caminable(P); cerca.clear(); }
   function cuadro() {
     if (!M) { M = preparaMundo(OX, OY); poneToques(); }
     const L = gente(), R = componer(M, L, asando ? quieto ? 0.6 : (performance.now() - asando) / 1000 : null); g.putImageData(M.P.img, 0, 0);
@@ -60,7 +63,7 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // los botones de los agentes: tocar a uno abre la hoja de siempre
   function rehaceBotones(L) {
     for (const b of botones.values()) b.remove(); botones = new Map();
-    for (const p of L) { if (!p.q) continue; const q = p.q, b = h('button', { type: 'button', class: `iso-agente${sel === q.id ? ' es' : ''}${q.tipo === 'duerme' ? ' duerme' : ''}`, 'aria-label': `${q.nombre}, ${q.estado}. Déjale una instrucción`, onclick: () => abre(q) }, h('span', null, q.nombre)); botones.set(q.id, b); capa.insertBefore(b, placa); }
+    for (const p of L) { if (!p.q) continue; const q = p.q, b = h('button', { type: 'button', class: `iso-agente${p.pose === 'sentado' ? ' sentado' : ''}${sel === q.id ? ' es' : ''}${q.tipo === 'duerme' ? ' duerme' : ''}`, title: `${q.nombre} · ${q.estado}`, 'aria-label': `${q.nombre}, ${q.estado}. Déjale una instrucción`, onclick: () => abre(q) }, h('span', null, q.nombre, p.apagado && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(q.id, b); capa.insertBefore(b, placa); }
   }
   // el estado: el de la sala donde está parado. El motivo, solo si el servidor lo dejó ahí con uno.
   function pintaEstado() {
@@ -71,7 +74,7 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
     if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); }
     toques.forEach((b, id) => { const de = ocupados.get(id); b.classList.toggle('ocupado', Boolean(de)); b.setAttribute('aria-disabled', String(Boolean(de))); });
-    titulo.textContent = `${1 + T.filter((q) => PUESTOS.some((p) => p.id === q.id) || q.piso === 'empresas').length} en la oficina`;
+    titulo.textContent = `${cuantos} en la oficina`;
   }
 
   // ---------- caminar
@@ -134,10 +137,19 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     const f = h('form', { onsubmit: (e) => { e.preventDefault(); if (!campo.value) return; const [H, m] = campo.value.split(':').map(Number), d = new Date(); d.setHours(H, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); pon(d.toISOString()); } }, campo, h('button', { type: 'submit', class: 'boton chico' }, 'Poner'));
     abreGlobo('¿Hasta qué hora?', h('div', { class: 'iso-horas' }, [[30, '30 min'], [60, '1 hora'], [120, '2 horas']].map(([m, t]) => h('button', { type: 'button', onclick: () => pon(en(m)) }, t)), av.hasta && h('button', { type: 'button', onclick: () => pon(null) }, 'Sin hora')), f);
   }
-  // la pizarra: lo que el equipo tiene anotado para hoy, lo mismo que dice la hoja de cada uno
-  function verHoy() {
-    const L = T.filter((q) => q.piso === 'marca'), hoy = L.filter((q) => /^hoy/i.test(q.luego?.cuando ?? '')).sort((a, b) => a.luego.cuando.localeCompare(b.luego.cuando));
-    abreGlobo('Lo de hoy', hoy.length ? h('ul', { class: 'iso-hoy' }, hoy.map((q) => h('li', null, h('b', null, q.luego.cuando.replace(/^hoy\s*/i, '') || 'Hoy'), h('span', null, `${q.nombre}: ${q.luego.texto}`)))) : h('p', null, 'El equipo no tiene nada más anotado para hoy.'));
+  // la pizarra: lo que cada agente tiene en su panel esperando respuesta y, si se muestra, lo que el equipo interno tiene anotado para hoy
+  async function verHoy() {
+    abreGlobo('Lo de hoy', h('p', null, 'Mirando los paneles…')); const caja = globo.lastChild;
+    const suyos = await Promise.all(T.filter((q) => q.piso !== 'marca' && (!GRABAR || q.id === 'marca')).map(async (q) => {
+      try {
+        const r = await fetch(`/api/panel?con=${encodeURIComponent(q.con)}${GRABAR ? '&grabar=1' : ''}`, { cache: 'no-store' }); if (!r.ok) throw 0; const p = (await r.json()).areas?.flatMap((a) => a.cards).filter((c) => c.estado === 'pendiente') ?? [];
+        return p.length ? [q.nombre, `${p[0].titulo.replace(/\s+/g, ' ')}${p.length > 1 ? ` (y ${p.length - 1} más)` : ''}`] : null;
+      } catch { return [q.nombre, 'No pude leer su panel']; }
+    }));
+    if (!caja.isConnected) return;
+    const internos = T.filter((q) => q.piso === 'marca' && /^hoy/i.test(q.luego?.cuando ?? '')).sort((a, b) => a.luego.cuando.localeCompare(b.luego.cuando)).map((q) => [q.luego.cuando.replace(/^hoy\s*/i, '') || 'Hoy', `${q.nombre}: ${q.luego.texto}`]);
+    const L = [...suyos.filter(Boolean), ...internos];
+    caja.replaceWith(L.length ? h('ul', { class: 'iso-hoy' }, L.map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))) : h('p', null, 'Tus agentes no tienen nada anotado para hoy.'));
   }
   let andando = false, antes = 0;
   function anda() { if (andando) return; andando = true; antes = performance.now(); requestAnimationFrame(cuadroAnda); }
@@ -181,6 +193,7 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     if (document.hidden || pantalla() !== 'oficina') return;
     try {
       const r = await fetch(`/api/avatar${GRABAR ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) return; const a = await r.json();
+      if (JSON.stringify(a.personaje ?? null) !== JSON.stringify(personaje)) { personaje = a.personaje ?? null; if (!andando) cuadro(); }   // su personaje cambió («node chat.mjs personaje»): se repinta sin recargar
       if (servidor && a.cuando === servidor.cuando) return; const primera = !cargado; servidor = a; cargado = true;
       if (av.mio || guardando && av.ruta.length) return pintaEstado();
       av.hasta = a.hasta ?? null; const q = a.asiento ? elAsiento(a.asiento) : null;
@@ -195,7 +208,7 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // ---------- lo que se entrega a edificio.js: el dibujo, con la gente y la hoja
   const ed = creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GRABAR, dibujo: (d) => {
     T = d.personas; sel = d.sel; abre = d.abre;
-    const L = cuadro(); rehaceBotones(L); pintaEstado(); if (!cargado) traeAvatar(); sala.arranca(); return raiz;
+    const L = cuadro(); cuantos = L.length; despeja(L); rehaceBotones(L); pintaEstado(); if (!cargado) traeAvatar(); sala.arranca(); return raiz;
   } });
   return { vista: ed.vista, cierra: ed.cierra, sigue: ed.sigue };
 

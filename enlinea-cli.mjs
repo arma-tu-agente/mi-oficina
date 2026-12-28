@@ -5,9 +5,10 @@
 //   node chat.mjs esperar --sala [--agente <id>]          espera mensajes nuevos de la sala que no sean tuyos, los imprime y termina
 import { agentes, dormir, esCon, late, CON, FIRMAS } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs';
 import { SALAS, ESTADOS, sala as laSala } from './public/iso-mapa.js';
-import { leeAvatar, vigente, mueve, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA } from './enlinea.mjs';
+import { PARTES, opciones, completo } from './public/personaje.js';
+import { leePersonaje, cambiaPersonaje, leeAvatar, vigente, mueve, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA } from './enlinea.mjs';
 const sale = (t) => { console.error(t); process.exit(2); };
-const USO = `Uso:\n  node chat.mjs avatar <${SALAS.map((s) => s.id).join('|')}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
+const USO = `Uso:\n  node chat.mjs avatar <${SALAS.map((s) => s.id).join('|')}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
 const hhmm = (s) => String(s ?? '').slice(11, 16);
 
 export async function corre(orden, resto) {
@@ -24,6 +25,16 @@ export async function corre(orden, resto) {
     const a = mueve({ sala: resto[0].toLowerCase(), motivo, por: 'agente' }); if (a.error) sale(a.error);
     const s = laSala(a.sala); console.log(`Listo: el avatar va a ${s.nombre} (${ESTADOS[s.estado].texto}${a.motivo ? `, «${a.motivo}»` : ''}). La página lo muestra caminando en unos segundos.`);
     return;
+  }
+
+  if (orden === 'personaje') {
+    if (bandera('ver')) {
+      if (resto.length) sale(USO); const e = completo(leePersonaje());
+      console.log(`Así se ve hoy, y lo que se puede cambiar (node chat.mjs personaje <parte>=<valor> …):\n${Object.entries(PARTES).map(([p, x]) => `  ${p.padEnd(10)} ${e[p].padEnd(10)} opciones: ${opciones(p).join(', ')}${x.cuando ? ` · ${x.cuando}` : ''}`).join('\n')}\n«original» devuelve una parte a como venía.`); return;
+    }
+    if (!resto.length || resto.some((x) => x.startsWith('--'))) sale(USO);
+    const r = cambiaPersonaje(resto); if (r.error) sale(`${r.error} No se cambió nada.`);
+    console.log(`Listo: ${Object.entries(r.cambios).map(([p, v]) => `${p} ${v}${PARTES[p].cuando ? ` (${PARTES[p].cuando})` : ''}`).join(', ')}. La página lo muestra en unos segundos, sin recargar.`); return;
   }
 
   const con = opcion('agente') ?? CON, yo = agentes().find((a) => a.id === con);

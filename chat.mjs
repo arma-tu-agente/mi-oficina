@@ -17,7 +17,7 @@ const sale = (t) => { console.error(t); process.exit(2); }; let [orden, ...resto
 if (esRemoto()) { await porDireccion(process.argv.slice(2)); process.exit(0); }
 // Una oficina de equipo no se escribe por archivos: cada agente entra con su credencial, también en este computador (GUIA-PERSONA.md).
 if (esEquipo()) sale('Esta oficina es de equipo: tu agente se conecta con su credencial, también desde este computador.\nPide un código en la pestaña Agente y corre:\n  node chat.mjs conectar <id> "<Nombre>" --oficina <dirección> --codigo <código>\nLa guía: GUIA-PERSONA.md.');
-const USO = `Uso:\n  node chat.mjs esperar [--agente <id>]\n  echo "texto" | node chat.mjs responder [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs conectar <id> "<Nombre>" ["de qué se ocupa"] [--ui https://…tu dominio (OFICINA_DOMINIO_UI)]\n  node chat.mjs agentes\n  node chat.mjs panel --agente <id> < panel.json\n  node chat.mjs panel --agente <id> --ver\n  node chat.mjs meta --agente <id> < metas.json\n  node chat.mjs meta --ver\n  node chat.mjs meta --actualizar-youtube`;
+const USO = `Uso:\n  node chat.mjs esperar [--agente <id>]\n  echo "texto" | node chat.mjs responder [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs conectar <id> "<Nombre>" ["de qué se ocupa"] [--ui https://…tu dominio (OFICINA_DOMINIO_UI)]\n  node chat.mjs agentes\n  node chat.mjs panel --agente <id> < panel.json\n  node chat.mjs panel --agente <id> --ver\n  node chat.mjs meta --agente <id> < metas.json\n  node chat.mjs meta --ver\n  node chat.mjs meta --actualizar-youtube\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …`;
 const escribe = (t) => new Promise((ok, mal) => process.stdout.write(t, (e) => (e ? mal(e) : ok())));
 // saca «--opcion valor» de los argumentos
 const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
@@ -25,7 +25,7 @@ const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return nul
 // La oficina en línea (enlinea-cli.mjs): el avatar del dueño y el chat común de la sala.
 //   node chat.mjs avatar <lobby|focus|studio|soporte|equipo|patio|quincho> [--motivo "texto"]   lo mueve tu sesión     ·   node chat.mjs avatar --ver
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat de la sala   ·   node chat.mjs esperar --sala [--agente <id>]
-if (orden === 'avatar' || orden === 'sala' || (orden === 'esperar' && resto.includes('--sala'))) { await (await import('./enlinea-cli.mjs')).corre(orden, resto); process.exit(0); }
+if (orden === 'avatar' || orden === 'personaje' || orden === 'sala' || (orden === 'esperar' && resto.includes('--sala'))) { await (await import('./enlinea-cli.mjs')).corre(orden, resto); process.exit(0); }
 
 if (orden === 'conectar') {
   const ui = opcion('ui'); if (ui && !esUi(ui)) sale('La pantalla propia tiene que ser una dirección https dentro de tu dominio (OFICINA_DOMINIO_UI). Sin ese dominio configurado no se acepta ninguna.');

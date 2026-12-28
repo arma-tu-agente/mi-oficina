@@ -3,7 +3,7 @@
 // Tu avatar lo mueves tú (flechas, WASD, tocar una casilla, una sala o un asiento) y se guarda con POST /api/avatar; los demás caminan cuando el servidor avisa.
 // Cada agente conectado va al lado del avatar de su persona. Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
 // Todo texto que viene del servidor entra con textContent.
-import { preparaMundo, componer, ANCHO, ALTO, colorDe } from './iso-cuadro.js';
+import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js';
 import { SALAS, LIBRES, ESTADOS, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
 const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'], AL_LADO = [[1, 0.5], [-0.5, 1], [1, -0.5], [-1, 0.5], [0.5, 1.5], [-1, -0.5], [0, 1.5], [1.5, 0], [-1.5, 0], [0, -1.5]];
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
@@ -39,7 +39,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   const seVe = (a) => a.id === yo.id || a.f.enLinea;
   function gente() {
     const L = [];
-    for (const a of G.values()) if (seVe(a)) L.push(a.asiento ? { ...a.asiento, id: `p:${a.id}`, cual: 'dueno', look: a.f.personaje } : { id: `p:${a.id}`, cual: 'dueno', look: a.f.personaje, x: a.x, y: a.y, paso: a.ruta.length ? a.paso : 0, espejo: a.espejo, saluda: !a.ruta.length && !a.mano && salaEn(a.x, a.y)?.id === 'lobby' && a.id === yo.id, mano: a.mano });
+    for (const a of G.values()) if (seVe(a)) L.push(a.asiento ? { ...a.asiento, id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje } : { id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje, x: a.x, y: a.y, paso: a.ruta.length ? a.paso : 0, espejo: a.espejo, saluda: !a.ruta.length && !a.mano && salaEn(a.x, a.y)?.id === 'lobby' && a.id === yo.id, mano: a.mano });
     for (const r of R.values()) if (r.ve) L.push({ id: `a:${r.k}`, cual: 'robot', traje: r.traje, x: r.x, y: r.y, pose: 'parado', ojos: r.escucha ? 'abiertos' : 'dormido' });
     return L;
   }
@@ -226,7 +226,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     campo.addEventListener('input', () => { envia.disabled = !campo.value.trim() || enviando; campo.style.height = 'auto'; campo.style.height = `${Math.min(120, campo.scrollHeight)}px`; });
     campo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); form.requestSubmit(); } });
     const nodo = h('section', { class: 'iso-chat', 'aria-label': 'Chat de la oficina' }, h('header', null, h('h2', null, h('span', { class: 'px' }, 'Chat'), ' de la oficina'), enLinea), lista, form);
-    const inicial = (nombre, personaje, extra = '') => h('span', { class: `iso-cara iso-ini ${extra}`, 'aria-hidden': 'true', estilo: { background: colorDe(personaje ?? 0) } }, (nombre?.[0] ?? '?').toUpperCase());
+    const inicial = (nombre, personaje, extra = '') => h('span', { class: `iso-cara iso-ini ${extra}`, 'aria-hidden': 'true', estilo: { background: colorDe(personaje) } }, (nombre?.[0] ?? '?').toUpperCase());
     const abajo = () => lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60, baja = () => { lista.scrollTop = lista.scrollHeight; };
     function pon(m, vivo = false) {
       if (!m || ya.has(m.id)) return; ya.add(m.id); const pegado = abajo(), p = G.get(m.persona)?.f, mio = m.persona === yo.id, agente = m.de === 'agente', nombre = agente ? m.firma || 'Un agente' : mio ? 'Tú' : m.firma;

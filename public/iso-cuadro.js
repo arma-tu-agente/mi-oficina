@@ -1,6 +1,7 @@
 // Oficina en línea · el pintado del mapa isométrico, en pixel art. Solo dibuja: recibe las personas y dónde están (iso-mapa.js da salas, muros y muebles).
 // Todo se rasteriza a mano sobre un cuadro chico (ANCHO × ALTO) que después se agranda sin suavizar: bordes limpios, sin medio píxel.
 // Cada caja se pinta con 5 tonos: la cara de arriba, la izquierda, la derecha, el canto con luz y el contorno oscuro (Pixel Story Art 2.0).
+import { PARTES, completo } from './personaje.js';
 import { MAPA, MUROS, MUEBLES, salaEn, libreEn, huella, FIN_MURO } from './iso-mapa.js';
 
 // El cuadro creció a la derecha y abajo (antes 292 × 266) para el Patio y el Quincho; el computador y el teléfono lo muestran entero.
@@ -147,62 +148,57 @@ const DIBUJA = {
 // ---------- los personajes: se arman con rectángulos en un sprite chico y se les pone contorno solo
 function sprite(w, h, rects, contorno = '#1a1226') {
   const m = new Array(w * h).fill(null);
-  for (const [x, y, a, b, c] of rects) for (let j = y; j < y + b; j++) for (let i = x; i < x + a; i++) if (i >= 0 && j >= 0 && i < w && j < h) m[j * w + i] = c;
+  for (const [x, y, a, b, c] of rects) if (c) for (let j = y; j < y + b; j++) for (let i = x; i < x + a; i++) if (i >= 0 && j >= 0 && i < w && j < h) m[j * w + i] = c;
   const out = new Array(w * h).fill(null);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; if (m[k]) { out[k] = m[k]; continue; } const n = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].some(([a, b]) => a >= 0 && b >= 0 && a < w && b < h && m[b * w + a]); if (n) out[k] = contorno; }
   return { w, h, px: out };
 }
-const blit = (P, s, x, y, espejo = false) => { for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const c = s.px[j * s.w + (espejo ? s.w - 1 - i : i)]; if (c) P.pon(x + i, y + j, c); } };
+// apagado: el que no está escuchando hace rato, a media luz
+const blit = (P, s, x, y, espejo = false, apagado = false) => { for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const c = s.px[j * s.w + (espejo ? s.w - 1 - i : i)]; if (c) P.pon(x + i, y + j, apagado ? mezcla(c, '#22315c', 0.55) : c); } };
 
-// El dueño: una persona genérica (pelo corto, polera amarilla, pantalón azul). Cámbiala a tu gusto. 16 × 30, los pies en la fila 29.
-const PIEL = '#e0a87c', PIEL_O = '#c48a60', PELO = '#4a3424', POLERA = '#FFC23D', POLERA_O = '#d9a020', JEAN = '#5b84c4', JEAN_O = '#3f63a0';
-// En la oficina de equipo cada persona tiene su personaje: el mismo dibujo con otros colores. El 0 es el de siempre.
-export const LOOKS = [
-  null,
-  { pelo: '#1d1a2b', polera: '#FF3D8E', poleraO: '#d42a72' },
-  { piel: '#8d5a3b', pielO: '#74462c', pelo: '#15121c', polera: '#6EC6F2', poleraO: '#4aa3d0' },
-  { pelo: '#c9772e', polera: '#4fd18b', poleraO: '#36ad6c', jean: '#3b3f58', jeanO: '#2a2e45' },
-  { piel: '#f1c9a5', pielO: '#d8a983', pelo: '#e8d27a', polera: '#f4f7fb', poleraO: '#cfd8ea' },
-  { piel: '#b97a4f', pielO: '#9c633c', pelo: '#3a2416', polera: '#E5452F', poleraO: '#b8331f', jean: '#3f8f8a', jeanO: '#2f706c' },
-  { pelo: '#8f96a8', polera: '#9a7be0', poleraO: '#7a5cc8' },
-  { piel: '#6f4630', pielO: '#593622', pelo: '#0f0d15', polera: '#ff9a3d', poleraO: '#d97a22', jean: '#22355E', jeanO: '#18284a' },
-];
-export const colorDe = (n) => LOOKS[n]?.polera ?? POLERA;   // el color de su polera: para su inicial en el chat y en la lista
-function viste(s, n) { const L = LOOKS[n]; if (!L) return s; const C = { [PIEL]: L.piel, [PIEL_O]: L.pielO, [PELO]: L.pelo, [POLERA]: L.polera, [POLERA_O]: L.poleraO, [JEAN]: L.jean, [JEAN_O]: L.jeanO }; return { ...s, px: s.px.map((c) => C[c] ?? c) }; }
-// la cabeza sola (filas 2 a 13), para las poses sentadas; descansa: con los ojos cerrados
-const CABEZA = (descansa = false) => [
-  [4, 3, 8, 3, PELO], [5, 2, 6, 1, PELO], [4, 6, 8, 8, PIEL], [3, 8, 1, 2, PIEL_O], [12, 8, 1, 2, PIEL_O], [4, 5, 1, 2, PELO], [11, 5, 1, 2, PELO],
-  ...(descansa ? [[5, 9, 2, 1, '#1a1226'], [9, 9, 2, 1, '#1a1226']] : [[6, 8, 1, 2, '#1a1226'], [9, 8, 1, 2, '#1a1226']]), [6, 11, 4, 1, '#7a3b3b'], [7, 12, 2, 1, '#7a3b3b'],
-];
-const TORSO = [[4, 15, 8, 9, POLERA], [10, 15, 2, 9, POLERA_O], [6, 15, 4, 1, PIEL_O], [2, 15, 2, 3, POLERA], [12, 15, 2, 3, POLERA_O]];
-// el dueño sentado. ancla: el píxel del dibujo que cae justo sobre el asiento.
-//   escritorio: audífonos puestos y los brazos al teclado · mesa: un café en la mano · reposera: recostado, piernas estiradas y un jugo
-export function duenoSentado(pose, look = 0) {
+// La persona. El original es una persona genérica: pelo corto, polera amarilla y pantalón azul. 16 × 30, los pies en la fila 29.
+// Cada persona cambia el suyo (personaje.js, «node chat.mjs personaje»): figura() pasa sus elecciones a colores y piezas, y las usan todas las poses.
+const figuras = new Map();
+function figura(personaje) {
+  const e = completo(personaje), k = JSON.stringify(e); if (figuras.has(k)) return figuras.get(k);
+  const hexDe = (p) => PARTES[p].colores[e[p]], es = (p) => e[p] === PARTES[p].original;   // el original conserva sus sombras pintadas a mano
+  const PIEL = hexDe('piel'), PELO = hexDe('pelo'), POLERA = hexDe('polera'), JEAN = hexDe('pantalon'), TINTA = e.tatuajes === 'si' ? '#26304f' : null;
+  const f = { PIEL, PIEL_O: es('piel') ? '#c48a60' : sombra(PIEL, 0.2), PELO, PELO_L: luz(PELO, 0.22), BARBA: sombra(PELO, 0.2), POLERA, POLERA_O: es('polera') ? '#d9a020' : sombra(POLERA, 0.25), JEAN, JEAN_O: es('pantalon') ? '#3f63a0' : sombra(JEAN, 0.3), AUD: hexDe('audifonos'), TINTA };
+  const arriba = { moño: [[6, 1, 4, 3, PELO], [7, 1, 2, 1, f.PELO_L], [4, 4, 8, 3, PELO], [5, 4, 3, 1, f.PELO_L]], corto: [[5, 3, 6, 1, PELO], [4, 4, 8, 3, PELO], [5, 4, 3, 1, f.PELO_L]], largo: [[5, 3, 6, 1, PELO], [4, 4, 8, 3, PELO], [5, 4, 3, 1, f.PELO_L]], rapado: [[5, 3, 6, 1, mezcla(PIEL, PELO, 0.55)], [4, 4, 8, 2, mezcla(PIEL, PELO, 0.55)]] }[e.peinado];
+  const lados = e.peinado === 'largo' ? [[2, 6, 2, 10, PELO], [12, 6, 2, 10, PELO], [3, 5, 1, 1, PELO], [12, 5, 1, 1, PELO]] : [];
+  const barba = { larga: [[4, 10, 8, 4, f.BARBA], [5, 13, 6, 2, f.BARBA], [6, 11, 4, 1, '#f4f7fb']], corta: [[5, 13, 6, 1, PIEL], [6, 14, 4, 1, f.PIEL_O], [4, 10, 1, 3, f.BARBA], [11, 10, 1, 3, f.BARBA], [4, 12, 8, 1, f.BARBA], [5, 13, 6, 1, f.BARBA], [6, 11, 4, 1, '#f4f7fb']], no: [[5, 13, 6, 1, PIEL], [6, 14, 4, 1, f.PIEL_O], [6, 11, 4, 1, '#f4f7fb'], [6, 12, 4, 1, f.PIEL_O]] }[e.barba];
+  // con lentes: marco redondo, se ven los ojos; oscuros, los de sol (en la reposera)
+  const lentes = (oscuros) => (e.lentes === 'no' ? (oscuros ? [[5, 9, 2, 1, '#1a1226'], [9, 9, 2, 1, '#1a1226']] : [[5, 8, 2, 2, '#1a1226'], [9, 8, 2, 2, '#1a1226'], [5, 8, 1, 1, '#dfe9f5'], [10, 8, 1, 1, '#dfe9f5']]) : [[5, 7, 2, 1, '#1a1226'], [9, 7, 2, 1, '#1a1226'], [4, 8, 8, 1, '#1a1226'], [5, 9, 2, 1, '#1a1226'], [9, 9, 2, 1, '#1a1226'], ...(oscuros ? [[5, 8, 1, 1, '#6EC6F2'], [9, 8, 1, 1, '#6EC6F2']] : [[5, 8, 1, 1, '#dfe9f5'], [10, 8, 1, 1, '#dfe9f5']])]);
+  f.cabeza = (oscuros = false) => [...arriba, [4, 6, 8, 7, PIEL], [3, 8, 1, 2, f.PIEL_O], [12, 8, 1, 2, f.PIEL_O], ...lentes(oscuros), ...barba, ...lados];
+  f.torso = [[4, 15, 8, 9, POLERA], [10, 15, 2, 9, f.POLERA_O], [6, 15, 4, 1, f.PIEL_O], [2, 15, 2, 3, POLERA], [12, 15, 2, 3, f.POLERA_O]];
+  figuras.set(k, f); return f;
+}
+// la persona sentada. ancla: el píxel del dibujo que cae justo sobre el asiento.
+//   escritorio: audífonos puestos y los brazos al teclado · mesa: un café en la mano · reposera: recostada, piernas estiradas y un jugo (sin lentes, descansa con los ojos cerrados)
+export function duenoSentado(pose, personaje = null) {
+  const f = figura(personaje), { PIEL, TINTA, JEAN, JEAN_O, AUD } = f;
   if (pose === 'reposera') {
     const piernas = []; for (let t = 0; t < 15; t++) piernas.push([9 + t, 18 + (t >> 1), 1, 4, JEAN], [6 + t, 20 + (t >> 1), 1, 4, JEAN_O]);
-    return viste({ ...sprite(30, 34, [...TORSO.map(([x, y, w, h, c]) => [x, y, w, Math.min(h, 6), c]), ...piernas, [24, 23, 3, 6, '#ffffff'], [21, 26, 3, 6, '#e3e9f3'], ...CABEZA(true), [1, 17, 3, 5, PIEL], [12, 17, 3, 3, PIEL], [14, 15, 2, 3, PIEL], [14, 11, 3, 4, '#6EC6F2'], [16, 9, 1, 2, '#FF3D8E']]), ancla: [8, 23] }, look);
+    return { ...sprite(30, 34, [...f.torso.map(([x, y, w, h, c]) => [x, y, w, Math.min(h, 6), c]), ...piernas, [24, 23, 3, 6, '#ffffff'], [21, 26, 3, 6, '#e3e9f3'], ...f.cabeza(true), [1, 17, 3, 5, PIEL], [1, 18, 2, 1, TINTA], [2, 20, 2, 1, TINTA], [12, 17, 3, 3, PIEL], [13, 18, 2, 1, TINTA], [14, 15, 2, 3, PIEL], [14, 11, 3, 4, '#6EC6F2'], [16, 9, 1, 2, '#FF3D8E']]), ancla: [8, 23] };
   }
   const mesa = pose === 'mesa';
-  return viste({ ...sprite(18, 25, [...CABEZA(), ...TORSO, [1, 18, 3, 4, PIEL], [3, 21, 4, 2, PIEL],
-    ...(mesa ? [[12, 18, 3, 3, PIEL], [13, 15, 2, 3, PIEL], [13, 11, 4, 4, '#FF3D8E'], [13, 11, 4, 1, '#7a4c2c'], [17, 12, 1, 2, '#e0307c']] : [[12, 18, 3, 4, PIEL], [9, 21, 4, 2, PIEL], [3, 4, 1, 3, '#FF3D8E'], [12, 4, 1, 3, '#FF3D8E'], [2, 7, 2, 4, '#FF3D8E'], [12, 7, 2, 4, '#FF3D8E'], [4, 2, 8, 1, '#FF3D8E']])]), ancla: [8, 28] }, look);
+  return { ...sprite(18, 25, [...f.cabeza(), ...f.torso, [1, 18, 3, 4, PIEL], [1, 19, 2, 1, TINTA], [3, 21, 4, 2, PIEL], [4, 21, 1, 1, TINTA],
+    ...(mesa ? [[12, 18, 3, 3, PIEL], [13, 19, 2, 1, TINTA], [13, 15, 2, 3, PIEL], [13, 11, 4, 4, '#FF3D8E'], [13, 11, 4, 1, '#7a4c2c'], [17, 12, 1, 2, '#e0307c']] : [[12, 18, 3, 4, PIEL], [12, 19, 2, 1, TINTA], [9, 21, 4, 2, PIEL], [3, 5, 1, 2, AUD], [12, 5, 1, 2, AUD], [2, 7, 2, 4, AUD], [12, 7, 2, 4, AUD], [4, 3, 8, 1, AUD]])]), ancla: [8, 28] };
 }
 // mano: 'taza' (el café del Quincho) o 'pinzas' (en la parrilla)
-export function dueno(paso = 0, saluda = false, mano = null, look = 0) {
+export function dueno(paso = 0, saluda = false, mano = null, personaje = null) {
+  const f = figura(personaje), { PIEL, PIEL_O, POLERA, POLERA_O, JEAN, JEAN_O, TINTA } = f;
   const pierna = paso % 2 ? [1, -1] : [0, 0];
-  return viste(sprite(16, 31, [
-    [4, 3, 8, 3, PELO], [5, 2, 6, 1, PELO],                        // el pelo, corto
-    [4, 6, 8, 8, PIEL], [3, 8, 1, 2, PIEL_O], [12, 8, 1, 2, PIEL_O],   // la cara y las orejas
-    [4, 5, 1, 2, PELO], [11, 5, 1, 2, PELO],                       // las patillas
-    [6, 8, 1, 2, '#1a1226'], [9, 8, 1, 2, '#1a1226'],              // los ojos
-    [6, 11, 4, 1, '#7a3b3b'], [7, 12, 2, 1, '#7a3b3b'],            // la sonrisa
+  return sprite(16, 31, [
+    ...f.cabeza(),
     [4, 15, 8, 8, POLERA], [10, 15, 2, 8, POLERA_O], [6, 15, 4, 1, PIEL_O],   // la polera
-    [2, 15, 2, 3, POLERA], [12, 15, 2, 3, POLERA_O],               // las mangas
-    ...(saluda ? [[13, 7, 3, 9, PIEL], [13, 3, 3, 4, PIEL], [13, 3, 1, 1, PIEL_O], [15, 3, 1, 1, PIEL_O]] : [[12, 18, 3, 5, PIEL], [12, 23, 3, 1, PIEL_O]]),
-    [1, 18, 3, 5, PIEL], [1, 23, 3, 1, PIEL_O],                    // los brazos
-    [5, 23 + pierna[0], 3, 5, JEAN], [8, 23 + pierna[1], 3, 5, JEAN_O], [5, 23, 6, 1, JEAN_O],   // el pantalón
+    [2, 15, 2, 3, POLERA], [12, 15, 2, 3, POLERA_O],                         // las mangas
+    ...(saluda ? [[13, 7, 3, 9, PIEL], [13, 9, 2, 1, TINTA], [14, 11, 2, 1, TINTA], [13, 13, 2, 1, TINTA], [15, 10, 1, 1, TINTA], [13, 3, 3, 4, PIEL], [13, 3, 1, 1, PIEL_O], [15, 3, 1, 1, PIEL_O]] : [[12, 18, 3, 5, PIEL], [12, 19, 2, 1, TINTA], [13, 21, 2, 1, TINTA], [12, 23, 3, 1, PIEL_O]]),
+    [1, 18, 3, 5, PIEL], [1, 19, 2, 1, TINTA], [2, 21, 2, 1, TINTA], [1, 20, 1, 1, TINTA], [1, 23, 3, 1, PIEL_O],   // los brazos
     ...(mano === 'taza' ? [[12, 20, 4, 4, '#FF3D8E'], [12, 20, 4, 1, '#7a4c2c']] : mano === 'pinzas' ? [[13, 12, 1, 7, '#dfe6f2'], [15, 12, 1, 7, '#b9c3d8'], [13, 18, 3, 2, PIEL], [13, 10, 3, 2, '#c4623c']] : []),
+    [5, 23 + pierna[0], 3, 5, JEAN], [8, 23 + pierna[1], 3, 5, JEAN_O], [5, 23, 6, 1, JEAN_O],   // el pantalón
     [4, 28 + pierna[0], 4, 2, '#ffffff'], [8, 28 + pierna[1], 4, 2, '#e3e9f3'],               // las zapatillas
-  ]), look);
+  ]);
 }
 // los agentes: el robot rojo con cara amarilla y el accesorio de cada uno. 16 × 24; sentado, sin piernas.
 const ROJO = '#E5452F', ROJO_O = '#b8331f', CARA = '#FFC23D';
@@ -236,7 +232,7 @@ export function pintaMundo(P, personas = []) {
   for (const m of MUEBLES) { const d = DIBUJA[m.tipo]; if (!d) continue; const w = m.w ?? 1, hh = m.h ?? 1; cosas.push({ p: m.tipo === 'alfombra' || m.tipo === 'entrada' ? -100 : m.x + w + m.y + hh * 0.5, f: () => d(P, m) }); }
   for (const [x0, y0, x1, y1] of MUROS) cosas.push({ p: x1 + y1 - (y1 - y0 > x1 - x0 ? (y1 - y0) * 0.5 : (x1 - x0) * 0.5), f: () => caja(P, x0, y0, x1, y1, 0, 12, { c: '#2a3f73', top: '#6EC6F2', izqC: '#2a3f73', derC: '#1f3060', contorno: '#0a1230' }) });
   for (const q of personas) cosas.push({ p: q.x + q.y + (q.pose === 'parado' || q.cual === 'dueno' ? 0.3 : -0.2), f: () => {
-    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano) : robot(q.id, q.pose !== 'parado', q.ojos), x = Math.round(P.sx(q.x, q.y) - s.w / 2), base = Math.round(P.sy(q.x, q.y));
+    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano, q.personaje) : robot(q.id, q.pose !== 'parado', q.ojos), x = Math.round(P.sx(q.x, q.y) - s.w / 2), base = Math.round(P.sy(q.x, q.y));
     if (q.pose === 'parado' || q.cual === 'dueno') sombraPiso(P, q.x, q.y, 6);
     blit(P, s, x, base - s.h + (q.pose !== 'parado' && q.cual !== 'dueno' ? 0 : 1), q.espejo);
   } });
@@ -268,15 +264,15 @@ export function preparaMundo(ox = 124, oy = 92) {
 export function componer(M, personas, humo = null) {
   const { P, fondo, piezas } = M; P.px.set(fondo);
   const S = personas.map((q) => {
-    if (q.cual === 'dueno' && q.pose) { const s = duenoSentado(q.pose, q.look); return { q, s, x: Math.round(P.sx(q.x, q.y)) - s.ancla[0], y: Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.ancla[1], sentado: true }; }
-    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano, q.look) : robot(q.cual === 'sesion' ? 'sesion' : q.traje ?? q.id, q.pose !== 'parado', q.ojos), sentado = q.pose !== 'parado' && q.cual !== 'dueno';
+    if (q.cual === 'dueno' && q.pose) { const s = duenoSentado(q.pose, q.personaje); return { q, s, x: Math.round(P.sx(q.x, q.y)) - s.ancla[0], y: Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.ancla[1], sentado: true }; }
+    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano, q.personaje) : robot(q.cual === 'sesion' ? 'sesion' : q.traje ?? q.id, q.pose !== 'parado', q.ojos), sentado = q.pose !== 'parado' && q.cual !== 'dueno';
     const x = Math.round(P.sx(q.x, q.y) - s.w / 2), y = Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.h + (sentado ? 0 : 1);
     return { q, s, x, y, sentado: sentado || Boolean(q.z) };
   }).sort((a, b) => a.q.x + a.q.y - (b.q.x + b.q.y));
   // cada persona va justo después de la última pieza que queda detrás de ella y que se le cruza en la pantalla
   const tras = S.map(({ q, s, x, y }) => { let k = -1; piezas.forEach((z, i) => { const [a, b, c, d] = z.h, [qx, qy] = q.tras ?? [q.x, q.y], detras = c <= qx + 0.05 || d <= qy + 0.05, cruza = z.x < x + s.w && z.x + z.w > x && z.y < y + s.h && z.y + z.hh > y; if (detras && cruza) k = i; }); return k; });
   const pon = (z) => { for (let j = 0; j < z.hh; j++) for (let i = 0; i < z.w; i++) { const v = z.d[j * z.w + i]; if (v) P.px[(z.y + j) * ANCHO + z.x + i] = v; } };
-  const dibujaPersona = ({ q, s, x, y, sentado }) => { if (!sentado) sombraPiso(P, q.x, q.y, 6); blit(P, s, x, y, q.espejo); };
+  const dibujaPersona = ({ q, s, x, y, sentado }) => { if (!sentado) sombraPiso(P, q.x, q.y, 6); blit(P, s, x, y, q.espejo, q.apagado); };
   let n = 0; const orden = S.map((v, i) => [tras[i], v]).sort((a, b) => a[0] - b[0]);
   for (let i = -1; i < piezas.length; i++) { if (i >= 0) pon(piezas[i]); while (n < orden.length && orden[n][0] <= i) dibujaPersona(orden[n++][1]); }
   while (n < orden.length) dibujaPersona(orden[n++][1]);

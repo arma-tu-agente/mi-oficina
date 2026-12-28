@@ -68,7 +68,8 @@ export function agentes() {
 }
 export function conecta(id, nombre, de = '', ui = null) {
   let L = []; try { L = JSON.parse(fs.readFileSync(REGISTRO, 'utf8')).agentes ?? []; } catch {}
-  L = L.filter((a) => a && a.id !== id); L.push({ id, nombre: limpio(nombre).slice(0, 24), de: limpio(de).slice(0, 40), ...(ui ? { ui } : {}), cuando: sello() });
+  // al volver a conectarse queda en el mismo lugar de la lista: de ese lugar sale su escritorio en el mapa
+  L = L.filter(Boolean); const yo = { id, nombre: limpio(nombre).slice(0, 24), de: limpio(de).slice(0, 40), ...(ui ? { ui } : {}), cuando: sello() }, i = L.findIndex((a) => a.id === id); if (i < 0) L.push(yo); else L[i] = yo;
   fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(`${REGISTRO}.${process.pid}.tmp`, `${JSON.stringify({ agentes: L }, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${REGISTRO}.${process.pid}.tmp`, REGISTRO);
 }
 export function late(id) { try { fs.mkdirSync(PRESENCIA, { recursive: true, mode: 0o700 }); const f = path.join(PRESENCIA, id), a = new Date(); try { fs.utimesSync(f, a, a); } catch { fs.writeFileSync(f, '', { mode: 0o600 }); } } catch {} }
