@@ -40,7 +40,8 @@ Todo se configura con variables de entorno (ver `ajustes.mjs`):
 | `OFICINA_EVENTOS` | el archivo de reuniones | `<fuentes>/agenda/eventos.json` |
 | `OFICINA_ZONA` | tu zona horaria | la de `config/bloques.json` |
 | `OFICINA_CUOTA_MB` | en una oficina de equipo, el espacio de cada persona para los archivos de su chat, en megas | 1024 (1 GB) |
-| `OFICINA_PUBLICO` | el dominio por el que llega desde internet, si la expones | vacío: solo este computador |
+| `OFICINA_PUBLICO` | el nombre por el que llega desde internet, si la expones (`oficina.tuempresa.cl`, sin `https://`) | vacío: solo este computador |
+| `OFICINA_TUNEL` | qué hay delante: `cloudflare` u `otro` (Tailscale, Caddy, nginx). Un nombre `.ts.net` ya cuenta como `otro` | `cloudflare` |
 | `OFICINA_DOMINIO_UI` | el dominio donde viven las pantallas propias de tus agentes | vacío: no se aceptan |
 | `OFICINA_CANAL_YT` | la dirección de tu canal de YouTube, para la meta de suscriptores | vacío |
 | `OFICINA_CHECKLIST` | tu checklist: un texto o un programa `.py` que lo imprime | `<fuentes>/checklist.txt` |
@@ -162,11 +163,13 @@ Prenden oficinas de verdad en puertos libres, con datos en carpetas temporales (
 
 ## En internet (opcional)
 
-Por defecto la oficina solo se abre desde tu computador. Para verla desde el teléfono, exponla con un túnel (por ejemplo, Cloudflare Tunnel) y pon el dominio en `OFICINA_PUBLICO`. Desde ese dominio pide clave:
+Por defecto la oficina solo se abre desde tu computador. Para verla desde el teléfono, o para que entre tu equipo, ponle delante un túnel con HTTPS y su nombre en `OFICINA_PUBLICO`. El paso a paso, con costos, qué queda expuesto y cómo cerrarlo, está en [TUNEL.md](TUNEL.md). Desde esa dirección pide clave:
 
 - La clave la creas tú con un enlace de un solo uso que dura 24 horas: `node candado.mjs enlace`. Se guarda solo su huella (scrypt), en `OFICINA_CANDADO`. Para cambiarla, un enlace nuevo; al usarlo se cierran las demás sesiones.
 - Freno: 5 intentos por dirección y 30 en total cada 15 minutos. La sesión dura 30 días.
 - Sin clave creada, el dominio público no muestra nada. En `127.0.0.1` no pide clave.
+- Para comprobarlo desde afuera, en otro computador: `node comprueba.mjs https://tu-direccion`.
+- Si delante no hay Cloudflare sino otro proxy, pon `OFICINA_TUNEL=otro` (con Tailscale no hace falta: la oficina reconoce los nombres `.ts.net`).
 
 ## Conectar tus agentes
 
@@ -191,6 +194,7 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |
 | `candado.mjs` | la clave para entrar desde internet |
+| `comprueba.mjs` | mira tu dirección pública desde afuera y dice si algo se ve sin clave (`TUNEL.md`) |
 | `pruebas/` | las pruebas automáticas, incluidas las de seguridad |
 | `public/` | la página: HTML, CSS, JavaScript, fuentes y dibujos |
 | `datos-ejemplo/` | las plantillas de los datos de ejemplo y quien los arma |

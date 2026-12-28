@@ -119,7 +119,7 @@ Lo que se protege: los chats privados, las claves, las credenciales de los agent
 | Se borra o se daña `personas.json` | La oficina se cierra con un error (503); no vuelve a abrirse como oficina de una persona |
 | Secretos en los registros | El registro anota quién y qué, nunca claves, credenciales, códigos ni textos |
 
-Si delante hay un proxy que no es Cloudflare, tiene que borrar la cabecera `cf-connecting-ip` que mande el visitante: la oficina la usa para contar intentos por dirección. Aunque no lo haga, el freno total sigue haciendo lento a quien adivina.
+La oficina cuenta los intentos por dirección, y la dirección se la dice el túnel. Con Cloudflare la lee de `cf-connecting-ip`, que Cloudflare pisa. Con cualquier otro túnel o proxy esa cabecera la puede inventar quien llama: por eso con `OFICINA_TUNEL=otro` (o con un nombre `.ts.net`, que se reconoce solo) vale únicamente la última dirección de `x-forwarded-for`, la que anota el túnel. Si se te olvida ponerlo, el freno total sigue haciendo lento a quien adivina. Cómo publicar la oficina, qué queda expuesto y cómo comprobarlo: [TUNEL.md](TUNEL.md).
 
 Los audios se transcriben en el computador de la oficina, con el mismo oído de la llamada; si no está instalado, el agente recibe el audio y un aviso de que no hay transcripción. El aviso de reuniones es de la oficina de una persona: en la de equipo está apagado, porque la agenda es de una sola persona.
 

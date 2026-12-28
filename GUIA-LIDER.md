@@ -14,7 +14,7 @@ flowchart LR
 - Un computador que quede siempre prendido (o un servidor), con Node 22 o más nuevo.
 - Opcional: `ffmpeg`, para que el equipo pueda mandar audios y videos en su chat (sin él, entran imágenes y PDF). Los archivos de cada chat quedan en ese computador, en la carpeta de cada persona: hasta 1 GB por persona (se cambia con `OFICINA_CUOTA_MB`, en megas). Cuando alguien llena su espacio, lo libera ella misma en «Tu cuenta»; tú no ves ni borras sus archivos desde la oficina. Los audios y videos se preparan de a uno y por turnos, uno de cada persona, con 30 segundos cada uno: nadie deja esperando al resto.
 - Esta carpeta, y una carpeta aparte para los datos: ahí queda todo lo de la oficina.
-- Para que el equipo entre desde su casa: un dominio con HTTPS que llegue a este computador (un túnel o un proxy).
+- Para que el equipo entre desde su casa: una dirección con HTTPS que llegue a este computador. Se arma con un túnel, en 15 minutos: [TUNEL.md](TUNEL.md).
 
 ## Los pasos
 
@@ -91,7 +91,9 @@ Siempre con `OFICINA_DATOS` (y `OFICINA_PUBLICO`, si sale a internet) puestas. N
 
 ## En internet
 
-- La oficina escucha solo en `127.0.0.1`: desde otro computador no se abre, ni siquiera en la misma red. Para que llegue el equipo, pon delante un túnel (por ejemplo, Cloudflare Tunnel) o un proxy con **HTTPS**, apuntando a `http://127.0.0.1:3064` (o tu puerto), y el dominio en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- La oficina escucha solo en `127.0.0.1`: desde otro computador no se abre, ni siquiera en la misma red. Para que llegue el equipo, pon delante un túnel con **HTTPS**, apuntando a `http://127.0.0.1:3064` (o tu puerto), y su nombre en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- **El paso a paso está en [TUNEL.md](TUNEL.md):** con dominio propio (Cloudflare Tunnel) o sin dominio (Tailscale), con costos, qué queda expuesto y cómo cerrarlo.
+- Antes de invitar, comprueba desde otro computador que sin clave no se ve nada: `node comprueba.mjs https://tu-direccion`.
 - Hazlo **antes** de invitar: los enlaces de invitación salen con el dominio que tenga `OFICINA_PUBLICO` en ese momento.
 - Desde el dominio, todo pide sesión: sin clave no se ve nada.
 - Respalda la carpeta de datos. Ahí están los chats, las metas y las cuentas (de las claves, solo su huella). Si se pierde `equipo/personas.json`, la oficina se cierra con un error en vez de abrirse sin cuentas: restaura el respaldo.

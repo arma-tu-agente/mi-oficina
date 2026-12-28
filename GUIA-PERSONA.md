@@ -12,6 +12,7 @@ flowchart LR
 ## Lo que necesitas
 
 - El enlace de invitación que te mandó quien lidera.
+- Si la dirección de tu oficina termina en `.ts.net`, está en una red privada: instala primero Tailscale en tu computador (y en tu teléfono, si quieres entrar desde ahí) y acepta la invitación a esa red. Sin eso, el enlace no abre.
 - Node 22 o más nuevo y Claude Code en tu computador.
 - La carpeta `mi-agente` (la base de tu agente), con acceso a su repo.
 
