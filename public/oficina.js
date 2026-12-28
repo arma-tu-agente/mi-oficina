@@ -1,5 +1,5 @@
 // Mi oficina · las 5 pantallas. Todo texto que viene del servidor entra con textContent: nunca como HTML. El chat vive en chat.js; la llamada en vivo, en llamada.js.
-import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, subida, nombreDe, mb, mmss } from './graba.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js';
+import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, subida, nombreDe, mb, mmss } from './graba.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { poneTema } from './snippet.js';
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), GRABAR = Q.get('grabar') === '1';
 const h = (tag, p, ...hijos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p ?? {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'estilo') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); } e.append(...hijos.flat(3).filter((x) => x != null && x !== false && x !== '')); return e; };
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`, quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 1101px)');
@@ -19,6 +19,7 @@ const DIBUJO = {
   luna: ['....####....', '..####......', '.####.......', '.###........', '####........', '####........', '####........', '####......#.', '.####....##.', '.##########.', '..########..', '....####....'],
   visto: ['............', '............', '..........##', '.........###', '........###.', '.......###..', '##....###...', '###..###....', '.######.....', '..####......', '...##.......', '............'],
   fono: ['............', '.###........', '.####.......', '.####.......', '..###.......', '..###.......', '...###......', '....###.....', '.....####...', '......#####.', '.......####.', '........##..'],
+  clip: ['.....####...', '....##..##..', '....#....#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#..#.##.#..', '.#....##.#..', '.##...#..#..', '..##.##.##..', '...###.##...'],
   micro: ['....####....', '....####....', '....####....', '....####....', '.#..####..#.', '.#..####..#.', '.##......##.', '..########..', '.....##.....', '.....##.....', '...######...', '............'],
   puntos: ['............', '............', '............', '............', '.##..##..##.', '.##..##..##.', '............', '............', '............', '............', '............', '............'],
   parlante: ['.....#......', '....##...#..', '...###....#.', '######.#..#.', '######..#.#.', '######..#.#.', '######.#..#.', '...###....#.', '....##...#..', '.....#......', '............', '............'],
@@ -351,7 +352,7 @@ let porLeer = 0, chat = null;
 function pintaBarra() {
   const p = pantalla(), M = E && mesa(), cuantos = !E ? { chat: porLeer } : { chat: porLeer, hoy: abiertas(E.espera.items).length, operaciones: abiertas([...M.reel, ...M.interesado, ...M.idea]).length, studio: E.studio.grabar.items.filter((g) => !g.listo && !(g.decidido && g.decidido.decision !== 'despues')).length };
   $('#nav').replaceChildren(...Object.entries(NOMBRES).map(([k, t]) => h('a', { href: `#${k}`, 'aria-current': k === p ? 'page' : null }, ico(k), h('span', null, t), cuantos[k] ? h('i', null, cuantos[k] > 99 ? '99+' : String(cuantos[k])) : null)));
-  const b = $('#btn-noche'); b.replaceChildren(ico(noche() ? 'sol' : 'luna')); b.setAttribute('aria-label', noche() ? 'Ver la oficina de día' : 'Ver la oficina de noche'); $('#btn-grabar').setAttribute('aria-pressed', String(GRABAR));
+  poneTema(noche() ? 'noche' : 'dia'); const b = $('#btn-noche'); b.replaceChildren(ico(noche() ? 'sol' : 'luna')); b.setAttribute('aria-label', noche() ? 'Ver la oficina de día' : 'Ver la oficina de noche'); $('#btn-grabar').setAttribute('aria-pressed', String(GRABAR));
 }
 function pinta() {
   pintaBarra(); const p = pantalla(), casa = $('#pantalla'); franja.muestra(['hoy', 'oficina', 'chat'].includes(p)); document.title = `${NOMBRES[p] ?? 'Agenda'} · Mi oficina`;

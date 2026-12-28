@@ -1,6 +1,7 @@
 # El oído de la llamada de «Mi oficina»: whisper cargado una sola vez, para no pagar la carga del modelo en cada frase.
 # Lo lanza llamada.mjs con el Python que ya trae whisper. Protocolo: una línea JSON por pedido en stdin, una línea JSON por respuesta en stdout.
 #   pedido:    {"id": "...", "wav": "/ruta/absoluta.wav"}      (WAV de 16 kHz, mono, 16 bits: lo deja así ffmpeg)
+#              con "largo": true va un audio entero del chat: usa las marcas de tiempo para no cortar palabras cada 30 segundos
 #   respuesta: {"id": "...", "texto": "...", "ms": 850, "seg": 6.1}    o    {"id": "...", "error": "..."}
 # El texto que sale es un dato: acá no se ejecuta nada con él. El archivo lo borra quien lo creó.
 import argparse, gc, json, sys, time, wave
@@ -53,11 +54,11 @@ def limpia(texto, seguro=0.0):
         return ""
     return texto
 
-def oye(m, ap_, audio):
+def oye(m, ap_, audio, largo=False):
     if len(audio) < 16000 * 0.2 or float(np.sqrt(np.mean(audio * audio))) < 0.0015:   # casi silencio: ni se intenta
         return ""
     r = m.transcribe(audio, language="es", task="transcribe", temperature=0.0, condition_on_previous_text=False,
-                     initial_prompt=PISTA, fp16=(ap_ != "cpu"), without_timestamps=True, verbose=None)
+                     initial_prompt=PISTA, fp16=(ap_ != "cpu"), without_timestamps=not largo, verbose=None)
     buenos = [s for s in r.get("segments", []) if not (s.get("no_speech_prob", 0) > 0.6 and s.get("avg_logprob", 0) < -1.0) and s.get("compression_ratio", 0) <= 2.4]
     return limpia(" ".join(s["text"].strip() for s in buenos), min([s.get("avg_logprob", 0) for s in buenos] or [0.0]))
 
@@ -84,7 +85,7 @@ for linea in sys.stdin:
                 raise ValueError("el audio no viene en 16 kHz mono")
             n = w.getnframes()
             audio = np.frombuffer(w.readframes(n), dtype=np.int16).astype(np.float32) / 32768.0
-        dime({"id": p.get("id"), "texto": oye(M, AP, audio), "ms": round((time.time() - t) * 1000), "seg": round(n / 16000, 2)})
+        dime({"id": p.get("id"), "texto": oye(M, AP, audio, p.get("largo") is True), "ms": round((time.time() - t) * 1000), "seg": round(n / 16000, 2)})
         suelta()
     except Exception as e:
         dime({"id": p.get("id"), "error": f"{type(e).__name__}: {e}"})

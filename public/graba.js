@@ -8,9 +8,10 @@ const nuevoId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) =>
 export const nombreDe = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'grabacion';
 
 // Sube en pedazos. extra: { pieza, tipo } si la subida es para una tarjeta (lo resuelve el servidor). La función que devuelve se puede llamar de nuevo: sigue desde donde quedó.
-export function subida(cuerpo, nombre, extra, alAvance) {
+// ruta: /api/subir (Hoy y Studio) o /api/adjuntos (los archivos del chat, que van a otra carpeta).
+export function subida(cuerpo, nombre, extra, alAvance, ruta = '/api/subir') {
   const t = { id: nuevoId(), desde: 0 };
-  const pedazo = () => new Promise((ok, mal) => { const x = new XMLHttpRequest(), fin = Math.min(t.desde + PEDAZO, cuerpo.size), q = new URLSearchParams({ id: t.id, nombre, total: cuerpo.size, desde: t.desde, ...(extra ?? {}) }); x.open('PUT', `/api/subir?${q}`); x.timeout = 300000; x.setRequestHeader('Content-Type', 'application/octet-stream'); x.upload.onprogress = (e) => alAvance?.(t.desde + e.loaded, cuerpo.size); x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} ok({ codigo: x.status, d }); }; x.onerror = x.ontimeout = () => mal(new Error('señal')); x.send(cuerpo.slice(t.desde, fin)); });
+  const pedazo = () => new Promise((ok, mal) => { const x = new XMLHttpRequest(), fin = Math.min(t.desde + PEDAZO, cuerpo.size), q = new URLSearchParams({ id: t.id, nombre, total: cuerpo.size, desde: t.desde, ...(extra ?? {}) }); x.open('PUT', `${ruta}?${q}`); x.timeout = 300000; x.setRequestHeader('Content-Type', 'application/octet-stream'); x.upload.onprogress = (e) => alAvance?.(t.desde + e.loaded, cuerpo.size); x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} ok({ codigo: x.status, d }); }; x.onerror = x.ontimeout = () => mal(new Error('señal')); x.send(cuerpo.slice(t.desde, fin)); });
   return async () => {
     for (let fallos = 0; ;) {
       let r; try { r = await pedazo(); } catch { if (++fallos > 4) throw new Error('Se cortó la señal. Lo que ya subió no se pierde.'); await duerme(1500 * fallos); continue; }

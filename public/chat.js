@@ -1,5 +1,6 @@
 // Chat · la conversación del dueño con su equipo. Los textos entran con textContent; lo único que se vuelve enlace es un https:// válido.
 // Se arma una sola vez y se actualiza por partes: rehacer la caja de texto le cerraría el teclado en el teléfono.
+import { creaBandeja, subePieza, suelta, verAdjunto } from './adjuntos.js';
 const MAX = 2000, CERCA = 5000, LEJOS = 30000, DORMIDA = 60000, PLAZO = 15000, SIN_LEER = 10 * 6e4, LINEAS = 5;
 const K0 = { borrador: 'mi-oficina-chat-borrador', salida: 'mi-oficina-chat-salida', leido: 'mi-oficina-chat-leido' };
 const memoria = { lee: (k, si) => { try { return JSON.parse(localStorage.getItem(k)) ?? si; } catch { return si; } }, pon: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -19,15 +20,17 @@ const EJEMPLO = [
 ].map(([de, firma, hora, texto, card], i) => ({ id: `ejemplo-${i}`, n: i + 1, de, firma, texto, cuando: `ejemplo    T${hora}`.slice(-16), visto: de === 'dueno' ? 'sí' : null, ...(card ? { card } : {}) }));
 
 // espacio: en la oficina de equipo, el usuario de la persona. Así dos personas que comparten un navegador no ven el borrador de la otra, y «con» viaja siempre.
-export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'marca', nombre = 'Tu agente', cabecera = null, espacio = '' }) {
+// lo que no alcanzó a salir la otra vez. Los archivos que no llegaron a subir ya no están en la página: ese mensaje no se puede reintentar.
+const deVuelta = (x) => ({ ...x, estado: 'fallo', ...(Array.isArray(x.piezas) ? { piezas: x.piezas.map((p) => (p.subido ? { ...p, ...p.subido } : { nombre: p.nombre, clase: 'archivo' })), perdido: x.piezas.some((p) => !p.subido) } : {}) });
+export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, con = 'marca', nombre = 'Tu agente', cabecera = null, espacio = '' }) {
   const otro = con !== 'marca' || Boolean(espacio), K = otro ? Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, `${v}-${espacio ? `${espacio}-` : ''}${con}`])) : K0, q = otro ? `&con=${con}` : '';   // cada agente con su borrador, su salida y su «leído»
   // ---------- datos: lo guardado, lo que va saliendo y lo que ya leyó en este teléfono
-  const guardados = new Map(); let salida = ejemplo ? [] : memoria.lee(K.salida, []).map((x) => ({ ...x, estado: 'fallo' })), hasta = 0, leido = ejemplo ? 0 : memoria.lee(K.leido, 0), antiguos = 0;
+  const guardados = new Map(); let salida = ejemplo ? [] : memoria.lee(K.salida, []).map(deVuelta), hasta = 0, leido = ejemplo ? 0 : memoria.lee(K.leido, 0), antiguos = 0;
   let desfase = 0, zona = -180, hoy = '', cargado = ejemplo, fallas = 0, pidiendo = false, reloj, aLaVista = false, pegado = true;
   if (ejemplo) for (const m of EJEMPLO) guardados.set(m.id, m);
   const ordenados = () => [...guardados.values()].sort((a, b) => a.n - b.n), deEllos = () => ordenados().filter((m) => m.de === 'agente');
   const sinLeer = () => (ejemplo ? 0 : deEllos().filter((m) => m.n > leido).length), ahora = () => Date.now() + desfase;
-  const sello = (ms) => new Date(ms + zona * 6e4).toISOString().slice(0, 19), anotaSalida = () => memoria.pon(K.salida, salida.map(({ id, texto, ms }) => ({ id, texto, ms })));
+  const sello = (ms) => new Date(ms + zona * 6e4).toISOString().slice(0, 19), anotaSalida = () => memoria.pon(K.salida, salida.map(({ id, texto, ms, piezas }) => ({ id, texto, ms, ...(piezas ? { piezas: piezas.map((p) => ({ nombre: p.nombre, clase: p.clase, subido: p.subido })) } : {}) })));
   const alCandado = () => location.replace('/entrar');
 
   async function pide(url, op) { const c = new AbortController(), t = setTimeout(() => c.abort(), PLAZO); try { return await fetch(url, { cache: 'no-store', ...op, signal: c.signal }); } finally { clearTimeout(t); } }
@@ -43,32 +46,48 @@ export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'ma
   }
   // el id nace acá: si la red se corta y se reintenta, el servidor reconoce el mismo mensaje y no lo repite
   async function sube(m) {
-    m.estado = 'enviando'; pinta();
+    m.estado = 'enviando'; m.error = ''; pinta();
     try {
-      const r = await pide('/api/mensajes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, texto: m.texto, ...(otro ? { con } : {}) }), keepalive: true });
-      if (r.status === 401) { m.estado = 'fallo'; return alCandado(); } if (!r.ok) throw new Error(String(r.status)); const { mensaje } = await r.json(); guardados.set(mensaje.id, mensaje); salida = salida.filter((x) => x.id !== m.id);
-    } catch { if (guardados.has(m.id)) salida = salida.filter((x) => x.id !== m.id); else m.estado = 'fallo'; }
+      for (const p of m.piezas ?? []) await subePieza(p, pinta); if (m.piezas) anotaSalida();
+      const r = await pide('/api/mensajes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, texto: m.texto, ...(otro ? { con } : {}), ...(m.piezas ? { adjuntos: m.piezas.map((p) => p.subido.id) } : {}) }), keepalive: true });
+      if (r.status === 401) { m.estado = 'fallo'; return alCandado(); } if (!r.ok) throw new Error(m.piezas ? ((await r.json().catch(() => ({}))).error ?? '') : String(r.status)); const { mensaje } = await r.json(); guardados.set(mensaje.id, mensaje); salida = salida.filter((x) => x.id !== m.id); if (m.piezas) setTimeout(() => suelta(m.piezas), 1000);
+    } catch (e) { if (m.piezas && !(e instanceof TypeError) && e.name !== 'AbortError') m.error = e.message; if (guardados.has(m.id)) salida = salida.filter((x) => x.id !== m.id); else m.estado = 'fallo'; }
     anotaSalida(); pinta(); trae();
   }
   function envia() {
-    const texto = campo.value.trim(); if (!texto) return; campo.value = ''; if (!ejemplo) memoria.pon(K.borrador, ''); pegado = true;
+    const texto = campo.value.trim(); if ((!texto && !bandeja.cuantas()) || bandeja.ocupada()) return; const piezas = bandeja.toma(); campo.value = ''; if (!ejemplo) memoria.pon(K.borrador, ''); pegado = true;
     if (ejemplo) { const id = `ejemplo-${guardados.size}`; guardados.set(id, { id, n: guardados.size + 1, de: 'dueno', texto, cuando: `ejemplo    T${sello(Date.now()).slice(11, 16)}`.slice(-16), aqui: true }); pinta(); }
-    else { const m = { id: crypto.randomUUID(), texto, ms: ahora() }; salida.push(m); anotaSalida(); sube(m); }
+    else { const m = { id: crypto.randomUUID(), texto, ms: ahora(), ...(piezas.length ? { piezas } : {}) }; salida.push(m); anotaSalida(); sube(m); }
     crece(); campo.focus({ preventScroll: true });
   }
 
   // ---------- la pantalla
   const lista = h('ol', { class: 'charla', role: 'log', 'aria-label': 'Conversación', tabindex: '0' }), pildora = h('button', { class: 'pildora', type: 'button', hidden: true, onclick: () => { pegado = true; alFinal(); pinta(); } }), linea = h('p', { class: 'menor', role: 'status' }), cuenta = h('span', { class: 'cuenta', 'aria-live': 'polite' });
   const campo = h('textarea', { id: 'chat-texto', rows: 1, maxlength: MAX, placeholder: otro ? `Escríbele a ${nombre}` : 'Escríbele a tu equipo', 'aria-label': 'Tu mensaje', autocomplete: 'off', autocapitalize: 'sentences' }), boton = h('button', { class: 'enviar', type: 'submit', 'aria-label': 'Enviar' }, ico('flecha'));
-  const nodo = h('section', { class: 'chat', 'aria-label': 'Chat' }, h('div', { class: 'cab' }, cabecera, h('h2', null, otro ? 'Habla con ' : 'Habla con tu ', h('span', { class: 'px' }, otro ? nombre : 'equipo')), llamar && h('button', { class: 'llamar', type: 'button', onclick: llamar }, ico('fono'), h('span', null, 'Llamar')), linea), h('div', { class: 'medio' }, lista, pildora), h('form', { class: 'redactor', onsubmit: (e) => { e.preventDefault(); envia(); } }, cuenta, campo, boton));
+  const bandeja = creaBandeja({ h, ico, avisa, ejemplo, alCambiar: () => crece() });
+  const nodo = h('section', { class: 'chat', 'aria-label': 'Chat' }, h('div', { class: 'cab' }, cabecera, h('h2', null, otro ? 'Habla con ' : 'Habla con tu ', h('span', { class: 'px' }, otro ? nombre : 'equipo')), llamar && h('button', { class: 'llamar', type: 'button', onclick: llamar }, ico('fono'), h('span', null, 'Llamar')), linea), h('div', { class: 'medio' }, lista, pildora), h('form', { class: 'redactor', onsubmit: (e) => { e.preventDefault(); envia(); } }, cuenta, bandeja.nodo, bandeja.elige, bandeja.clip, campo, bandeja.micro, boton), h('p', { class: 'suelta-aca', 'aria-hidden': 'true' }, 'Suéltalo acá'));
+  // pegar (Cmd+V) y arrastrar. Si lo copiado trae texto además de una imagen (una tabla, un documento), manda el texto.
+  const enVista = () => aLaVista && nodo.isConnected && !nodo.hidden;
+  document.addEventListener('paste', (e) => {
+    if (!enVista() || document.querySelector('dialog[open]') || (e.target !== campo && e.target?.closest?.('input, textarea, [contenteditable]'))) return; const F = [...(e.clipboardData?.files ?? [])]; if (!F.length) return;
+    const t = e.clipboardData.getData('text/plain').trim(); if (t && !F.some((f) => t.includes(f.name))) return; e.preventDefault(); bandeja.agrega(F); campo.focus({ preventScroll: true });
+  });
+  const traeArchivos = (e) => enVista() && [...(e.dataTransfer?.types ?? [])].includes('Files');
+  document.addEventListener('dragover', (e) => { if (!traeArchivos(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; nodo.classList.add('soltando'); });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) nodo.classList.remove('soltando'); });
+  document.addEventListener('drop', (e) => { nodo.classList.remove('soltando'); if (!traeArchivos(e)) return; e.preventDefault(); bandeja.agrega([...e.dataTransfer.files]); });
+  addEventListener('beforeunload', (e) => { if (salida.some((m) => m.piezas && m.estado === 'enviando') || bandeja.ocupada()) e.preventDefault(); });
   if (!ejemplo) campo.value = memoria.lee(K.borrador, '');
   boton.addEventListener('mousedown', (e) => e.preventDefault());   // tocar «Enviar» no cierra el teclado
   campo.addEventListener('input', () => { if (!ejemplo) memoria.pon(K.borrador, campo.value); crece(); });
   campo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); envia(); } });   // con teclado de computador, Enter envía
   const alFinal = () => { lista.scrollTop = lista.scrollHeight; };
+  // un botón dentro de un HTML del agente propone una respuesta: queda escrita en la caja y la manda la persona. Si toca otra opción, cambia la anterior; lo que ya escribió no se toca.
+  let propuesta = '';
+  function sugiere(t) { const v = campo.value, base = (propuesta && v.endsWith(propuesta) ? v.slice(0, -propuesta.length) : v).trimEnd(); propuesta = t; campo.value = (base ? `${base}\n${t}` : t).slice(0, MAX); if (!ejemplo) memoria.pon(K.borrador, campo.value); crece(); campo.focus({ preventScroll: true }); }
   function crece() {
     campo.style.height = 'auto'; const e = getComputedStyle(campo), borde = parseFloat(e.borderTopWidth) * 2, tope = parseFloat(e.lineHeight) * LINEAS + parseFloat(e.paddingTop) * 2 + borde, alto = campo.scrollHeight + borde;
-    campo.style.height = `${Math.min(alto, tope)}px`; campo.style.overflowY = alto > tope + 1 ? 'auto' : 'hidden'; boton.disabled = !campo.value.trim(); cuenta.textContent = campo.value.length > MAX - 200 ? `${miles(campo.value.length)} de ${miles(MAX)}` : '';
+    campo.style.height = `${Math.min(alto, tope)}px`; campo.style.overflowY = alto > tope + 1 ? 'auto' : 'hidden'; const nada = !campo.value.trim() && !bandeja.cuantas(), graba = bandeja.ocupada(); boton.disabled = nada || graba; boton.hidden = nada && !graba; bandeja.micro.hidden = !boton.hidden; cuenta.textContent = campo.value.length > MAX - 200 ? `${miles(campo.value.length)} de ${miles(MAX)}` : '';
   }
   let alto = 0;   // si cambió el alto de la lista fue el teclado o la caja de texto, no él subiendo a leer
   lista.addEventListener('scroll', () => { if (lista.clientHeight !== alto) return; const p = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60; if (p !== pegado) { pegado = p; pinta(); } }, { passive: true });
@@ -89,7 +108,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'ma
   function globo(m) {
     const mio = m.de === 'dueno', estado = mio && h('b', { class: 'estado' });
     const li = h('li', { class: `msj ${mio ? 'mio' : 'suyo'}` }, !mio && h('span', { class: `retrato r-${RETRATO[m.firma] ?? 'agente'}`, 'aria-hidden': 'true' }, h('img', { src: `/arte/retrato-${RETRATO[m.firma] ?? 'agente'}.png`, alt: '' })),
-      h('div', { class: 'bulto' }, !mio && h('p', { class: 'firma' }, m.firma || nombre), m.card ? deCard(m) : h('p', { class: 'texto' }, conEnlaces(m.texto)), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
+      h('div', { class: 'bulto' }, !mio && h('p', { class: 'firma' }, m.firma || nombre), (m.adjuntos ?? m.fuera?.piezas)?.length && h('div', { class: 'adjs' }, (m.adjuntos ?? m.fuera.piezas).map((a) => verAdjunto(h, ico, a, { sugiere, alCrecer: () => { if (pegado) alFinal(); } }))), m.card ? deCard(m) : m.texto && h('p', { class: 'texto' }, conEnlaces(m.texto)), m.fuera?.piezas && h('progress', { class: 'adj-sube', max: 1, value: 0, 'aria-label': 'Subida' }), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
     li.estado = estado; return li;
   }
   const nodos = new Map();
@@ -102,9 +121,11 @@ export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'ma
     for (const m of todos) {
       const f = m.cuando.slice(0, 10); if (f !== fecha) { fecha = f; antes = null; pon(`dia-${f}`, () => h('li', { class: 'corte' }), (x) => { x.textContent = dia(f); }); }
       const quien = m.de + (m.firma ?? ''), sigue = quien === antes; antes = quien;
-      pon(m.id, () => globo(m), (x) => {
-        x.classList.toggle('seguido', sigue); if (!x.estado) return; const e = m.fuera?.estado ?? (m.visto ? 'visto' : 'enviado'), t = { enviando: 'Enviando', fallo: 'No salió', visto: 'Visto', enviado: m.aqui ? 'De ejemplo, no se envió' : 'Enviado' }[e]; if (x.estado.textContent !== t) x.estado.textContent = t; x.classList.toggle('fallo', e === 'fallo');
-        const acc = x.querySelector('.reintento'); if (e === 'fallo' && !acc) x.lastElementChild.append(h('div', { class: 'reintento' }, h('button', { type: 'button', onclick: () => { const s = salida.find((q) => q.id === m.id); if (s) sube(s); } }, 'Reintentar'), h('button', { type: 'button', class: 'borra', onclick: () => { salida = salida.filter((q) => q.id !== m.id); anotaSalida(); pinta(); } }, 'Borrar'))); else if (e !== 'fallo') acc?.remove();
+      pon(m.fuera?.piezas ? `${m.id}-sale` : m.id, () => globo(m), (x) => {   // al llegar se vuelve a armar, ya con los archivos del servidor
+        x.classList.toggle('seguido', sigue); if (!x.estado) return; const e = m.fuera?.estado ?? (m.visto ? 'visto' : 'enviado'), P = m.fuera?.piezas, va = P && P.reduce((a, p) => a + (p.va || 0), 0) / P.reduce((a, p) => a + (p.archivo?.size || 1), 0);
+        if (P) { const b = x.querySelector('.adj-sube'); b.hidden = e !== 'enviando'; b.value = va; }
+        const t = { enviando: P ? (va < 1 ? `Subiendo ${Math.floor(va * 100)} %` : 'Preparando') : 'Enviando', fallo: m.fuera?.perdido ? 'No salió: los archivos no alcanzaron a subir. Adjúntalos de nuevo' : m.fuera?.error ? `No salió: ${m.fuera.error}` : 'No salió', visto: 'Visto', enviado: m.aqui ? 'De ejemplo, no se envió' : 'Enviado' }[e]; if (x.estado.textContent !== t) x.estado.textContent = t; x.classList.toggle('fallo', e === 'fallo');
+        const acc = x.querySelector('.reintento'); if (e === 'fallo' && !acc) x.lastElementChild.append(h('div', { class: 'reintento' }, !m.fuera.perdido && h('button', { type: 'button', onclick: () => { const s = salida.find((q) => q.id === m.id); if (s) sube(s); } }, 'Reintentar'), h('button', { type: 'button', class: 'borra', onclick: () => { suelta(m.fuera.piezas ?? []); salida = salida.filter((q) => q.id !== m.id); anotaSalida(); pinta(); } }, 'Borrar'))); else if (e !== 'fallo') acc?.remove();
       });
     }
     if (!ejemplo && ordenados().some((m) => m.de === 'dueno' && !m.visto && ahora() - Date.parse(m.cuando) > SIN_LEER)) pon('ocupado', () => h('li', { class: 'ocupado' }, otro ? `${nombre} todavía no lee esto: puede que su sesión no esté escuchando.` : 'Tu agente está ocupado. Si es urgente, escríbele por WhatsApp.'));
@@ -121,7 +142,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'ma
   trae();
   // modo Grabar: lo que contesta en el panel de ejemplo se ve acá, sin salir a ningún lado
   const local = (texto, card) => { if (!ejemplo) return; const id = `ejemplo-${guardados.size}`; guardados.set(id, { id, n: guardados.size + 1, de: 'dueno', texto, card, cuando: `ejemplo    T${sello(Date.now()).slice(11, 16)}`.slice(-16), aqui: true }); pegado = true; pinta(); };
-  return { nodo, sinLeer, local, refresca: () => trae(), actual: () => con, lista: () => [{ id: con, nombre }], elige: () => {}, muestra(si) { if (si === aLaVista) return; aLaVista = si; document.body.classList.toggle('en-chat', si); acomoda(); if (si) { pegado = true; requestAnimationFrame(() => { crece(); pinta(); }); trae(); } } };
+  return { nodo, sinLeer, local, refresca: () => trae(), actual: () => con, lista: () => [{ id: con, nombre }], elige: () => {}, muestra(si) { if (si === aLaVista) return; aLaVista = si; if (!si) bandeja.deja(); document.body.classList.toggle('en-chat', si); acomoda(); if (si) { pegado = true; requestAnimationFrame(() => { crece(); pinta(); }); trae(); } } };
 }
 
 // ---------- varios agentes: una conversación por cada uno y, arriba, con quién se habla. Con uno solo (o en modo Grabar) se ve igual que siempre.

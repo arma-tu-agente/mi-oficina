@@ -5,10 +5,10 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { estado, tapado, RUTAS } from './datos.mjs';
 import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
-import { subir } from './subidas.mjs';
+import { subir } from './subidas.mjs'; import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
 import { conPiezas, rutaPiezas, destino } from './piezas.mjs';
 import { sesion, entra, crea, cierra, frenado, red, aparatoDe, pEntrar, pCrear } from './candado.mjs';
-import { llamada } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
+import { llamada, transcribe as oye } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
 import { enLinea, reunionAhoraDe, ajustes } from './enlinea.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
@@ -16,7 +16,9 @@ import { PUERTO, PUBLICO, DATOS, DUENO } from './ajustes.mjs';
 import { esEquipo, modo, ROTO } from './equipo.mjs'; import { rutasEquipo } from './equipo-rutas.mjs';   // la oficina de equipo (EQUIPO.md): varias personas, cada una con su clave y sus agentes
 const HOST = '127.0.0.1', PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TIPO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
-const SEGURO = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+// transcribe(archivo) → { texto, ms }: el oído de la llamada, en este computador. OFICINA_PRUEBA_TRANSCRIBE («texto|ms») solo para las pruebas automáticas: responde eso sin oír nada.
+const transcribe = process.env.OFICINA_PRUEBA_TRANSCRIBE ? async () => { const [texto, ms = '0'] = process.env.OFICINA_PRUEBA_TRANSCRIBE.split('|'); await new Promise((ok) => setTimeout(ok, Number(ms))); return { texto, ms: Number(ms) }; } : oye;
+const SEGURO = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self'; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 const manda = (res, codigo, cuerpo, tipo = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(codigo, { 'Content-Type': tipo, 'Cache-Control': 'no-store', ...SEGURO, ...extra }); res.end(typeof cuerpo === 'string' || Buffer.isBuffer(cuerpo) ? cuerpo : JSON.stringify(cuerpo)); };
 // caché de 20 segundos; una decisión la borra
 let cache = null, cuando = 0, enCurso = null;
@@ -57,9 +59,22 @@ async function mensajes(req, res, u) {
   const conOk = (c) => esCon(c) && agentes().some((a) => a.id === c);   // solo conversaciones de agentes anotados
   if (req.method === 'GET') { const d = u.searchParams.get('desde') ?? '0', c = u.searchParams.get('con') ?? CON; return /^\d{1,9}$/.test(d) && conOk(c) ? manda(res, 200, { ahora: sello(), ...nuevos(Number(d), c) }) : manda(res, 400, { error: 'Datos no válidos' }); }
   if (req.method !== 'POST') return manda(res, 405, { error: 'Solo GET o POST' });
-  const d = await recibe(req, res, ['id', 'texto', 'con'], 16384); if (!d) return; const con = d.con ?? CON;
-  const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || !texto || d.texto.length > MAX || !conOk(con)) return manda(res, 400, { error: 'Datos no válidos' });
-  const r = delDueno(d.id, texto, con); return r.choque ? manda(res, 409, { error: 'Ese mensaje ya existe con otro texto' }) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+  const d = await recibe(req, res, ['id', 'texto', 'con', 'adjuntos'], 16384); if (!d) return; const con = d.con ?? CON;
+  const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; const ids = d.adjuntos ?? [];
+  if (!esId(d.id) || typeof d.texto !== 'string' || d.texto.length > MAX || !conOk(con) || !Array.isArray(ids) || ids.length > A.MAX_ADJ || new Set(ids).size !== ids.length || (!texto && !ids.length)) return manda(res, 400, { error: 'Datos no válidos' });
+  const F = ids.map((i) => A.lee(i)); if (F.some((x) => !x || x.de !== 'dueno' || (x.usado && x.usado !== d.id))) return manda(res, 400, { error: 'Ese archivo ya no está. Adjúntalo de nuevo.' });
+  const r = delDueno(d.id, texto, con, null, { adjuntos: F.map(A.paraMensaje) }); if (!r.choque) for (const i of ids) A.usa(i, d.id); return r.choque ? manda(res, 409, { error: 'Ese mensaje ya existe con otro texto' }) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+}
+// los adjuntos del chat (adjuntos.mjs). PUT /api/adjuntos sube uno en pedazos, igual que /api/subir; GET /api/adjuntos/<id>[?mini=1] lo entrega, con rangos para audio y video
+async function adjuntos(req, res, u, ruta) {
+  if (ruta === '/api/adjuntos') {
+    if (req.method !== 'PUT') return manda(res, 405, { error: 'Solo PUT' }); const corta = (c, e) => manda(res, c, { error: e }, undefined, { Connection: 'close' });
+    if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk(req)) return corta(403, 'Origen no permitido');
+    const r = await AR.recibe(req, u, { de: 'dueno', vigente: () => vigente(req), transcribe, muyGrande: 'Pesa más de 25 MB. Para algo más grande usa «Subir archivo», en Hoy.' });
+    return manda(res, r.codigo, r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return manda(res, 405, { error: 'Solo GET' }); const sitio = req.headers['sec-fetch-site']; if ((req.headers.origin && !origenOk(req)) || (sitio && !['same-origin', 'none'].includes(sitio))) return manda(res, 403, { error: 'Origen no permitido' });
+  return AR.entrega(req, res, u, ruta.slice('/api/adjuntos/'.length), { SEGURO, manda });
 }
 // el panel de cada agente (paneles.mjs): GET lo trae con el estado de cada card; responder una card la anota y la deja como mensaje tuyo en el chat de ese agente
 //   «masinfo» (Más info) también va al chat y se anota, pero la card sigue pendiente
@@ -143,13 +158,14 @@ http.createServer(async (req, res) => {
     const ruta = decodeURIComponent(u.pathname);
     // la oficina de equipo tiene su propia puerta y su propia lista de rutas: nadie entra sin identificarse, tampoco desde este computador
     if (modo() === 'roto') return manda(res, 503, { error: ROTO }, undefined, { 'Retry-After': '60' });   // sin cuentas legibles, la oficina de equipo no se abre como si fuera de una sola persona
-    if (esEquipo()) { if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); } return await rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }); }
+    if (esEquipo()) { if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); } return await rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta, transcribe }); }
     if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); if (await puerta(req, res, ruta)) return; }
     if (ruta === '/api/estado' && req.method === 'GET') { const e = await lee(); return manda(res, 200, u.searchParams.get('grabar') === '1' ? tapado(e) : e); }
     if (ruta === '/api/decidir') return req.method === 'POST' ? await decidir(req, res) : manda(res, 405, { error: 'Solo POST' });
     if (ruta === '/api/mensajes') return await mensajes(req, res, u);
     if (ruta === '/api/panel') return await panel(req, res, u);   // el panel del agente elegido; la puerta ya pidió la clave
     if (ruta === '/api/panel/responder') return req.method === 'POST' ? await responderCard(req, res) : manda(res, 405, { error: 'Solo POST' });
+    if (ruta === '/api/adjuntos' || ruta.startsWith('/api/adjuntos/')) return await adjuntos(req, res, u, ruta);   // los archivos del chat; la puerta ya pidió la clave
     if (ruta === '/api/agenda' || ruta.startsWith('/api/agenda/')) return await agenda(req, res, u, ruta, { manda, recibe });   // la agenda: solo lee los eventos y guarda las notas del día; la puerta ya pidió la clave
     if (ruta === '/api/metas') return req.method === 'GET' ? manda(res, 200, u.searchParams.get('grabar') === '1' ? metasEjemplo() : (leeMetas() ?? { sprint: null, metas: null })) : manda(res, 405, { error: 'Solo GET' });   // las metas de arriba ({ sprint, metas }); solo lee (las escribe el agente con chat.mjs meta); la puerta ya pidió la clave
     if (ruta === '/api/agentes/color') return req.method === 'POST' ? await colorAgente(req, res) : manda(res, 405, { error: 'Solo POST' });   // el color de su ficha (colores.json)
@@ -168,6 +184,6 @@ http.createServer(async (req, res) => {
     const f = path.normalize(path.join(PUB, ruta === '/' ? 'index.html' : ruta)), t = TIPO[path.extname(f)]; if (!f.startsWith(PUB + path.sep) || !t || !fs.existsSync(f)) return manda(res, 404, 'No está', 'text/plain; charset=utf-8');
     return manda(res, 200, fs.readFileSync(f), t, { 'Cache-Control': /\.(png|ttf|jpg)$/.test(f) ? 'private, max-age=3600' : 'private, no-cache' });
   } catch (e) { if (e instanceof URIError || e.codigo) return res.headersSent || manda(res, e.codigo ?? 400, { error: 'No' }); console.error(new Date().toISOString(), e); if (!res.headersSent) manda(res, 500, { error: 'Algo falló al leer' }); }
-}).listen(PUERTO, HOST, () => console.log(`Mi oficina${esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`));
+}).listen(PUERTO, HOST, () => { if (!esEquipo()) { A.barre(); A.retoma(transcribe); } console.log(`Mi oficina${esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`); });
 // Solo para las pruebas (OFICINA_PRUEBA_ATADA): la oficina se apaga cuando termina quien la prendió (se le cierra la entrada), así no quedan oficinas de prueba corriendo solas.
 if (process.env.OFICINA_PRUEBA_ATADA) { const chao = () => process.exit(0); process.stdin.on('end', chao); process.stdin.on('close', chao); process.stdin.on('error', chao); process.stdin.resume(); }

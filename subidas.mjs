@@ -10,26 +10,32 @@ const libre = () => { const s = fs.statfsSync(os.homedir()); return s.bavail * s
 const mal = (codigo, error) => ({ codigo, cuerpo: { error } });
 const mide = (f) => new Promise((ok) => execFile(process.env.OFICINA_FFPROBE || ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((f) => fs.existsSync(f)) || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', f], { timeout: 15000 }, (e, s) => { try { const d = JSON.parse(s), v = d.streams?.[0]; ok({ ancho: v?.width ?? 0, alto: v?.height ?? 0, segundos: Math.round(Number(d.format?.duration) || 0) }); } catch { ok({}); } }));
 const ocupados = new Set();
-export async function subir(req, u, extra = {}, vigente = () => true) {   // extra: para qué pieza es y si es voz o video (lo resuelve piezas.mjs, nunca el navegador). vigente: ¿la sesión sigue viva? Se pregunta después de recibir el pedazo.
-  const q = u.searchParams, id = q.get('id') ?? '', total = Number(q.get('total')), desde = Number(q.get('desde')), nombre = path.basename((q.get('nombre') ?? '').normalize('NFC')), ext = path.extname(nombre).toLowerCase(), largo = Number(req.headers['content-length']);
+// Recibe un pedazo y lo pega donde quedó. Devuelve { codigo, cuerpo } para responder. También lo usa el chat (adjuntos), con su carpeta y su tope.
+// vigente: ¿la sesión o la credencial sigue viva? Se pregunta después de recibir el pedazo.
+export async function pedazo(req, u, { partes, tope, muyGrande, hayEspacio, sinEspacio, vigente = () => true }, alListo) {
+  const q = u.searchParams, id = q.get('id') ?? '', total = Number(q.get('total')), desde = Number(q.get('desde')), largo = Number(req.headers['content-length']);
   if (!/^[0-9a-f]{32}$/.test(id) || !Number.isSafeInteger(total) || !Number.isSafeInteger(desde) || total < 1 || desde < 0 || !Number.isSafeInteger(largo) || largo < 1 || desde + largo > total) return mal(400, 'Datos no válidos');
-  if (!EXT.has(ext)) return mal(415, 'Ese tipo de archivo no lo recibo');
-  if (total > TOPE) return mal(413, 'Pesa más de 1,2 GB'); if (largo > PEDAZO) return mal(413, 'Pedazo muy grande');
-  if (libre() - (total - desde) < LIBRE) return mal(507, 'Al computador le queda poco espacio. Avísale a tu agente.');
-  if (ocupados.has(id)) return mal(409, 'Ese pedazo ya viene en camino'); ocupados.add(id);
-  const parte = path.join(PARTES, id);
+  if (total > tope) return mal(413, muyGrande); if (largo > PEDAZO) return mal(413, 'Pedazo muy grande');
+  if (!hayEspacio(total - desde)) return mal(507, sinEspacio);
+  const parte = path.join(partes, id); if (ocupados.has(parte)) return mal(409, 'Ese pedazo ya viene en camino'); ocupados.add(parte);
   try {
-    fs.mkdirSync(PARTES, { recursive: true, mode: 0o700 }); const hay = fs.existsSync(parte) ? fs.statSync(parte).size : 0;
+    fs.mkdirSync(partes, { recursive: true, mode: 0o700 }); const hay = fs.existsSync(parte) ? fs.statSync(parte).size : 0;
     if (hay !== desde) return { codigo: 409, cuerpo: { error: 'Seguimos desde donde quedó', desde: hay } };
     const fd = fs.openSync(parte, 'a', 0o600); let n = 0;
     try { for await (const d of req) { n += d.length; if (n > largo) throw new Error('sobra'); fs.writeSync(fd, d); } } catch { n = -1; } finally { fs.closeSync(fd); }
     if (n !== largo) { fs.truncateSync(parte, desde); return mal(400, 'Se cortó el pedazo'); }
     if (!vigente()) { fs.truncateSync(parte, desde); return mal(401, 'Falta la clave'); }   // cerró la sesión mientras subía: ese pedazo no se guarda
     if (desde + largo < total) return { codigo: 200, cuerpo: { ok: true, desde: desde + largo } };
+    return await alListo(parte, id, total);
+  } finally { ocupados.delete(parte); }
+}
+export async function subir(req, u, extra = {}, vigente = () => true) {   // extra: para qué pieza es y si es voz o video (lo resuelve piezas.mjs, nunca el navegador)
+  const nombre = path.basename((u.searchParams.get('nombre') ?? '').normalize('NFC')), ext = path.extname(nombre).toLowerCase(); if (!EXT.has(ext)) return mal(415, 'Ese tipo de archivo no lo recibo');
+  return pedazo(req, u, { partes: PARTES, tope: TOPE, muyGrande: 'Pesa más de 1,2 GB', hayEspacio: (n) => libre() - n >= LIBRE, sinEspacio: 'Al computador le queda poco espacio. Avísale a tu agente.', vigente }, async (parte, id, total) => {
     const c = path.join(DIR, dia()); fs.mkdirSync(c, { recursive: true });
     const base = path.basename(nombre, path.extname(nombre)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'archivo';
     const f = path.join(c, `${base}-${id.slice(0, 6)}${ext}`); fs.renameSync(parte, f); const m = await mide(f);
     fs.appendFileSync(path.join(DIR, 'llegaron.jsonl'), `${JSON.stringify({ cuando: new Date().toISOString(), archivo: f, bytes: total, ...m, ...extra })}\n`, { mode: 0o600 });
     return { codigo: 200, cuerpo: { ok: true, listo: true, ...m } };
-  } finally { ocupados.delete(id); }
+  });
 }

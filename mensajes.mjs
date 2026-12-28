@@ -1,6 +1,7 @@
 // El chat de «Mi oficina» en disco: mensajes.jsonl, modo 600, donde solo se agregan líneas. Lo usan servidor.mjs y chat.mjs.
 //   mensaje: { id, cuando, de: 'dueno' | 'agente', firma, texto, con? }     evento: { id, visto }
 //   «con» dice con qué agente es la conversación. Sin «con» es la de siempre, la del agente de la marca ('marca').
+//   «adjuntos» (opcional): hasta 5 { id, clase, nombre, mime, bytes, ancho?, alto?, segundos?, mini? }. Los archivos están en adjuntos/ (adjuntos.mjs). Con adjuntos, el texto puede ir vacío.
 //   «card» (opcional) enlaza el mensaje con una card del panel del agente: { id, area, etiqueta }. Lo escribe /api/panel/responder.
 // El lugar de cada línea en el archivo (n) sirve de marcador: «dame lo que hay después de la línea 40».
 import fs from 'node:fs'; import path from 'node:path'; import { DATOS, DUENO, DOMINIO_UI } from './ajustes.mjs';
@@ -21,6 +22,14 @@ export const sinInvisibles = (t) => String(t).toWellFormed().replace(/[\u2028\u2
 export const limpio = (t) => sinInvisibles(String(t).toWellFormed().replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')).trim();
 // para entregarle un mensaje a un agente: una línea de JSON en la que nada invisible ni ningún salto de línea va suelto (todo eso sale escrito como \uXXXX)
 export const enLinea = (o) => JSON.stringify(o).replace(/[\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, (c) => [...c].map((x) => { const n = x.codePointAt(0); return n > 0xffff ? `\\u${(0xd800 + ((n - 0x10000) >> 10)).toString(16)}\\u${(0xdc00 + ((n - 0x10000) & 0x3ff)).toString(16)}` : `\\u${n.toString(16).padStart(4, '0')}`; }).join(''));
+export const ADJ_CLASES = ['imagen', 'audio', 'video', 'pdf', 'html'];
+export function adjunto(a) {
+  if (!a || typeof a !== 'object' || !esId(a.id) || !ADJ_CLASES.includes(a.clase) || typeof a.nombre !== 'string') return null; const n = (k) => (Number.isSafeInteger(a[k]) && a[k] > 0 ? { [k]: a[k] } : {});
+  return { id: a.id, clase: a.clase, nombre: a.nombre.slice(0, 120), mime: String(a.mime ?? ''), ...n('bytes'), ...n('ancho'), ...n('alto'), ...n('segundos'), ...(a.mini ? { mini: true } : {}) };
+}
+const adjuntosDe = (o) => (Array.isArray(o.adjuntos) ? o.adjuntos.slice(0, 5).map(adjunto).filter(Boolean) : []);
+// un mensaje dicho solo con palabras, para donde no se pueden mostrar archivos
+export const enPalabras = (m) => [m.texto, ...(m.adjuntos ?? []).map((a) => `[${{ imagen: 'Imagen', audio: 'Audio', video: 'Video', pdf: 'PDF', html: 'Vista' }[a.clase]}: ${a.nombre}]`)].filter(Boolean).join('\n');
 
 // «archivo» (opcional): en la oficina de equipo cada persona tiene el suyo (personas/<id>/mensajes.jsonl); sin él, el de siempre.
 const cache = new Map();
@@ -31,7 +40,7 @@ export function lee(archivo = ARCHIVO) {
   const mensajes = new Map(), vistos = [];
   L.forEach((l, i) => { let o; try { o = JSON.parse(l); } catch { return; } if (!o || typeof o.id !== 'string') return;
     if (typeof o.visto === 'string') { const m = mensajes.get(o.id); if (m && !m.visto) { m.visto = o.visto; vistos.push({ n: i + 1, id: o.id, visto: o.visto }); } }
-    else if (typeof o.texto === 'string' && ['dueno', 'agente'].includes(o.de) && typeof o.cuando === 'string' && !mensajes.has(o.id)) mensajes.set(o.id, { n: i + 1, id: o.id, cuando: o.cuando, de: o.de, firma: String(o.firma ?? ''), texto: o.texto, visto: null, con: esCon(o.con) ? o.con : CON, ...(esCard(o.card) ? { card: { id: o.card.id, area: o.card.area, etiqueta: o.card.etiqueta } } : {}) }); });
+    else if (typeof o.texto === 'string' && ['dueno', 'agente'].includes(o.de) && typeof o.cuando === 'string' && !mensajes.has(o.id)) mensajes.set(o.id, { n: i + 1, id: o.id, cuando: o.cuando, de: o.de, firma: String(o.firma ?? ''), texto: o.texto, visto: null, con: esCon(o.con) ? o.con : CON, ...(esCard(o.card) ? { card: { id: o.card.id, area: o.card.area, etiqueta: o.card.etiqueta } } : {}), ...(adjuntosDe(o).length ? { adjuntos: adjuntosDe(o) } : {}) }); });
   const v = { total: L.length, mensajes: [...mensajes.values()], vistos }; if (cache.size > 200) cache.clear(); cache.set(archivo, { k, v }); return v;
 }
 export function agrega(o, archivo = ARCHIVO) {
@@ -48,9 +57,9 @@ export function nuevos(desde, con = CON, archivo = ARCHIVO) {
   return { hasta: v.total, reinicia, antiguos: Math.max(0, M.length - ULTIMOS), mensajes: M.slice(-ULTIMOS), vistos: Object.fromEntries(v.vistos.filter((x) => x.n > d && suyos.has(x.id)).map((x) => [x.id, x.visto])) };
 }
 // guarda uno tuyo (del dueño de la oficina). El mismo id dos veces es un reintento: no se repite.
-export function delDueno(id, texto, con = CON, card = null, { archivo = ARCHIVO, firma = DUENO } = {}) {
-  const ya = lee(archivo).mensajes.find((m) => m.id === id); if (ya) return ya.de === 'dueno' && ya.texto === texto && ya.con === con ? { mensaje: ya, repetido: true } : { choque: true };
-  agrega({ id, cuando: sello(), de: 'dueno', firma, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}) }, archivo); return { mensaje: lee(archivo).mensajes.find((m) => m.id === id) };
+export function delDueno(id, texto, con = CON, card = null, { archivo = ARCHIVO, firma = DUENO, adjuntos = [] } = {}) {
+  const ya = lee(archivo).mensajes.find((m) => m.id === id); if (ya) return ya.de === 'dueno' && ya.texto === texto && ya.con === con && (ya.adjuntos ?? []).map((a) => a.id).join() === adjuntos.map((a) => a.id).join() ? { mensaje: ya, repetido: true } : { choque: true };
+  agrega({ id, cuando: sello(), de: 'dueno', firma, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}), ...(adjuntos.length ? { adjuntos } : {}) }, archivo); return { mensaje: lee(archivo).mensajes.find((m) => m.id === id) };
 }
 
 // ---------- los agentes que se conectan a la oficina. El de la marca está siempre; los demás se anotan con «node chat.mjs conectar».
