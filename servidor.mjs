@@ -13,6 +13,7 @@ import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
 import { enLinea, reunionAhoraDe } from './enlinea.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
 import { PUERTO, PUBLICO, DATOS, DUENO } from './ajustes.mjs';
+import { esEquipo } from './equipo.mjs'; import { rutasEquipo } from './equipo-rutas.mjs';   // la oficina de equipo (EQUIPO.md): varias personas, cada una con su clave y sus agentes
 const HOST = '127.0.0.1', PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TIPO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const SEGURO = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
@@ -129,6 +130,8 @@ http.createServer(async (req, res) => {
     const deRed = Boolean(req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for']); req.publico = Boolean(PUBLICO) && req.headers.host === PUBLICO;
     if (req.publico !== deRed || (!req.publico && !MIOS.has(req.headers.host ?? ''))) return manda(res, 403, { error: 'No' });   // corta páginas ajenas que apunten a este puerto
     const u = new URL(req.url, `http://${HOST}`), ruta = decodeURIComponent(u.pathname);
+    // la oficina de equipo tiene su propia puerta y su propia lista de rutas: nadie entra sin identificarse, tampoco desde este computador
+    if (esEquipo()) { if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); } return await rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }); }
     if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); if (await puerta(req, res, ruta)) return; }
     if (ruta === '/api/estado' && req.method === 'GET') { const e = await lee(); return manda(res, 200, u.searchParams.get('grabar') === '1' ? tapado(e) : e); }
     if (ruta === '/api/decidir') return req.method === 'POST' ? await decidir(req, res) : manda(res, 405, { error: 'Solo POST' });
@@ -153,4 +156,4 @@ http.createServer(async (req, res) => {
     const f = path.normalize(path.join(PUB, ruta === '/' ? 'index.html' : ruta)), t = TIPO[path.extname(f)]; if (!f.startsWith(PUB + path.sep) || !t || !fs.existsSync(f)) return manda(res, 404, 'No está', 'text/plain; charset=utf-8');
     return manda(res, 200, fs.readFileSync(f), t, { 'Cache-Control': /\.(png|ttf|jpg)$/.test(f) ? 'private, max-age=3600' : 'private, no-cache' });
   } catch (e) { if (e instanceof URIError || e.codigo) return res.headersSent || manda(res, e.codigo ?? 400, { error: 'No' }); console.error(new Date().toISOString(), e); if (!res.headersSent) manda(res, 500, { error: 'Algo falló al leer' }); }
-}).listen(PUERTO, HOST, () => console.log(`Mi oficina en http://${HOST}:${PUERTO} · PID ${process.pid}`));
+}).listen(PUERTO, HOST, () => console.log(`Mi oficina${esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`));

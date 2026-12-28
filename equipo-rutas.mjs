@@ -1,0 +1,245 @@
+// La oficina de equipo: todas sus rutas. servidor.mjs entrega acá cada pedido cuando la oficina es de equipo (equipo.mjs → esEquipo).
+// Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
+// leen archivos del computador de la oficina, que son de una persona y no del equipo.
+// Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
+//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/panel… · /api/personaje · /api/salir
+//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · panel · sala · agentes        (alta: con el código, sin credencial)
+//   Los dos:             /api/sala · /api/avatar · /api/metas · /api/empresa
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs';
+import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
+
+export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
+const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json');
+const LOCALES = new Set([`http://127.0.0.1:${PUERTO}`, `http://localhost:${PUERTO}`]);
+const LIBRES = new Set(['/candado.css', '/candado.js', '/unirse.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
+const HTML = 'text/html; charset=utf-8';
+const pagina = (titulo, dentro, extra = '') => `<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${titulo}</title><link rel="stylesheet" href="/candado.css">${extra}</head><body><main><p class="marca">MI <b>OFICINA</b></p>${dentro}</main></body></html>`;
+const pEntrar = (aviso = '') => pagina('Entrar · Mi oficina', `<h1>¡Hola!</h1>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/entrar"><label for="u">Tu usuario</label><input id="u" name="usuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required autofocus><label for="c">Tu clave</label><input id="c" name="clave" type="password" autocomplete="current-password" maxlength="200" required><button>Entrar</button></form><p class="nota">¿Todavía sin clave? Pídele tu invitación a quien lidera la oficina.</p>`);
+const pUnirse = (aviso = '') => pagina('Crea tu clave · Mi oficina', `<h1 id="saludo">Crea tu clave</h1><p class="nota" id="quien"></p>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/unirse"><input type="hidden" name="token" id="t"><input type="text" name="usuario" id="usr" autocomplete="username" hidden><label for="a">Clave nueva, 10 letras o más</label><input id="a" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><label for="b">Repítela</label><input id="b" name="otra" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y entrar</button></form><p class="nota">Solo la sabes tú: en la oficina queda su huella, no la clave.</p>`, '<script src="/unirse.js" defer></script>');
+
+// los pedidos largos de cada agente (esperar): hasta 3 a la vez
+const largos = new Map();
+
+export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta }) {
+  const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
+  if (publico && req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
+  const ip = publico ? String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() ?? 'sin').slice(0, 64) || 'sin' : 'local';
+  const origenOk = (hace) => { const o = req.headers.origin, mio = publico ? o === `https://${PUBLICO}` : LOCALES.has(o); if (hace === 'agente') return !o || mio; const s = req.headers['sec-fetch-site']; return mio && (!s || s === 'same-origin'); };
+  const no = (codigo, error, extra) => manda(res, codigo, { error }, undefined, extra), irse = (a, galleta) => manda(res, 303, '', HTML, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM });
+  if (!V.pasa(`ip:${ip}`, publico ? 600 : 6000, 60000)) return no(429, 'Muchos pedidos. Espera un momento.', { 'Retry-After': '30' });
+
+  // ---------- quién pide
+  let yo = null;
+  if (req.headers.authorization != null) {
+    const a = E.agenteDe(req, ip); if (a?.frenado) return no(429, 'Muchos intentos con una credencial que no sirve. Espera 15 minutos.', { 'Retry-After': '900' });
+    if (!a) return no(401, 'Esa credencial no sirve. Conecta de nuevo a tu agente con un código de la pestaña Agente.');
+    yo = { tipo: 'agente', persona: a.persona, agente: a.agente, clave: `a:${a.persona.id}:${a.agente.id}` };
+  } else { const s = E.sesionDe(req, publico); if (s) yo = { tipo: 'persona', persona: s.persona, h: s.h, clave: `p:${s.persona.id}` }; }
+  const esPersona = yo?.tipo === 'persona', esAgente = yo?.tipo === 'agente', lider = yo?.persona.rol === 'lider', pid = yo?.persona.id, aid = yo?.agente?.id;
+  // lo que escribe: JSON, del origen de la oficina, de tamaño acotado y solo con los campos conocidos. Devuelve null si ya respondió.
+  async function recibe(campos, tope = 4096) {
+    if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return no(415, 'Solo JSON'), null;
+    if (!origenOk(esAgente ? 'agente' : 'pagina')) return no(403, 'Origen no permitido'), null;
+    let d; try { d = JSON.parse(await cuerpo(req, tope)); } catch (e) { return no(e.codigo ?? 400, e.codigo === 413 ? 'Muy largo' : 'No se pudo leer'), null; }
+    if (!d || typeof d !== 'object' || Array.isArray(d) || (campos && Object.keys(d).some((k) => !campos.includes(k)))) return no(400, 'Campos no válidos'), null;
+    return d;
+  }
+  const ritmo = (que, n, ms) => V.pasa(`${que}:${yo.clave}`, n, ms) || (no(429, 'Vas muy rápido. Espera un momento.', { 'Retry-After': String(Math.ceil(ms / 1000)) }), false);
+
+  // ---------- sin identificarse: entrar, usar la invitación y conectar un agente con su código
+  if (ruta === '/entrar' || ruta === '/unirse') {
+    if (metodo === 'GET') return ruta === '/entrar' && esPersona ? irse('/') : manda(res, 200, ruta === '/entrar' ? pEntrar() : pUnirse(), HTML, FORM);
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST');
+    const pag = ruta === '/entrar' ? pEntrar : pUnirse;
+    if (!origenOk('pagina') || !/^application\/x-www-form-urlencoded\b/.test(req.headers['content-type'] ?? '')) return manda(res, 403, 'No', 'text/plain; charset=utf-8');
+    let q; try { q = new URLSearchParams(await cuerpo(req, 2048)); } catch (e) { return manda(res, e.codigo ?? 400, pag('No se pudo leer. Prueba de nuevo.'), HTML, FORM); }
+    if (ruta === '/entrar') {
+      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico); if (r.frenado) return manda(res, 429, pEntrar('Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': '900' });
+      return r.galleta ? irse('/', r.galleta) : manda(res, 401, pEntrar('Ese usuario o esa clave no son. Prueba de nuevo.'), HTML, FORM);
+    }
+    const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico); if (r.galleta) { V.emite('equipo', {}); return irse('/', r.galleta); }
+    return manda(res, r.frenado ? 429 : 400, pUnirse(r.error), HTML, FORM);
+  }
+  if (ruta === '/api/invitacion') {
+    if (metodo !== 'POST') return no(405, 'Solo POST'); const d = await recibe(['token'], 512); if (!d) return;
+    const r = E.miraInvitacion(d.token, ip); return r?.frenado ? no(429, 'Muchos intentos. Espera 15 minutos.') : r ? manda(res, 200, r) : no(404, 'Este enlace ya se usó o venció.');
+  }
+  if (ruta === '/api/agente/alta') {
+    if (metodo !== 'POST') return no(405, 'Solo POST'); if (req.headers.origin) return no(403, 'Origen no permitido');
+    if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return no(415, 'Solo JSON');
+    let d; try { d = JSON.parse(await cuerpo(req, 1024)); } catch (e) { return no(e.codigo ?? 400, 'No se pudo leer'); }
+    if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).some((k) => !['codigo', 'id', 'nombre', 'de'].includes(k)) || ['codigo', 'id', 'nombre'].some((k) => typeof d[k] !== 'string') || (d.de != null && typeof d.de !== 'string')) return no(400, 'Campos no válidos');
+    if (filtra(`${d.nombre} ${d.de ?? ''}`) !== `${d.nombre} ${d.de ?? ''}`) return no(400, 'El nombre no puede traer un correo, un teléfono ni un RUT.');
+    const r = E.altaAgente(d.codigo, { id: d.id, nombre: d.nombre, de: d.de ?? '' }, ip); if (r.frenado) return no(429, 'Muchos intentos. Espera 15 minutos.', { 'Retry-After': '900' }); if (r.error) return no(400, r.error);
+    V.avisaPersona(r.persona.id); V.emite('mio', { que: 'agentes' }, { solo: r.persona.id });
+    return manda(res, 200, { version: VERSION, credencial: r.credencial, agente: r.agente, persona: r.persona, oficina: E.oficina().nombre });
+  }
+  if (!yo) {
+    if (LIBRES.has(ruta) && (metodo === 'GET' || metodo === 'HEAD')) return estatico();
+    return ruta.startsWith('/api/') ? no(401, 'Falta entrar') : metodo === 'GET' ? irse('/entrar') : no(401, 'Falta entrar');
+  }
+  if (!V.pasa(`todo:${yo.clave}`, 900, 60000)) return no(429, 'Vas muy rápido. Espera un momento.', { 'Retry-After': '30' });
+  const hola = () => ({ yo: { ...E.publica(yo.persona), usuario: pid }, oficina: E.oficina(), personas: V.todos(), local: !publico });
+
+  // ---------- los dos: el chat común, el avatar, las metas y lo común de la empresa
+  if (ruta === '/api/sala') {
+    if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0'; return /^\d{1,9}$/.test(n) ? manda(res, 200, V.deLaSala(Number(n))) : no(400, 'Datos no válidos'); }
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto'], 8192); if (!d || !ritmo('sala', 8, 20000)) return;
+    const r = V.escribeEnSala({ persona: yo.persona, agente: yo.agente }, { id: d.id ?? undefined, texto: d.texto }); if (esAgente) V.late(pid, aid);
+    return r.error ? no(r.choque ? 409 : 400, r.error) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+  }
+  if (ruta === '/api/avatar') {
+    if (metodo === 'GET') return manda(res, 200, V.ficha(yo.persona));
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['sala', 'x', 'y', 'asiento', 'hasta', 'motivo'], 1024); if (!d || !ritmo('mov', 40, 10000)) return;
+    if (typeof d.sala !== 'string' || ['motivo', 'asiento', 'hasta'].some((k) => d[k] != null && typeof d[k] !== 'string') || ((d.x == null) !== (d.y == null))) return no(400, 'Datos no válidos');
+    const pide = { sala: d.sala, x: d.x, y: d.y, asiento: d.asiento ?? null, hasta: d.hasta ?? null, motivo: d.motivo ?? '' }; let a = V.mueveA(pid, pide, esAgente ? 'agente' : 'dueno');
+    if (a.ocupado && esAgente && d.asiento == null && d.x == null) {   // su agente lo manda a una sala y el asiento de siempre está tomado: otro de esa sala o, si no queda, de pie
+      for (const s of ASIENTOS.filter((s) => s.sala === d.sala)) { a = V.mueveA(pid, { ...pide, asiento: s.id }, 'agente'); if (!a.ocupado) break; }
+      if (a.ocupado) { const [x, y] = LLEGADA[d.sala]; a = V.mueveA(pid, { ...pide, x, y }, 'agente'); }
+    }
+    return a.error ? no(a.ocupado ? 409 : 400, a.error) : manda(res, 200, V.ficha(yo.persona));
+  }
+  if (ruta === '/api/metas') {
+    if (metodo === 'GET') return manda(res, 200, M.leeMetas() ?? { sprint: null, metas: null });
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!lider) return no(403, 'Las metas las publica quien lidera la oficina.');
+    const d = await recibe(['sprint', 'metas'], M.TOPE.bytes); if (!d || !ritmo('metas', 20, 60000)) return;
+    const r = M.valida(d); if (r.error) return no(400, r.error); M.guarda(r); E.registra('metas', { quien: pid, ...(aid ? { agente: aid } : {}) }); V.emite('metas', {}); return manda(res, 200, { ok: true, ...M.leeMetas() });
+  }
+  if (ruta === '/api/empresa') {
+    if (metodo === 'GET') return manda(res, 200, { oficina: E.oficina().nombre, texto: E.empresa() });
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); if (!esPersona || !lider) return no(403, 'Lo común de la empresa lo escribe quien lidera la oficina, desde la página.');
+    const d = await recibe(['texto'], E.TOPE.empresa * 2); if (!d || !ritmo('admin', 30, 60000)) return; if (typeof d.texto !== 'string') return no(400, 'Datos no válidos');
+    const r = E.ponEmpresa(d.texto); if (r.error) return no(400, r.error); E.registra('empresa', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true });
+  }
+
+  // ---------- los agentes
+  if (ruta.startsWith('/api/agente/')) {
+    if (!esAgente) return no(403, 'Esto es para un agente, con su credencial.');
+    const archivo = chatDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card }) => ({ id, cuando, texto, ...(card ? { card } : {}) }));
+    // espera hasta «seg» segundos a que «listo» devuelva algo. Si la credencial deja de servir en el camino, corta.
+    async function aguanta(seg, listo) {
+      const n = largos.get(yo.clave) ?? 0; if (n >= 3) return no(429, 'Ya hay 3 esperas abiertas con esta credencial. Cierra una.'), undefined;
+      largos.set(yo.clave, n + 1); let ido = false; res.on('close', () => { ido = true; });
+      try {
+        for (const fin = Date.now() + seg * 1000; ;) {
+          if (!E.agenteDe(req, ip)?.agente) return no(401, 'Esa credencial ya no sirve.'), undefined; V.late(pid, aid);
+          const r = listo(); if (r || ido || Date.now() >= fin) return r ?? null; await V.dormir(400);
+        }
+      } finally { const k = (largos.get(yo.clave) ?? 1) - 1; if (k > 0) largos.set(yo.clave, k); else largos.delete(yo.clave); }
+    }
+    const segundos = () => { const s = u.searchParams.get('espera') ?? '0'; return /^\d{1,2}$/.test(s) ? Math.min(25, Number(s)) : null; };
+    if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), empresa: E.empresa() }); }
+    if (ruta === '/api/agente/agentes' && metodo === 'GET') return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, conectado: a.conectado, escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id), yo: a.id === aid })) });
+    if (ruta === '/api/agente/esperar' && metodo === 'GET') {
+      const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, () => { const x = sinVer(); return x.length ? x : null; }); if (L === undefined) return;
+      return manda(res, 200, { ahora: sello(), mensajes: L ?? [] });
+    }
+    if (ruta === '/api/agente/visto' && metodo === 'POST') {
+      const d = await recibe(['ids'], 16384); if (!d) return; if (!Array.isArray(d.ids) || d.ids.length > 300 || !d.ids.every(esId)) return no(400, 'Datos no válidos');
+      const pend = new Set(sinVer().map((m) => m.id)); let n = 0; for (const id of new Set(d.ids)) if (pend.has(id)) { agrega({ id, visto: sello() }, archivo); n++; }   // solo los de su propia conversación
+      if (n) V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, vistos: n });
+    }
+    if (ruta === '/api/agente/responder' && metodo === 'POST') {
+      const d = await recibe(['id', 'texto', 'firma'], 32768); if (!d || !ritmo('resp', 40, 60000)) return;
+      const texto = typeof d.texto === 'string' ? limpio(d.texto) : '', firma = d.firma == null ? yo.agente.nombre : typeof d.firma === 'string' ? limpio(d.firma).replace(/\n/g, ' ').slice(0, 24) : '';
+      if (!esId(d.id) || !texto || !firma) return no(400, 'Datos no válidos'); if (texto.length > MAX * 2) return no(400, `Muy largo: el tope es ${MAX * 2} caracteres.`);
+      const sinEnlaces = `${texto} ${firma}`.replace(/https?:\/\/\S+/g, ' '); if (filtra(sinEnlaces) !== sinEnlaces) return no(400, 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla.');
+      const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.texto === texto ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma }) : no(409, 'Ese mensaje ya existe con otro texto.');
+      const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto, con: aid }; agrega(m, archivo); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma });
+    }
+    if (ruta === '/api/agente/panel') {
+      if (metodo === 'GET') { const p = P.publicado(aid, panelesDe(pid)); return manda(res, 200, p ? P.conEstado(p, P.respuestas(aid, panelesDe(pid))) : { areas: null }); }
+      if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(null, P.TOPE.bytes); if (!d || !ritmo('panel', 20, 60000)) return;
+      const r = P.valida(JSON.stringify(d), 'equipo'); if (r.error) return no(400, r.error); P.guarda(aid, r.panel, panelesDe(pid)); V.late(pid, aid); V.emite('mio', { que: 'panel', con: aid }, { solo: pid });
+      return manda(res, 200, { ok: true, ...P.conEstado(r.panel, P.respuestas(aid, panelesDe(pid))) });
+    }
+    if (ruta === '/api/agente/sala' && metodo === 'GET') {
+      const s = segundos(), n = u.searchParams.get('desde'); if (s == null || (n != null && !/^\d{1,9}$/.test(n))) return no(400, 'Datos no válidos');
+      if (n == null) return manda(res, 200, { hasta: V.sala().total, reinicia: false, mensajes: [] });   // la primera vez parte desde ahora: no le cae toda la historia encima
+      const menos = { persona: pid, agente: aid }, r = await aguanta(s, () => { const x = V.deLaSala(Number(n), menos); return x.mensajes.length || x.reinicia ? x : null; }); if (r === undefined) return;
+      return manda(res, 200, r ?? V.deLaSala(Number(n), menos));
+    }
+    return no(404, 'No está');
+  }
+
+  // ---------- desde acá, solo personas con su sesión
+  if (!esPersona) return ruta.startsWith('/api/') ? no(403, 'Esto es para una persona, desde la página.') : no(404, 'No está');
+  if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, hola());
+  if (ruta === '/api/vivo' && metodo === 'GET') return V.abre(req, res, { persona: yo.persona, h: yo.h }, { ...SEGURO }, hola);
+  if (ruta === '/api/salir' && metodo === 'POST') { const d = await recibe([]); if (!d) return; const g = E.cierra(yo.h, publico); V.corta(pid, yo.h); return manda(res, 200, { ok: true }, undefined, { 'Set-Cookie': g }); }
+  if (ruta === '/api/personaje' && metodo === 'POST') { const d = await recibe(['personaje']); if (!d || !ritmo('admin', 30, 60000)) return; const r = E.ponPersonaje(pid, d.personaje); if (r.error) return no(400, r.error); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
+
+  // el equipo: todos ven quiénes son; solo quien lidera invita, quita y cambia roles
+  if (ruta === '/api/equipo' && metodo === 'GET') return manda(res, 200, { personas: E.lista().map((p) => (lider ? p : { ...p, invitacion: undefined })) });
+  if (ruta.startsWith('/api/equipo/') || ruta === '/api/oficina') {
+    if (metodo !== 'POST') return no(405, 'Solo POST'); if (!lider) return no(403, 'Esto lo hace quien lidera la oficina.'); if (!ritmo('admin', 30, 60000)) return;
+    if (ruta === '/api/oficina') {
+      const d = await recibe(['nombre', 'salas'], 4096); if (!d) return;
+      if (d.nombre != null) { if (typeof d.nombre !== 'string') return no(400, 'Datos no válidos'); const r = E.ponNombre(d.nombre); if (r.error) return no(400, r.error); }
+      if (d.salas != null) {
+        if (typeof d.salas !== 'object' || Array.isArray(d.salas)) return no(400, 'Datos no válidos');
+        for (const [id, s] of Object.entries(d.salas)) { if (!s || typeof s.nombre !== 'string' || (s.estado != null && typeof s.estado !== 'string') || filtra(`${s.nombre} ${s.estado ?? ''}`) !== `${s.nombre} ${s.estado ?? ''}`) return no(400, 'Datos no válidos'); const r = E.ponSala(id, s.nombre, s.estado); if (r.error) return no(400, r.error); }
+      }
+      E.registra('oficina', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true, oficina: E.oficina() });
+    }
+    if (ruta === '/api/equipo/invitar') {
+      const d = await recibe(['nombre', 'rol', 'usuario'], 1024); if (!d) return; if (typeof d.nombre !== 'string' || (d.usuario != null && typeof d.usuario !== 'string') || filtra(d.nombre) !== d.nombre) return no(400, 'Datos no válidos');
+      const r = E.invitar({ nombre: d.nombre, rol: d.rol ?? 'equipo', usuario: d.usuario || null, por: pid }); if (r.error) return no(400, r.error); V.emite('equipo', {}); return manda(res, 200, r);
+    }
+    const d = await recibe(['id', 'rol'], 512); if (!d) return; if (!E.esUsuario(d.id)) return no(400, 'Datos no válidos');
+    if (ruta === '/api/equipo/reinvitar') { const r = E.reinvitar(d.id, { por: pid }); return r.error ? no(400, r.error) : manda(res, 200, r); }
+    if (ruta === '/api/equipo/quitar') { const r = E.quitar(d.id, pid); if (r.error) return no(400, r.error); V.corta(d.id); V.emite('fuera', { id: d.id }); V.emite('equipo', {}); return manda(res, 200, { ok: true }); }
+    if (ruta === '/api/equipo/rol') { const r = E.cambiaRol(d.id, d.rol, pid); if (r.error) return no(400, r.error); V.avisaPersona(d.id); V.emite('equipo', {}); return manda(res, 200, { ok: true }); }
+    return no(404, 'No está');
+  }
+
+  // sus agentes: la lista, el código para conectar uno, anular una credencial y el color de la ficha
+  const colores = () => { try { const o = JSON.parse(fs.readFileSync(coloresDe(pid), 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+  const mio = (con) => (typeof con === 'string' ? E.agente(pid, con) : null);   // solo sus propios agentes
+  if (ruta === '/api/agentes' && metodo === 'GET') { const C = colores(); return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, de: a.de ?? '', conectado: a.conectado, ...(COLORES.includes(C[a.id]) ? { color: C[a.id] } : {}), escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id) })) }); }
+  if (ruta === '/api/agentes/codigo' && metodo === 'POST') { const d = await recibe([]); if (!d || !ritmo('codigo', 10, 600000)) return; return manda(res, 200, { ...E.codigoPara(pid), direccion: publico ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}` }); }
+  if (ruta === '/api/agentes/anular' && metodo === 'POST') { const d = await recibe(['id', 'borrar']); if (!d || !ritmo('admin', 30, 60000)) return; if (!mio(d.id)) return no(400, 'Ese agente no está.'); const r = E.anulaAgente(pid, d.id, { borrar: d.borrar === true }); if (r.error) return no(400, r.error); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
+  if (ruta === '/api/agentes/color' && metodo === 'POST') {
+    const d = await recibe(['con', 'color']); if (!d) return; if (!mio(d.con) || !(d.color === null || COLORES.includes(d.color))) return no(400, 'Datos no válidos');
+    const o = colores(); if (d.color) o[d.con] = d.color; else delete o[d.con]; const f = coloresDe(pid); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); fs.writeFileSync(`${f}.${process.pid}.tmp`, `${JSON.stringify(o, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${f}.${process.pid}.tmp`, f);
+    return manda(res, 200, { ok: true, con: d.con, color: d.color });
+  }
+
+  // su chat privado con cada uno de sus agentes
+  if (ruta === '/api/mensajes') {
+    if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0', c = u.searchParams.get('con'); return /^\d{1,9}$/.test(n) && mio(c) ? manda(res, 200, { ahora: sello(), ...nuevos(Number(n), c, chatDe(pid)) }) : no(400, 'Datos no válidos'); }
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto', 'con'], 16384); if (!d || !ritmo('msj', 40, 60000)) return;
+    const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || !texto || d.texto.length > MAX || !mio(d.con)) return no(400, 'Datos no válidos');
+    const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
+  }
+  // el panel de cada uno de sus agentes y sus respuestas a las cards
+  const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };
+  if (ruta === '/api/panel' && metodo === 'GET') { const con = u.searchParams.get('con'); if (!mio(con)) return no(400, 'Datos no válidos'); const p = panelDe(con); return manda(res, 200, p ? { con, ...p } : { con, areas: null }); }
+  if (ruta === '/api/panel/responder' && metodo === 'POST') {
+    const d = await recibe(['con', 'card', 'decision', 'comentario', 'elige']); if (!d || !ritmo('msj', 40, 60000)) return; const { con, card, decision, comentario = '', elige = null } = d;
+    if (!mio(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return no(400, 'Datos no válidos');
+    const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return no(400, 'Falta decir qué cambiamos');
+    const p = panelDe(con), x = p && P.busca(p, card); if (!x) return no(400, 'Esa card no está en el panel'); let elegidas = '';
+    if (elige != null) {
+      const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return no(400, 'Opciones no válidas');
+      elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
+    }
+    const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision];
+    const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre }); if (!r.mensaje) return no(500, 'No se pudo anotar');
+    P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}` : dicho, mensaje: r.mensaje.id }, panelesDe(pid));
+    return manda(res, 200, { ok: true, mensaje: r.mensaje });
+  }
+  if (ruta.startsWith('/api/')) return no(404, 'No está en la oficina de equipo');
+  return estatico();
+
+  // ---------- los archivos de la página: solo dentro de public/, con extensión conocida
+  function estatico() {
+    if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'No'); const nada = () => manda(res, 404, 'No está', 'text/plain; charset=utf-8');
+    if (ruta.includes('\0')) return nada();
+    const f = path.normalize(path.join(PUB, ruta === '/' || ruta === '/index.html' ? 'equipo.html' : ruta)), t = TIPO[path.extname(f)]; if (!f.startsWith(PUB + path.sep) || !t) return nada();
+    let real; try { real = fs.realpathSync(f); if (!fs.statSync(real).isFile()) return nada(); } catch { return nada(); } if (!real.startsWith(fs.realpathSync(PUB) + path.sep)) return nada();
+    return manda(res, 200, metodo === 'HEAD' ? '' : fs.readFileSync(real), t, { 'Cache-Control': /\.(png|ttf|jpg)$/.test(f) ? 'private, max-age=3600' : 'private, no-cache' });
+  }
+}

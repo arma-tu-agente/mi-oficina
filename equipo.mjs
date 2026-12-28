@@ -1,0 +1,287 @@
+// La oficina de equipo: quién es quién. Personas, invitaciones, sesiones, credenciales de los agentes y el registro. Diseño y permisos: EQUIPO.md.
+// Todo vive en <OFICINA_DATOS>/equipo (carpeta 700, archivos 600). De claves, invitaciones, sesiones y credenciales solo se guarda la huella.
+//   personas.json      { version, oficina: { nombre, salas }, personas: [{ id, nombre, rol, estado, clave: { sal, h } | null, personaje, creada }] }
+//   invitaciones.json  [{ h, persona, vence, creada }]            un solo uso
+//   sesiones.json      [{ h, persona, vence, creada }]
+//   agentes.json       [{ persona, id, nombre, de, h, creada }]   h: la huella de su credencial (null: todavía no se conecta)
+//   empresa.md         lo común de la empresa, que cada agente lee al conectarse
+//   registro.jsonl     quién hizo qué (sin claves, credenciales ni textos)
+// Mientras no exista personas.json, la oficina es de una sola persona y nada de esto se usa.
+// Comandos del líder, en el computador de la oficina:   node equipo.mjs   (sin argumentos muestra el uso)
+import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import { DATOS, PUBLICO, PUERTO } from './ajustes.mjs'; import { SALAS, ESTADOS } from './public/iso-mapa.js';
+
+export const DIR = path.join(DATOS, 'equipo'), PERSONAS = path.join(DATOS, 'personas');
+const F = (n) => path.join(DIR, n), DIA = 864e5, HORA = 36e5;
+export const ROLES = ['lider', 'equipo'], PERSONAJES = 8, TOPE = { personas: 40, agentes: 6, nombre: 40, oficina: 40, sala: 16, estado: 24, empresa: 32768 };
+export const esUsuario = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
+const RESERVADOS = new Set(['dueno', 'agente', 'local', 'todos', 'sin', 'equipo', 'oficina', 'admin', 'lider']);
+const sello = () => new Date().toISOString();
+const limpio = (t) => String(t ?? '').toWellFormed().replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+const huella = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const igual = (a, b) => { const x = Buffer.from(String(a), 'hex'), y = Buffer.from(String(b), 'hex'); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
+const scrypt = (clave, sal) => new Promise((ok, mal) => crypto.scrypt(clave.normalize('NFC'), Buffer.from(sal, 'hex'), 64, { N: 32768, r: 8, p: 1, maxmem: 96 * 1024 * 1024 }, (e, k) => (e ? mal(e) : ok(k.toString('hex')))));
+
+// ---------- los archivos: se leen con caché por fecha de cambio (así un comando del líder se nota al tiro) y se escriben enteros (temporal + rename)
+const cache = new Map();
+function lee(n, si = null) {
+  let s; try { s = fs.statSync(F(n)); } catch { cache.delete(n); return si; }
+  const k = `${s.ino}:${s.size}:${s.mtimeMs}`, c = cache.get(n); if (c?.k === k) return c.v;
+  let v = si; try { v = JSON.parse(fs.readFileSync(F(n), 'utf8')); } catch {} cache.set(n, { k, v }); return v;
+}
+function guarda(n, d) {
+  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); fs.chmodSync(DIR, 0o700);
+  const t = `${F(n)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`; fs.writeFileSync(t, `${JSON.stringify(d, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(t, F(n)); cache.delete(n);
+}
+// el registro: quién y qué. Nunca una clave, una credencial, un código ni un texto de chat.
+export function registra(que, d = {}) {
+  try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); const fd = fs.openSync(F('registro.jsonl'), 'a', 0o600); try { fs.writeSync(fd, `${JSON.stringify({ cuando: sello(), que, ...d })}\n`); } finally { fs.closeSync(fd); } } catch {}
+}
+
+// ---------- ¿es de equipo?
+let visto = { t: 0, si: false };
+export function esEquipo() { const a = Date.now(); if (a - visto.t > 800) visto = { t: a, si: fs.existsSync(F('personas.json')) }; return visto.si; }
+const base = () => lee('personas.json');
+const cambia = (f) => { const b = structuredClone(base()); const r = f(b); if (r?.error) return r; guarda('personas.json', b); return r ?? {}; };
+export const carpetaDe = (id) => { if (!esUsuario(id)) throw new Error('usuario no válido'); return path.join(PERSONAS, id); };
+
+// ---------- personas
+export const personas = () => base()?.personas ?? [];
+export const persona = (id) => personas().find((p) => p.id === id) ?? null;
+export const activa = (id) => { const p = persona(id); return p?.estado === 'activa' ? p : null; };
+// lo que los demás pueden saber de alguien
+export const publica = (p) => ({ id: p.id, nombre: p.nombre, rol: p.rol, personaje: p.personaje ?? 0 });
+const lideres = (L) => L.filter((p) => p.rol === 'lider' && p.estado !== 'quitada');
+function usuarioPara(nombre, L) {
+  const s = limpio(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(' ').map((x) => x.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+  let u = (s[0] ?? 'persona').slice(0, 20); if (!/^[a-z]/.test(u)) u = `p${u}`; if (u.length < 2) u = `${u}x`;
+  const libre = (x) => esUsuario(x) && !RESERVADOS.has(x) && !L.some((p) => p.id === x);
+  if (libre(u)) return u; if (s[1] && libre(`${u}-${s[1][0]}`)) return `${u}-${s[1][0]}`;
+  for (let i = 2; i < 99; i++) if (libre(`${u}${i}`)) return `${u}${i}`; return null;
+}
+
+// ---------- la oficina: nombre, salas y lo común de la empresa
+export function oficina() {
+  const o = base()?.oficina ?? {}, salas = {};
+  for (const s of SALAS) { const x = o.salas?.[s.id]; salas[s.id] = { nombre: x?.nombre || s.nombre, estado: x?.estado || ESTADOS[s.estado].texto }; }
+  return { nombre: o.nombre || 'Mi oficina', salas };
+}
+export function ponNombre(nombre) { const n = limpio(nombre); if (!n || n.length > TOPE.oficina) return { error: `El nombre va de 1 a ${TOPE.oficina} caracteres.` }; return cambia((b) => { b.oficina = { ...b.oficina, nombre: n }; }); }
+export function ponSala(id, nombre, estado) {
+  if (!SALAS.some((s) => s.id === id)) return { error: `No hay una sala «${String(id).slice(0, 24)}». Hay: ${SALAS.map((s) => s.id).join(', ')}.` };
+  const n = limpio(nombre), e = limpio(estado ?? ''); if (!n || n.length > TOPE.sala) return { error: `El nombre de la sala va de 1 a ${TOPE.sala} caracteres.` }; if (e.length > TOPE.estado) return { error: `El estado va hasta ${TOPE.estado} caracteres.` };
+  return cambia((b) => { b.oficina = { ...b.oficina, salas: { ...b.oficina?.salas, [id]: { nombre: n, ...(e ? { estado: e } : {}) } } }; });
+}
+export const empresa = () => { try { return fs.readFileSync(F('empresa.md'), 'utf8'); } catch { return ''; } };
+export function ponEmpresa(texto) {
+  const t = String(texto ?? '').toWellFormed().replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  if (Buffer.byteLength(t) > TOPE.empresa) return { error: `Muy largo: el tope es ${TOPE.empresa / 1024} KB.` };
+  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); const tmp = `${F('empresa.md')}.${process.pid}.tmp`; fs.writeFileSync(tmp, t ? `${t}\n` : '', { mode: 0o600 }); fs.renameSync(tmp, F('empresa.md')); return { ok: true };
+}
+
+// ---------- los intentos fallidos: por dirección y cuenta, por dirección y en total, cada 15 minutos
+const fallos = new Map(), VENTANA = 15 * 6e4;
+const cuenta = (k) => { const v = (fallos.get(k) ?? []).filter((t) => Date.now() - t < VENTANA); if (v.length) fallos.set(k, v); else fallos.delete(k); return v.length; };
+// Las credenciales de los agentes van aparte y con más holgura (son de 256 bits: no se adivinan): así un agente anulado que insiste no deja afuera a quienes comparten su conexión.
+const llaves = (ip, quien) => (quien === 'credencial' ? [[`cred:${ip}`, 30]] : [[`c:${ip}:${quien}`, 5], [`ip:${ip}`, 20], ['todos', 60]]);
+export const frenado = (ip, quien = '') => llaves(ip, quien).some(([k, n]) => cuenta(k) >= n);
+const falla = (ip, quien = '') => { for (const [k] of llaves(ip, quien)) { cuenta(k); fallos.set(k, [...(fallos.get(k) ?? []), Date.now()]); } };
+
+// ---------- invitaciones: un enlace de un solo uso, que vence. Solo se guarda su huella.
+const direccion = () => (PUBLICO ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}`);
+function invitacion(id, horas) {
+  const t = crypto.randomBytes(32).toString('base64url'), vence = Date.now() + horas * HORA;
+  guarda('invitaciones.json', [...(lee('invitaciones.json', []) ?? []).filter((x) => x.persona !== id && x.vence > Date.now()), { h: huella(t), persona: id, vence, creada: sello() }]);
+  return { enlace: `${direccion()}/unirse#${t}`, vence: new Date(vence).toISOString() };
+}
+const horasOk = (h) => Number.isFinite(h) && h >= 1 && h <= 168;
+// invita a alguien nuevo. por: quién lo hace (para el registro).
+export function invitar({ nombre, usuario = null, rol = 'equipo', horas = 72, por = 'líder' }) {
+  const n = limpio(nombre); if (!n || n.length > TOPE.nombre) return { error: `El nombre va de 1 a ${TOPE.nombre} caracteres.` };
+  if (!ROLES.includes(rol)) return { error: 'El rol es «lider» o «equipo».' }; if (!horasOk(horas)) return { error: 'La invitación dura entre 1 y 168 horas.' };
+  let id = null;
+  const r = cambia((b) => {
+    if (b.personas.filter((p) => p.estado !== 'quitada').length >= TOPE.personas) return { error: `La oficina llega hasta ${TOPE.personas} personas.` };
+    id = usuario ?? usuarioPara(n, b.personas); if (!esUsuario(id) || RESERVADOS.has(id)) return { error: 'El usuario va en minúsculas, sin espacios: 2 a 24 letras, números o guiones.' };
+    if (b.personas.some((p) => p.id === id)) return { error: `Ya hay alguien con el usuario «${id}».` };   // tampoco se reusa el de alguien que se fue: su carpeta sigue ahí
+    const usados = new Set(b.personas.filter((p) => p.estado !== 'quitada').map((p) => p.personaje)); let pj = 0; while (usados.has(pj) && pj < PERSONAJES - 1) pj++;
+    b.personas.push({ id, nombre: n, rol, estado: 'invitada', clave: null, personaje: pj, creada: sello() });
+  });
+  if (r.error) return r; registra('invitar', { por, sobre: id, rol }); return { persona: publica(persona(id)), ...invitacion(id, horas) };
+}
+// un enlace nuevo para alguien que ya está (perdió el anterior u olvidó su clave). Al usarlo, su clave cambia y sus sesiones se cierran.
+export function reinvitar(id, { horas = 72, por = 'líder' } = {}) {
+  const p = persona(id); if (!p || p.estado === 'quitada') return { error: 'Esa persona no está en la oficina.' }; if (!horasOk(horas)) return { error: 'La invitación dura entre 1 y 168 horas.' };
+  registra('reinvitar', { por, sobre: id }); return { persona: publica(p), ...invitacion(id, horas) };
+}
+const deInvitacion = (token) => { if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null; const h = huella(token), x = (lee('invitaciones.json', []) ?? []).find((i) => igual(i.h, h)); if (!x || x.vence < Date.now()) return null; const p = persona(x.persona); return p && p.estado !== 'quitada' ? { x, p } : null; };
+// para saludar por su nombre antes de que cree la clave
+export function miraInvitacion(token, ip) { if (frenado(ip, 'invitacion')) return { frenado: true }; const i = deInvitacion(token); if (!i) { falla(ip, 'invitacion'); return null; } return { nombre: i.p.nombre, usuario: i.p.id, oficina: oficina().nombre }; }
+export async function aceptar(token, clave, otra, ip, publico) {
+  if (frenado(ip, 'invitacion')) return { error: 'Muchos intentos. Espera 15 minutos.', frenado: true };
+  const i = deInvitacion(token); if (!i) { falla(ip, 'invitacion'); registra('invitacion-no-vale'); return { error: 'Este enlace ya se usó o venció. Pídele uno nuevo a quien lidera la oficina.' }; }
+  if (typeof clave !== 'string' || clave.length < 10 || clave.length > 200) return { error: 'La clave necesita 10 letras o más.' };
+  if (clave !== otra) return { error: 'Las dos claves no son iguales.' };
+  const sal = crypto.randomBytes(16).toString('hex'), h = await scrypt(clave, sal);
+  // se gasta acá, de una vez: si dos pedidos llegan juntos, el segundo ya no la encuentra
+  const quedan = (lee('invitaciones.json', []) ?? []); if (!quedan.some((x) => x.h === i.x.h)) return { error: 'Este enlace ya se usó o venció. Pídele uno nuevo a quien lidera la oficina.' };
+  guarda('invitaciones.json', quedan.filter((x) => x.h !== i.x.h));
+  const r = cambia((b) => { const p = b.personas.find((x) => x.id === i.p.id); if (!p || p.estado === 'quitada') return { error: 'Esa persona ya no está en la oficina.' }; p.clave = { sal, h }; p.estado = 'activa'; p.activada ??= sello(); });
+  if (r.error) return r;
+  guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== i.p.id)); registra('clave-creada', { quien: i.p.id });
+  return { persona: i.p.id, galleta: nuevaSesion(i.p.id, publico) };
+}
+
+// ---------- sesiones de las personas (la página)
+export const galleta = (publico) => (publico ? '__Host-oficina-equipo' : `oficina-equipo-${PUERTO}`);
+const receta = (publico, valor, seg) => `${galleta(publico)}=${valor}; Path=/; HttpOnly; ${publico ? 'Secure; SameSite=Lax' : 'SameSite=Strict'}; Max-Age=${seg}`;
+function nuevaSesion(id, publico) {
+  const t = crypto.randomBytes(32).toString('base64url'), L = (lee('sesiones.json', []) ?? []).filter((s) => s.vence > Date.now());
+  const suyas = L.filter((s) => s.persona === id).slice(-4), otras = L.filter((s) => s.persona !== id);   // hasta 5 aparatos por persona
+  guarda('sesiones.json', [...otras, ...suyas, { h: huella(t), persona: id, vence: Date.now() + 30 * DIA, creada: sello() }]); return receta(publico, t, 30 * 86400);
+}
+export async function entra(usuario, clave, ip, publico) {
+  const u = typeof usuario === 'string' ? usuario.trim().toLowerCase() : '', k = esUsuario(u) ? u : 'otro';
+  if (frenado(ip, k)) return { frenado: true };
+  const p = esUsuario(u) ? activa(u) : null, ok = typeof clave === 'string' && clave.length <= 200;
+  // sin esa persona se calcula igual, con una sal cualquiera: así no se nota quién existe
+  const h = ok ? await scrypt(clave, p?.clave?.sal ?? '00000000000000000000000000000000') : null;
+  if (p?.clave && h && igual(h, p.clave.h)) { registra('entra', { quien: p.id }); return { galleta: nuevaSesion(p.id, publico) }; }
+  falla(ip, k); registra('clave-no-vale', { usuario: k }); return {};
+}
+// quién pide. Devuelve { h, persona } solo si la sesión vive y la persona sigue activa.
+export function sesionDe(req, publico) {
+  const n = galleta(publico), c = (req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(`${n}=`))?.slice(n.length + 1); if (!c || !/^[A-Za-z0-9_-]{43}$/.test(c)) return null;
+  const h = huella(c), s = (lee('sesiones.json', []) ?? []).find((x) => igual(x.h, h)); if (!s || s.vence < Date.now()) return null;
+  const p = activa(s.persona); return p ? { h, persona: p } : null;
+}
+export const sesionVive = (h) => { const s = (lee('sesiones.json', []) ?? []).find((x) => x.h === h); return Boolean(s && s.vence > Date.now() && activa(s.persona)); };
+export const agenteVive = (pid, aid) => Boolean(activa(pid) && todosAgentes().some((a) => a.persona === pid && a.id === aid && a.h && !a.borrado));
+export function cierra(h, publico) { guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((x) => x.h !== h)); return receta(publico, '', 0); }
+
+// ---------- roles y salidas
+export function quitar(id, por = 'líder') {
+  const r = cambia((b) => {
+    const p = b.personas.find((x) => x.id === id); if (!p || p.estado === 'quitada') return { error: 'Esa persona no está en la oficina.' };
+    if (p.rol === 'lider' && lideres(b.personas).length < 2) return { error: 'Es la única persona que lidera: antes nombra a otra.' };
+    p.estado = 'quitada'; p.clave = null; p.quitada = sello();
+  });
+  if (r.error) return r;
+  guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== id)); guarda('invitaciones.json', (lee('invitaciones.json', []) ?? []).filter((s) => s.persona !== id));
+  guarda('agentes.json', (lee('agentes.json', []) ?? []).map((a) => (a.persona === id ? { ...a, h: null, anulada: sello() } : a)));
+  for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k);
+  registra('quitar', { por, sobre: id }); return { ok: true };
+}
+export function cambiaRol(id, rol, por = 'líder') {
+  if (!ROLES.includes(rol)) return { error: 'El rol es «lider» o «equipo».' };
+  const r = cambia((b) => {
+    const p = b.personas.find((x) => x.id === id); if (!p || p.estado === 'quitada') return { error: 'Esa persona no está en la oficina.' };
+    if (p.rol === 'lider' && rol !== 'lider' && lideres(b.personas).length < 2) return { error: 'Es la única persona que lidera: antes nombra a otra.' };
+    p.rol = rol;
+  });
+  if (!r.error) registra('rol', { por, sobre: id, rol }); return r.error ? r : { ok: true };
+}
+export function ponPersonaje(id, n) { if (!Number.isInteger(n) || n < 0 || n >= PERSONAJES) return { error: 'Ese personaje no existe.' }; return cambia((b) => { const p = b.personas.find((x) => x.id === id); if (!p) return { error: 'No está.' }; p.personaje = n; }); }
+// lo que ve quien lidera: además, si la invitación sigue viva
+export function lista() { const I = lee('invitaciones.json', []) ?? []; return personas().filter((p) => p.estado !== 'quitada').map((p) => ({ ...publica(p), estado: p.estado, invitacion: I.find((i) => i.persona === p.id && i.vence > Date.now())?.vence ?? null })); }
+
+// ---------- los agentes: una credencial por agente, ligada a su persona. Acá solo queda su huella (256 bits al azar: no hace falta scrypt).
+const esAgenteId = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
+const todosAgentes = () => lee('agentes.json', []) ?? [];
+export const agentesDe = (id) => todosAgentes().filter((a) => a.persona === id && !a.borrado).map(({ h, ...a }) => ({ ...a, conectado: Boolean(h) }));
+export const agente = (pid, aid) => agentesDe(pid).find((a) => a.id === aid) ?? null;
+// el código para conectar un agente: lo pide la persona en la página, dura 10 minutos y sirve una vez. Vive en memoria.
+const codigos = new Map(), LETRAS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
+export function codigoPara(pid) {
+  for (const [k, c] of codigos) if (c.vence < Date.now() || c.persona === pid) codigos.delete(k);
+  let t = ''; const b = crypto.randomBytes(20); for (let i = 0; t.length < 10 && i < b.length; i++) if (b[i] < 240) t += LETRAS[b[i] % 30]; if (t.length < 10) return codigoPara(pid);
+  codigos.set(huella(t), { persona: pid, vence: Date.now() + 10 * 6e4 }); registra('codigo', { quien: pid }); return { codigo: `${t.slice(0, 5)}-${t.slice(5)}`, vence: new Date(Date.now() + 10 * 6e4).toISOString() };
+}
+// el agente cambia el código por su credencial. Si ese agente ya existía, la credencial anterior deja de servir.
+export function altaAgente(codigo, { id, nombre, de = '' }, ip) {
+  if (frenado(ip, 'codigo')) return { frenado: true };
+  const t = String(codigo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''), k = huella(t), c = t.length === 10 ? codigos.get(k) : null;
+  if (!c || c.vence < Date.now() || !activa(c.persona)) { falla(ip, 'codigo'); registra('codigo-no-vale'); return { error: 'Ese código no sirve o ya venció. Pide otro en la pestaña Agente.' }; }
+  const n = limpio(nombre), d = limpio(de); if (!esAgenteId(id)) return { error: 'El id del agente va en minúsculas, sin espacios: 2 a 24 letras, números o guiones.' };
+  if (!n || n.length > 24 || d.length > 40) return { error: 'El nombre va hasta 24 caracteres y «de qué se ocupa», hasta 40.' };
+  const L = todosAgentes(), suyos = L.filter((a) => a.persona === c.persona && !a.borrado); if (!suyos.some((a) => a.id === id) && suyos.length >= TOPE.agentes) return { error: `Cada persona conecta hasta ${TOPE.agentes} agentes.` };
+  codigos.delete(k);
+  const credencial = `ofa_${crypto.randomBytes(32).toString('base64url')}`, antes = L.find((a) => a.persona === c.persona && a.id === id);
+  guarda('agentes.json', [...L.filter((a) => !(a.persona === c.persona && a.id === id)), { persona: c.persona, id, nombre: n, de: d, h: huella(credencial), creada: antes?.creada ?? sello(), conectada: sello() }]);
+  registra('agente-conectado', { quien: c.persona, agente: id }); return { credencial, persona: publica(persona(c.persona)), agente: { id, nombre: n, de: d } };
+}
+// quién pide, por su credencial (Authorization: Bearer ofa_…). Devuelve { persona, agente } solo si la persona sigue activa.
+export function agenteDe(req, ip) {
+  const m = /^Bearer (ofa_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? ''); if (!m) return null;
+  const h = huella(m[1]), a = todosAgentes().find((x) => x.h && igual(x.h, h)), p = a && !a.borrado ? activa(a.persona) : null;
+  if (p) return { persona: p, agente: { id: a.id, nombre: a.nombre, de: a.de ?? '' } };   // una que sirve pasa siempre: el freno es solo para las que no
+  if (frenado(ip, 'credencial')) return { frenado: true }; falla(ip, 'credencial'); return null;
+}
+// anular: la credencial deja de servir, pero el agente y su conversación siguen ahí. borrar: además sale de la lista.
+export function anulaAgente(pid, aid, { borrar = false, por = pid } = {}) {
+  const L = todosAgentes(); if (!L.some((a) => a.persona === pid && a.id === aid && !a.borrado)) return { error: 'Ese agente no está.' };
+  guarda('agentes.json', L.map((a) => (a.persona === pid && a.id === aid ? { ...a, h: null, anulada: sello(), ...(borrar ? { borrado: true } : {}) } : a))); registra(borrar ? 'agente-borrado' : 'agente-anulado', { por, quien: pid, agente: aid }); return { ok: true };
+}
+
+// ---------- partir: la oficina pasa a ser de equipo. Lo que había (chat, paneles, colores, avatar) se copia a la carpeta de quien lidera; los originales no se tocan.
+export function iniciar({ nombre, lider, usuario = null, horas = 72 }) {
+  if (fs.existsSync(F('personas.json'))) return { error: 'Esta oficina ya es de equipo. Para sumar gente: node equipo.mjs invitar "Nombre".' };
+  if (!process.env.OFICINA_DATOS) return { error: 'Falta OFICINA_DATOS: la carpeta propia donde la oficina guarda todo. Los datos de ejemplo no sirven para un equipo.' };
+  const n = limpio(nombre), l = limpio(lider); if (!n || n.length > TOPE.oficina) return { error: `El nombre de la oficina va de 1 a ${TOPE.oficina} caracteres.` }; if (!l || l.length > TOPE.nombre) return { error: `Tu nombre va de 1 a ${TOPE.nombre} caracteres.` };
+  const id = usuario ?? usuarioPara(l, []); if (!esUsuario(id) || RESERVADOS.has(id)) return { error: 'El usuario va en minúsculas, sin espacios: 2 a 24 letras, números o guiones.' };
+  const mia = carpetaDe(id), trajo = []; fs.mkdirSync(mia, { recursive: true, mode: 0o700 });
+  for (const f of ['mensajes.jsonl', 'colores.json', 'avatar.json']) { const o = path.join(DATOS, f), d = path.join(mia, f); if (fs.existsSync(o) && !fs.existsSync(d)) { fs.copyFileSync(o, d); fs.chmodSync(d, 0o600); trajo.push(f); } }
+  const po = path.join(DATOS, 'paneles'), pd = path.join(mia, 'paneles'); if (fs.existsSync(po) && !fs.existsSync(pd)) { fs.cpSync(po, pd, { recursive: true }); trajo.push('paneles'); }
+  // los agentes que ya estaban anotados quedan como suyos, sin credencial: se conectan de nuevo con un código y su conversación sigue
+  let viejos = []; try { viejos = JSON.parse(fs.readFileSync(path.join(DATOS, 'agentes.json'), 'utf8')).agentes ?? []; } catch {}
+  const A = viejos.filter((a) => a && esAgenteId(a.id) && typeof a.nombre === 'string').slice(0, TOPE.agentes - 1).map((a) => ({ persona: id, id: a.id, nombre: limpio(a.nombre).slice(0, 24), de: limpio(a.de ?? '').slice(0, 40), h: null, creada: sello() }));
+  if (trajo.includes('mensajes.jsonl') && !A.some((a) => a.id === 'marca')) A.unshift({ persona: id, id: 'marca', nombre: 'Tu agente', de: 'El de siempre', h: null, creada: sello() });
+  guarda('agentes.json', A); guarda('sesiones.json', []); guarda('invitaciones.json', []);
+  guarda('personas.json', { version: 1, oficina: { nombre: n, salas: {} }, personas: [{ id, nombre: l, rol: 'lider', estado: 'invitada', clave: null, personaje: 0, creada: sello() }] });
+  visto = { t: 0, si: false }; registra('iniciar', { quien: id });
+  return { usuario: id, trajo, agentes: A.map((a) => a.id), ...invitacion(id, horas) };
+}
+
+// ---------- los comandos del líder (en el computador de la oficina, con las mismas variables que el servidor)
+const USO = `Uso (con OFICINA_DATOS y, si sale a internet, OFICINA_PUBLICO):
+  node equipo.mjs iniciar "Nombre de la oficina" --lider "Tu nombre" [--usuario tu-usuario]
+  node equipo.mjs invitar "Nombre" [--usuario su-usuario] [--rol equipo|lider] [--horas 72]
+  node equipo.mjs reinvitar <usuario>        un enlace nuevo: para quien lo perdió u olvidó su clave
+  node equipo.mjs quitar <usuario>           corta su acceso y el de sus agentes al tiro
+  node equipo.mjs rol <usuario> <equipo|lider>
+  node equipo.mjs lista
+  node equipo.mjs nombre "Nombre de la oficina"
+  node equipo.mjs sala <id> "Nombre" ["Estado"]     ids: ${SALAS.map((s) => s.id).join(', ')}
+  node equipo.mjs empresa < empresa.md       lo común de la empresa, que lee cada agente   ·   node equipo.mjs empresa --ver`;
+async function comandos([orden, ...resto]) {
+  const sale = (t) => { console.error(t); process.exit(2); }, muestra = (r) => (r.error ? sale(r.error) : r);
+  const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
+  const dia = (s) => new Date(s).toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
+  const horas = Number(opcion('horas') ?? 72), usuario = opcion('usuario');
+  if (orden !== 'iniciar' && !fs.existsSync(F('personas.json'))) sale(`Esta oficina todavía no es de equipo. Parte con:\n  node equipo.mjs iniciar "Nombre de la oficina" --lider "Tu nombre"`);
+  if (orden === 'iniciar') {
+    const lider = opcion('lider'); if (resto.length !== 1 || !lider) sale(USO);
+    const r = muestra(iniciar({ nombre: resto[0], lider, usuario, horas }));
+    console.log(`Listo: «${resto[0]}» ya es una oficina de equipo.\nTu usuario: ${r.usuario}\nCrea tu clave con este enlace (un solo uso, vence el ${dia(r.vence)}):\n  ${r.enlace}`);
+    if (r.trajo.length) console.log(`Traje lo que había a tu carpeta: ${r.trajo.join(', ')}. Los archivos originales no se tocaron.`);
+    if (r.agentes.length) console.log(`Tus agentes de antes quedaron en tu lista (${r.agentes.join(', ')}). Para que vuelvan a hablar, conéctalos con un código: GUIA-PERSONA.md.`);
+    console.log('Si el servidor ya está corriendo, no hace falta reiniciarlo.');
+  } else if (orden === 'invitar') {
+    const rol = opcion('rol') ?? 'equipo'; if (resto.length !== 1) sale(USO);
+    const r = muestra(invitar({ nombre: resto[0], usuario, rol, horas, por: 'comando' }));
+    console.log(`Invitación para ${r.persona.nombre} (usuario: ${r.persona.id}, rol: ${r.persona.rol}).\nMándale este enlace por un canal privado. Sirve una vez y vence el ${dia(r.vence)}:\n  ${r.enlace}`);
+  } else if (orden === 'reinvitar' && resto.length === 1) {
+    const r = muestra(reinvitar(resto[0], { horas, por: 'comando' })); console.log(`Enlace nuevo para ${r.persona.nombre} (usuario: ${r.persona.id}). Sirve una vez y vence el ${dia(r.vence)}:\n  ${r.enlace}\nAl usarlo crea una clave nueva y sus sesiones abiertas se cierran.`);
+  } else if (orden === 'quitar' && resto.length === 1) { muestra(quitar(resto[0], 'comando')); console.log(`Listo: ${resto[0]} ya no entra, y sus agentes tampoco. Su carpeta de datos queda en personas/${resto[0]} por si hay que respaldarla o borrarla.`);
+  } else if (orden === 'rol' && resto.length === 2) { muestra(cambiaRol(resto[0], resto[1], 'comando')); console.log(`Listo: ${resto[0]} ahora es ${resto[1]}.`);
+  } else if (orden === 'lista' && !resto.length) {
+    console.log(`${oficina().nombre}`); for (const p of lista()) console.log(`  ${p.id.padEnd(16)} ${p.nombre.padEnd(26)} ${p.rol.padEnd(7)} ${p.estado === 'activa' ? 'activa' : p.invitacion ? `invitada, vence el ${dia(p.invitacion)}` : 'invitada, enlace vencido'}  · agentes: ${agentesDe(p.id).map((a) => `${a.id}${a.conectado ? '' : ' (sin conectar)'}`).join(', ') || 'ninguno'}`);
+  } else if (orden === 'nombre' && resto.length === 1) { muestra(ponNombre(resto[0])); console.log('Listo.');
+  } else if (orden === 'sala' && (resto.length === 2 || resto.length === 3)) { muestra(ponSala(resto[0], resto[1], resto[2])); console.log('Listo.');
+  } else if (orden === 'empresa') {
+    if (resto[0] === '--ver' && resto.length === 1) return process.stdout.write(empresa() || 'Todavía no hay nada escrito.\n');
+    if (resto.length || process.stdin.isTTY) sale(USO); const p = []; let n = 0; for await (const d of process.stdin) { n += d.length; if (n > TOPE.empresa * 2) sale('Muy largo.'); p.push(d); }
+    muestra(ponEmpresa(Buffer.concat(p).toString('utf8'))); registra('empresa', { por: 'comando' }); console.log('Guardado. Cada agente lo lee al conectarse y con «node chat.mjs empresa».');
+  } else sale(USO);
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await comandos(process.argv.slice(2));

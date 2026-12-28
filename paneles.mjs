@@ -50,25 +50,26 @@ export function valida(crudo, con) {
   }
   return { panel: { areas } };
 }
-export function guarda(con, panel) {
-  fs.mkdirSync(PANELES, { recursive: true, mode: 0o700 }); const f = path.join(PANELES, `${con}.json`), tmp = `${f}.${process.pid}.tmp`;
+// «dir» (opcional): en la oficina de equipo, la carpeta de paneles de esa persona (personas/<id>/paneles); sin él, la de siempre.
+export function guarda(con, panel, dir = PANELES) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const f = path.join(dir, `${con}.json`), tmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify({ publicado: sello(), ...panel }, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(tmp, f);
 }
 // lo publicado, ya validado de nuevo (un archivo tocado a mano que no pasa se trata como si no hubiera panel)
-export function publicado(con) {
-  let t; try { t = fs.readFileSync(path.join(PANELES, `${con}.json`), 'utf8'); } catch { return null; }
+export function publicado(con, dir = PANELES) {
+  let t; try { t = fs.readFileSync(path.join(dir, `${con}.json`), 'utf8'); } catch { return null; }
   let j; try { j = JSON.parse(t); } catch { return null; } const r = valida(JSON.stringify({ areas: j?.areas }), con); return r.panel ? { publicado: typeof j.publicado === 'string' ? j.publicado : null, ...r.panel } : null;
 }
 
 // ---------- las respuestas: la última de cada card manda, y solo si la card no cambió de texto desde entonces
 export const huella = (c) => crypto.createHash('sha1').update(JSON.stringify([c.titulo, c.detalle ?? '', c.pregunta ?? '', c.opciones ?? []])).digest('hex').slice(0, 12);
-export function respuestas(con) {
-  const m = new Map(); let t = ''; try { t = fs.readFileSync(RESPUESTAS, 'utf8'); } catch {}
+export function respuestas(con, dir = PANELES) {
+  const m = new Map(); let t = ''; try { t = fs.readFileSync(path.join(dir, 'respuestas.jsonl'), 'utf8'); } catch {}
   for (const l of t.split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; } if (o?.con === con && typeof o.card === 'string') m.set(o.card, o); }
   return m;
 }
-export function anota(linea) {
-  fs.mkdirSync(PANELES, { recursive: true, mode: 0o700 }); const fd = fs.openSync(RESPUESTAS, 'a', 0o600);
+export function anota(linea, dir = PANELES) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const fd = fs.openSync(path.join(dir, 'respuestas.jsonl'), 'a', 0o600);
   try { if (fs.fstatSync(fd).mode & 0o077) fs.fchmodSync(fd, 0o600); fs.writeSync(fd, `${JSON.stringify(linea)}\n`); } finally { fs.closeSync(fd); }
 }
 const corta = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };

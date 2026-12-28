@@ -15,19 +15,20 @@ export function sello(f = new Date()) { const m = -f.getTimezoneOffset(), dd = (
 // deja los saltos de línea; saca lo que no se ve (controles y marcas que dan vuelta el texto)
 export const limpio = (t) => String(t).toWellFormed().replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
 
-let cache = { k: null, v: null };
-export function lee() {
-  let s; try { s = fs.statSync(ARCHIVO); } catch (e) { if (e.code === 'ENOENT') return { total: 0, mensajes: [], vistos: [] }; throw e; }
-  const k = `${s.ino}:${s.size}:${s.mtimeMs}`; if (cache.k === k) return cache.v;
-  const L = fs.readFileSync(ARCHIVO, 'utf8').split('\n'); L.pop();   // lo que no termina en salto de línea todavía se está escribiendo
+// «archivo» (opcional): en la oficina de equipo cada persona tiene el suyo (personas/<id>/mensajes.jsonl); sin él, el de siempre.
+const cache = new Map();
+export function lee(archivo = ARCHIVO) {
+  let s; try { s = fs.statSync(archivo); } catch (e) { if (e.code === 'ENOENT') return { total: 0, mensajes: [], vistos: [] }; throw e; }
+  const k = `${s.ino}:${s.size}:${s.mtimeMs}`, c = cache.get(archivo); if (c?.k === k) return c.v;
+  const L = fs.readFileSync(archivo, 'utf8').split('\n'); L.pop();   // lo que no termina en salto de línea todavía se está escribiendo
   const mensajes = new Map(), vistos = [];
   L.forEach((l, i) => { let o; try { o = JSON.parse(l); } catch { return; } if (!o || typeof o.id !== 'string') return;
     if (typeof o.visto === 'string') { const m = mensajes.get(o.id); if (m && !m.visto) { m.visto = o.visto; vistos.push({ n: i + 1, id: o.id, visto: o.visto }); } }
     else if (typeof o.texto === 'string' && ['dueno', 'agente'].includes(o.de) && typeof o.cuando === 'string' && !mensajes.has(o.id)) mensajes.set(o.id, { n: i + 1, id: o.id, cuando: o.cuando, de: o.de, firma: String(o.firma ?? ''), texto: o.texto, visto: null, con: esCon(o.con) ? o.con : CON, ...(esCard(o.card) ? { card: { id: o.card.id, area: o.card.area, etiqueta: o.card.etiqueta } } : {}) }); });
-  const v = { total: L.length, mensajes: [...mensajes.values()], vistos }; cache = { k, v }; return v;
+  const v = { total: L.length, mensajes: [...mensajes.values()], vistos }; if (cache.size > 200) cache.clear(); cache.set(archivo, { k, v }); return v;
 }
-export function agrega(o) {
-  fs.mkdirSync(DIR, { recursive: true }); const fd = fs.openSync(ARCHIVO, 'a+', 0o600);
+export function agrega(o, archivo = ARCHIVO) {
+  fs.mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 }); const fd = fs.openSync(archivo, 'a+', 0o600);
   try {
     const { size, mode } = fs.fstatSync(fd); if (mode & 0o077) fs.fchmodSync(fd, 0o600);
     let antes = ''; if (size) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 10) antes = '\n'; }   // si un corte dejó una línea a medias, no se pega a la nueva
@@ -35,14 +36,14 @@ export function agrega(o) {
   } finally { fs.closeSync(fd); }
 }
 // lo que hay después de la línea «desde». Si el archivo es más corto que eso, se reinició: va todo de nuevo.
-export function nuevos(desde, con = CON) {
-  const v = lee(), reinicia = desde > v.total, d = reinicia ? 0 : desde, M = v.mensajes.filter((m) => m.n > d && m.con === con), suyos = new Set(v.mensajes.filter((m) => m.con === con).map((m) => m.id));
+export function nuevos(desde, con = CON, archivo = ARCHIVO) {
+  const v = lee(archivo), reinicia = desde > v.total, d = reinicia ? 0 : desde, M = v.mensajes.filter((m) => m.n > d && m.con === con), suyos = new Set(v.mensajes.filter((m) => m.con === con).map((m) => m.id));
   return { hasta: v.total, reinicia, antiguos: Math.max(0, M.length - ULTIMOS), mensajes: M.slice(-ULTIMOS), vistos: Object.fromEntries(v.vistos.filter((x) => x.n > d && suyos.has(x.id)).map((x) => [x.id, x.visto])) };
 }
 // guarda uno tuyo (del dueño de la oficina). El mismo id dos veces es un reintento: no se repite.
-export function delDueno(id, texto, con = CON, card = null) {
-  const ya = lee().mensajes.find((m) => m.id === id); if (ya) return ya.de === 'dueno' && ya.texto === texto && ya.con === con ? { mensaje: ya, repetido: true } : { choque: true };
-  agrega({ id, cuando: sello(), de: 'dueno', firma: DUENO, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}) }); return { mensaje: lee().mensajes.find((m) => m.id === id) };
+export function delDueno(id, texto, con = CON, card = null, { archivo = ARCHIVO, firma = DUENO } = {}) {
+  const ya = lee(archivo).mensajes.find((m) => m.id === id); if (ya) return ya.de === 'dueno' && ya.texto === texto && ya.con === con ? { mensaje: ya, repetido: true } : { choque: true };
+  agrega({ id, cuando: sello(), de: 'dueno', firma, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}) }, archivo); return { mensaje: lee(archivo).mensajes.find((m) => m.id === id) };
 }
 
 // ---------- los agentes que se conectan a la oficina. El de la marca está siempre; los demás se anotan con «node chat.mjs conectar».

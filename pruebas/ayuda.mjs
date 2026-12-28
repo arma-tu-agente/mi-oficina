@@ -1,0 +1,75 @@
+// Lo que usan las pruebas: una oficina de verdad en un puerto libre, con sus datos en una carpeta temporal, y navegadores y agentes de mentira.
+//   node --test pruebas/          (PRUEBAS_TMP: dónde dejar las carpetas temporales; si no, la del sistema)
+import { spawn, execFile } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net'; import http from 'node:http'; import { fileURLToPath } from 'node:url';
+export const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+export const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const puertoLibre = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+export const corre = (args, { env = {}, cwd = RAIZ, entrada = null } = {}) => new Promise((ok) => { const h = execFile('node', args, { cwd, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env }, timeout: 120000 }, (e, salida, error) => ok({ codigo: e ? e.code ?? 1 : 0, salida, error })); if (entrada != null) h.stdin.end(entrada); else h.stdin.end(); });
+
+// una oficina corriendo. publico: el dominio (para probar lo que llega «de internet»: se le habla con http.request y la cabecera Host)
+export async function oficina({ publico = '', datos = null } = {}) {
+  const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), 'oficina-prueba-')), puerto = await puertoLibre(), dir = datos ?? path.join(tmp, 'datos');
+  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(tmp, 'fuentes'), { recursive: true });
+  const env = { OFICINA_DATOS: dir, OFICINA_FUENTES: path.join(tmp, 'fuentes'), OFICINA_PUERTO: String(puerto), OFICINA_PUBLICO: publico, OFICINA_DUENO: 'Dueña de Prueba' };
+  const o = { tmp, datos: dir, puerto, env, base: `http://127.0.0.1:${puerto}`, publico, registro: '', hijo: null };
+  o.equipo = (...args) => corre(['equipo.mjs', ...args], { env });
+  o.prende = async () => {
+    o.hijo = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    o.hijo.stdout.on('data', (d) => { o.registro += d; }); o.hijo.stderr.on('data', (d) => { o.registro += d; });
+    for (let i = 0; i < 100 && !o.registro.includes('PID'); i++) await dormir(50); if (!o.registro.includes('PID')) throw new Error(`la oficina no partió: ${o.registro}`);
+  };
+  o.apaga = async () => { if (o.hijo) { o.hijo.kill(); await new Promise((ok) => o.hijo.once('exit', ok)); o.hijo = null; } };
+  o.borra = async () => { await o.apaga(); fs.rmSync(tmp, { recursive: true, force: true }); };
+  o.enlace = (salida) => /https?:\/\/\S+\/unirse#(\S+)/.exec(salida)?.[1];
+  return o;
+}
+// una oficina de equipo ya partida, con quien lidera adentro
+export async function oficinaDeEquipo(op = {}) {
+  const o = await oficina(op), r = await o.equipo('iniciar', 'Pastelería Ficticia', '--lider', 'Marta Ficticia'); if (r.codigo) throw new Error(r.error);
+  await o.prende(); o.marta = navegador(o); const e = await o.marta.unirse(o.enlace(r.salida), 'clave-de-marta-1'); if (e.status !== 303) throw new Error(`la líder no pudo entrar: ${e.status}`); return o;
+}
+
+// ---------- un navegador de mentira: guarda su cookie y manda el origen, como uno de verdad
+export function navegador(o) {
+  const origen = o.publico ? `https://${o.publico}` : o.base, n = { galleta: '', puesta: '' };
+  // a la oficina «pública» se le habla como lo haría el túnel: Host con el dominio y la dirección de quien llama
+  const pide = (ruta, { metodo = 'GET', cabeceras = {}, cuerpo = null } = {}) => new Promise((ok, mal) => {
+    const r = http.request({ host: '127.0.0.1', port: o.puerto, path: ruta, method: metodo, headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': n.ip ?? '203.0.113.7', 'x-forwarded-proto': 'https' } : {}), ...(n.galleta ? { Cookie: n.galleta } : {}), ...(cuerpo != null ? { 'Content-Length': Buffer.byteLength(cuerpo) } : {}), ...cabeceras } }, (res) => {
+      const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => { const texto = Buffer.concat(p).toString('utf8'); let json = null; try { json = JSON.parse(texto); } catch {} const sc = res.headers['set-cookie']?.[0]; if (sc) { n.puesta = sc; n.galleta = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0]; } ok({ status: res.statusCode, cabeceras: res.headers, texto, json }); });
+    }); r.on('error', mal); if (cuerpo != null) r.write(cuerpo); r.end();
+  });
+  n.pide = pide; n.get = (ruta, cabeceras) => pide(ruta, { cabeceras });
+  n.post = (ruta, d, cabeceras = {}) => pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', Origin: origen, ...cabeceras }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) });
+  n.form = (ruta, campos, cabeceras = {}) => pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origen, ...cabeceras }, cuerpo: new URLSearchParams(campos).toString() });
+  n.unirse = (token, clave) => n.form('/unirse', { token, clave, otra: clave });
+  n.entra = (usuario, clave) => n.form('/entrar', { usuario, clave });
+  // el flujo en vivo: junta los eventos que van llegando
+  n.vivo = () => new Promise((ok, mal) => {
+    const v = { eventos: [], cerrado: false, crudo: '' };
+    const r = http.request({ host: '127.0.0.1', port: o.puerto, path: '/api/vivo', headers: { ...(o.publico ? { Host: o.publico, 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-proto': 'https' } : {}), Cookie: n.galleta, Accept: 'text/event-stream' } }, (res) => {
+      v.status = res.statusCode; let resto = '';
+      res.on('data', (d) => { v.crudo += d; resto += d; let i; while ((i = resto.indexOf('\n\n')) >= 0) { const b = resto.slice(0, i); resto = resto.slice(i + 2); const tipo = /^event: (.+)$/m.exec(b)?.[1], data = /^data: (.+)$/m.exec(b)?.[1]; if (tipo) v.eventos.push({ tipo, datos: data ? JSON.parse(data) : null }); } });
+      res.on('close', () => { v.cerrado = true; }); res.on('error', () => { v.cerrado = true; }); ok(v);
+    }); r.on('error', mal); r.end(); v.corta = () => r.destroy();
+  });
+  return n;
+}
+// invita a alguien y lo deja adentro, con su navegador
+export async function suma(o, nombre, clave, rol = 'equipo') {
+  const r = await o.marta.post('/api/equipo/invitar', { nombre, rol }); if (r.status !== 200) throw new Error(`no se pudo invitar: ${r.texto}`);
+  const n = navegador(o), token = r.json.enlace.split('#')[1], e = await n.unirse(token, clave); if (e.status !== 303) throw new Error(`no pudo unirse: ${e.status} ${e.texto}`);
+  n.usuario = r.json.persona.id; n.enlace = r.json.enlace; n.token = token; return n;
+}
+// ---------- un agente de mentira: habla con su credencial, sin cookie y sin origen
+export async function agente(o, nav, id = 'mi-agente', nombre = 'Agente') {
+  const c = await nav.post('/api/agentes/codigo', {}); if (c.status !== 200) throw new Error(`sin código: ${c.texto}`);
+  const a = await navegador(o).pide('/api/agente/alta', { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ codigo: c.json.codigo, id, nombre }) }); if (a.status !== 200) throw new Error(`sin credencial: ${a.texto}`);
+  return conCredencial(o, a.json.credencial, { codigo: c.json.codigo, id });
+}
+export function conCredencial(o, credencial, mas = {}) {
+  const n = navegador(o), A = { Authorization: `Bearer ${credencial}` };
+  return { credencial, ...mas, get: (ruta) => n.pide(ruta, { cabeceras: A }), post: (ruta, d, cab = {}) => n.pide(ruta, { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json', ...A, ...cab }, cuerpo: typeof d === 'string' ? d : JSON.stringify(d) }) };
+}
+export const uuid = () => crypto.randomUUID();
+// todos los archivos de una carpeta, para buscar lo que no debería estar
+export function archivos(dir) { const L = []; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) L.push(...archivos(f)); else L.push(f); } return L; }

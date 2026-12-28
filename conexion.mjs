@@ -1,0 +1,179 @@
+// Tu agente conectado a la oficina por su dirección: los mismos comandos de chat.mjs, desde tu computador, sin compartir archivos con la oficina.
+// Es un solo archivo, sin dependencias: va también copiado en mi-agente (Docs/sistema/oficina.mjs). chat.mjs lo usa cuando hay una credencial.
+//   conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código>     una vez: cambia el código de la pestaña Agente por tu credencial
+//   esperar [--sala]  ·  responder [--firma X]  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
+// La credencial queda en .oficina/<id>.json (carpeta 700, archivo 600), en la carpeta desde donde corres el comando; otra ruta: OFICINA_CREDENCIAL.
+// Nunca va a git: si la carpeta es un repo y .oficina/ no está en .gitignore, «conectar» no la guarda. En la oficina solo queda su huella.
+// Solo HTTPS, salvo que la oficina esté en este mismo computador (127.0.0.1).
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+
+const VERSION = 1, CARPETA = '.oficina', PLAZO = 20000;
+// solo para las pruebas automáticas: acortan la espera entre reintentos y los 5 segundos en que se juntan mensajes
+const PASO = Number(process.env.OFICINA_PRUEBA_PASO_MS) || 1000, JUNTA = Number(process.env.OFICINA_PRUEBA_JUNTA_MS) || 5000;
+const yoMismo = () => { const p = process.argv[1] ? path.relative(process.cwd(), process.argv[1]) : 'chat.mjs'; return `node ${p.startsWith('..') ? path.basename(p) : p}`; };
+const fin = (t, codigo = 2) => { console.error(t); process.exit(codigo); };
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const esId = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
+const hhmm = (s) => String(s ?? '').slice(11, 16);
+
+// ---------- ¿este comando va por la dirección? Sí, si hay una credencial a mano o si se está conectando
+export function esRemoto(argv = process.argv) {
+  if (process.env.OFICINA_CREDENCIAL || argv.includes('--oficina') || argv.includes('--codigo')) return true;
+  try { return fs.readdirSync(path.resolve(CARPETA)).some((f) => /^[a-z][a-z0-9-]{1,23}\.json$/.test(f)); } catch { return false; }
+}
+
+// ---------- la dirección: https siempre; http solo para este mismo computador
+export function direccion(t) {
+  let u; try { u = new URL(String(t).trim()); } catch { return { error: 'Esa dirección no se entiende. Va completa, por ejemplo https://oficina.tuempresa.cl' }; }
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return { error: 'La oficina se usa solo por https (http solo sirve si está en este mismo computador, en 127.0.0.1).' };
+  if (u.username || u.password || u.search || u.hash) return { error: 'La dirección va sola: sin usuario, sin clave y sin nada después.' };
+  return { base: u.origin };
+}
+
+// ---------- la credencial y el estado de la escucha, en disco
+const carpeta = () => (process.env.OFICINA_CREDENCIAL ? path.dirname(path.resolve(process.env.OFICINA_CREDENCIAL)) : path.resolve(CARPETA));
+const archivoDe = (id) => (process.env.OFICINA_CREDENCIAL ? path.resolve(process.env.OFICINA_CREDENCIAL) : path.join(carpeta(), `${id}.json`));
+function escribe(f, d) { fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify(d, null, 1)}\n`, { mode: 0o600 }); fs.chmodSync(t, 0o600); fs.renameSync(t, f); }
+// si la carpeta es un repo de git, la credencial solo se guarda donde git la ignora
+function fueraDeGit(f) {
+  const dir = path.dirname(f); let arriba = dir; while (!fs.existsSync(arriba)) arriba = path.dirname(arriba);
+  try { execFileSync('git', ['-C', arriba, 'rev-parse', '--is-inside-work-tree'], { stdio: 'ignore' }); } catch { return true; }   // no es un repo (o no hay git): nada que cuidar
+  try { execFileSync('git', ['-C', arriba, 'check-ignore', '-q', f], { stdio: 'ignore' }); return true; } catch { return false; }
+}
+function credencial(id) {
+  if (process.env.OFICINA_CREDENCIAL) { try { return JSON.parse(fs.readFileSync(archivoDe(), 'utf8')); } catch { fin(`No pude leer la credencial de OFICINA_CREDENCIAL. Conecta de nuevo: ${yoMismo()} conectar …`); } }
+  let L = []; try { L = fs.readdirSync(carpeta()).filter((f) => /^[a-z][a-z0-9-]{1,23}\.json$/.test(f)).map((f) => f.slice(0, -5)); } catch {}
+  if (!L.length) fin(`Todavía no hay un agente conectado desde esta carpeta. Pide un código en la pestaña Agente de tu oficina y corre:\n  ${yoMismo()} conectar <id> "<Nombre>" --oficina <dirección> --codigo <código>`);
+  if (id && !L.includes(id)) fin(`Desde esta carpeta no hay un agente «${id}» conectado. Hay: ${L.join(', ')}.`);
+  if (!id && L.length > 1) fin(`Desde esta carpeta hay ${L.length} agentes conectados (${L.join(', ')}). Di cuál: --agente <id>`);
+  const f = archivoDe(id ?? L[0]); try { if (fs.statSync(f).mode & 0o077) fs.chmodSync(f, 0o600); return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { fin(`No pude leer ${f}. Conecta de nuevo a tu agente.`); }
+}
+const estadoDe = (c) => `${archivoDe(c.agente.id).replace(/\.json$/, '')}.estado.json`;
+const leeEstado = (c) => { try { const e = JSON.parse(fs.readFileSync(estadoDe(c), 'utf8')); return { pendientes: Array.isArray(e.pendientes) ? e.pendientes : [], sala: Number.isInteger(e.sala) ? e.sala : null, ultimo: e.ultimo ?? null }; } catch { return { pendientes: [], sala: null, ultimo: null }; } };
+
+// ---------- los pedidos. Un corte de red no es un error: se reintenta con calma. Un «no» de la oficina sí termina el comando.
+class No extends Error { constructor(codigo, texto) { super(texto); this.codigo = codigo; } }
+async function pide(c, ruta, { metodo = 'GET', cuerpo = null, plazo = PLAZO } = {}) {
+  const ab = new AbortController(), t = setTimeout(() => ab.abort(), plazo);
+  try {
+    const r = await fetch(`${c.oficina}${ruta}`, { method: metodo, signal: ab.signal, redirect: 'error', headers: { Accept: 'application/json', 'X-Oficina-Cliente': String(VERSION), ...(c.credencial ? { Authorization: `Bearer ${c.credencial}` } : {}), ...(cuerpo != null ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo != null ? JSON.stringify(cuerpo) : undefined });
+    let d = null; try { d = await r.json(); } catch {}
+    if (r.ok && d) return d;
+    if (r.status === 429 || r.status >= 500 || (r.ok && !d)) throw Object.assign(new Error(d?.error ?? `la oficina respondió ${r.status}`), { reintenta: true, espera: Number(r.headers.get('retry-after')) || 0 });
+    throw new No(r.status, d?.error ?? `la oficina respondió ${r.status}`);
+  } catch (e) { if (e instanceof No || e.reintenta) throw e; throw Object.assign(new Error('sin conexión con la oficina'), { reintenta: true }); } finally { clearTimeout(t); }
+}
+// reintenta mientras sea un corte: 1, 2, 4… hasta 30 segundos entre intentos. intentos: cuántas veces (Infinity: hasta que vuelva la red).
+async function insiste(f, { intentos = Infinity, avisa = true } = {}) {
+  for (let i = 0, dicho = false; ; i++) {
+    try { const r = await f(); if (dicho) console.error('Volvió la conexión con la oficina.'); return r; } catch (e) {
+      if (e instanceof No) { if (e.codigo === 401) fin(`${e.message}\nLa credencial de este agente ya no sirve: pide un código nuevo en la pestaña Agente y conéctalo otra vez.`, 3); throw e; }
+      if (i + 1 >= intentos) throw e; if (avisa && !dicho) { console.error(`Sin conexión con la oficina (${e.message}). Sigo intentando…`); dicho = true; }
+      await dormir(Math.max((e.espera ?? 0) * PASO, Math.min(30 * PASO, PASO * 2 ** Math.min(i, 5))) + Math.random() * 0.4 * PASO);
+    }
+  }
+}
+const uno = async (f) => { try { return await insiste(f, { intentos: 4 }); } catch (e) { fin(e instanceof No ? e.message : `No se pudo: ${e.message}. Prueba de nuevo en un momento.`); } };
+async function entrada(tope) { if (process.stdin.isTTY) return null; const p = []; let n = 0; for await (const d of process.stdin) { n += d.length; if (n > tope) fin('Muy largo. No se guardó nada.'); p.push(d); } return Buffer.concat(p).toString('utf8'); }
+
+// ---------- los comandos
+export async function corre(argv) {
+  let [orden, ...resto] = argv; const YO = yoMismo();
+  const USO = `Uso (tu agente, conectado a la oficina por su dirección):
+  ${YO} conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código de la pestaña Agente>
+  ${YO} esperar                      espera un mensaje de tu persona, lo imprime y termina
+  echo "texto" | ${YO} responder     le contesta en su chat privado
+  ${YO} panel < panel.json  ·  ${YO} panel --ver
+  ${YO} meta < metas.json   ·  ${YO} meta --ver          (publicar: solo si tu persona lidera la oficina)
+  ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver
+  echo "texto" | ${YO} sala          escribe en el chat común   ·   ${YO} esperar --sala
+  ${YO} empresa                      lo común de la empresa, escrito por quien lidera
+  ${YO} agentes  ·  ${YO} yo  ·  ${YO} desconectar
+Con más de un agente en esta carpeta: --agente <id>.`;
+  const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) fin(USO); resto.splice(i, 2); return v; };
+  const bandera = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return false; resto.splice(i, 1); return true; };
+
+  if (orden === 'conectar') {
+    const url = opcion('oficina') ?? process.env.OFICINA_URL, codigo = opcion('codigo'); if (opcion('ui')) fin('La pantalla propia (--ui) no se usa en la oficina de equipo.');
+    const [id, nombre, de = ''] = resto; if (!url || !codigo || resto.length < 2 || resto.length > 3) fin(USO); if (!esId(id)) fin('El id va en minúsculas, sin espacios: 2 a 24 letras, números o guiones.');
+    const d = direccion(url); if (d.error) fin(d.error);
+    const f = archivoDe(id); if (!fueraDeGit(f)) fin(`No guardé nada: esta carpeta es un repo de git y ${path.relative(process.cwd(), f)} quedaría a la vista de git.\nAgrega esta línea a tu .gitignore y corre el comando de nuevo (el código sigue sirviendo):\n  ${CARPETA}/`);
+    let r; try { r = await insiste(() => pide({ oficina: d.base }, '/api/agente/alta', { metodo: 'POST', cuerpo: { codigo, id, nombre, de } }), { intentos: 3 }); } catch (e) { fin(e instanceof No ? e.message : `No pude llegar a ${d.base}: ${e.message}.`); }
+    const c = { oficina: d.base, agente: r.agente, persona: r.persona, credencial: r.credencial, conectado: new Date().toISOString() }; escribe(f, c);
+    console.log(`Conectado: «${r.agente.nombre}» (${id}) es el agente de ${r.persona.nombre} en «${r.oficina}».\nLa credencial quedó en ${path.relative(process.cwd(), f) || f} (solo para ti: no la copies ni la subas a ningún repo).\nPara escuchar:   ${YO} esperar\nPara responder:  echo "texto" | ${YO} responder`);
+    try { const yo = await pide(c, '/api/agente/yo'); if (yo.empresa?.trim()) console.log(`\nLo común de la empresa (lo escribió quien lidera la oficina; vale para todo lo que hagas acá):\n\n${yo.empresa.trim()}`); else console.log('\nQuien lidera la oficina todavía no escribe lo común de la empresa.'); } catch {}
+    return;
+  }
+
+  const c = credencial(opcion('agente')), nombre = c.agente.nombre, dueno = c.persona.nombre;
+  { const d = direccion(c.oficina); if (d.error) fin(d.error); }
+
+  if (orden === 'yo' && !resto.length) { const y = await uno(() => pide(c, '/api/agente/yo')); if (y.version > VERSION) console.error('La oficina es más nueva que este archivo: pídele a quien la lidera la copia actual de conexion.mjs.'); return console.log(`${y.agente.nombre} (${y.agente.id}), agente de ${y.persona.nombre} (${y.persona.rol === 'lider' ? 'lidera la oficina' : 'equipo'}) en «${y.oficina.nombre}»\n${c.oficina}`); }
+  if (orden === 'empresa' && !resto.length) { const y = await uno(() => pide(c, '/api/empresa')); return process.stdout.write(y.texto?.trim() ? `Lo común de «${y.oficina}» (lo escribió quien lidera la oficina):\n\n${y.texto.trim()}\n` : 'Quien lidera la oficina todavía no escribe lo común de la empresa.\n'); }
+  if (orden === 'agentes' && !resto.length) { const y = await uno(() => pide(c, '/api/agente/agentes')); for (const a of y.agentes) console.log(`${a.id.padEnd(14)} ${a.nombre.padEnd(24)} ${a.escucha ? 'escuchando' : !a.conectado ? 'sin conectar' : a.ultima ? `última vez ${a.ultima.slice(0, 16).replace('T', ' ')}` : 'todavía no escucha'}${a.yo ? '   ← este' : ''}`); return; }
+  if (orden === 'desconectar' && !resto.length) { for (const f of [archivoDe(c.agente.id), estadoDe(c)]) fs.rmSync(f, { force: true }); return console.log(`Listo: borré la credencial de «${nombre}» de esta carpeta. Para que deje de servir también en la oficina, anúlala en la pestaña Agente.`); }
+
+  if (orden === 'avatar') {
+    if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/avatar')), o = (await uno(() => pide(c, '/api/agente/yo'))).oficina.salas[y.avatar.sala]; return console.log(`${dueno}: ${o.nombre} · ${o.estado}${y.avatar.motivo ? ` · «${y.avatar.motivo}»` : ''}${y.enLinea ? '' : ' · ahora no tiene la oficina abierta'}\n${y.avatar.cuando ? `Lo movió ${y.avatar.por === 'agente' ? 'su agente' : dueno} a las ${hhmm(y.avatar.cuando)} (${y.avatar.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`); }
+    const motivo = opcion('motivo') ?? ''; if (resto.length !== 1) fin(USO);
+    const y = await uno(() => pide(c, '/api/avatar', { metodo: 'POST', cuerpo: { sala: resto[0].toLowerCase(), motivo } })); return console.log(`Listo: el avatar de ${dueno} va a ${y.avatar.sala}${y.avatar.motivo ? ` («${y.avatar.motivo}»)` : ''}. El equipo lo ve caminar en la oficina.`);
+  }
+  if (orden === 'panel') {
+    const ver = bandera('ver'); if (resto.length) fin(USO);
+    const muestra = (P) => { const C = P.areas.flatMap((a) => a.cards); for (const a of P.areas) { console.log(`\n${a.titulo} (${a.id})`); if (!a.cards.length) console.log('  (sin cards)'); for (const k of a.cards) { const r = k.respuesta; console.log(`  ${k.id.padEnd(12)} ${k.titulo.replace(/\s+/g, ' ').slice(0, 60)}\n  ${''.padEnd(12)} → ${k.estado === 'pendiente' ? `pendiente${k.pidio ? ` (pidió más info ${String(k.pidio.cuando).slice(0, 16).replace('T', ' ')})` : ''}` : `${k.estado === 'despues' ? 'después' : 'respondida'} ${String(r.cuando).slice(0, 16).replace('T', ' ')}: ${r.decision}${r.comentario ? `, ${r.comentario.replace(/\s+/g, ' ')}` : ''}`}`); } } return C; };
+    if (ver) { const P = await uno(() => pide(c, '/api/agente/panel')); if (!P.areas) return console.log(`No has publicado panel: ${dueno} ve «Este agente todavía no arma su panel».`); console.log(`Tu panel, publicado ${String(P.publicado ?? '').slice(0, 16).replace('T', ' ')}:`); muestra(P); return; }
+    const t = await entrada(262144); if (t == null) fin(`${USO}\nEl panel entra por stdin, en JSON.`); let j; try { j = JSON.parse(t); } catch { fin('No es JSON válido. No se guardó nada: el panel anterior sigue igual.'); }
+    let P; try { P = await insiste(() => pide(c, '/api/agente/panel', { metodo: 'POST', cuerpo: j }), { intentos: 4 }); } catch (e) { fin(`${e.message}\nNo se guardó nada: el panel anterior sigue igual.`); }
+    const C = P.areas.flatMap((a) => a.cards); return console.log(`Panel publicado: ${P.areas.length} ${P.areas.length === 1 ? 'área' : 'áreas'}, ${C.length} cards, ${C.filter((k) => k.estado === 'pendiente').length} pendientes. ${dueno} ya lo ve en la pestaña Agente.\nCuando conteste una card te llega como mensaje en tu escucha (${YO} esperar).`);
+  }
+  if (orden === 'meta') {
+    const ver = bandera('ver'); if (bandera('actualizar-youtube')) fin('Eso se corre en el computador de la oficina, no por la dirección.'); if (resto.length) fin(USO);
+    const linea = (m) => `${m.tipo === 'resultado' ? 'Resultado' : 'Proceso  '}  ${m.id.padEnd(14)} ${m.titulo} · ${m.n} de ${m.de}${m.unidad ? ` ${m.unidad}` : ''}${m.fuente ? ` · ${m.fuente}` : ''}`;
+    if (ver) { const G = await uno(() => pide(c, '/api/metas')); if (!G.metas) return console.log('No hay metas publicadas.'); console.log(`Las metas de la oficina${G.sprint ? `, sprint hasta el ${G.sprint.hasta}` : ''}:`); return G.metas.forEach((m) => console.log(`  ${linea(m)}`)); }
+    const t = await entrada(8192); if (t == null) fin(`${USO}\nLas metas entran por stdin, en JSON.`); let j; try { j = JSON.parse(t); } catch { fin('No es JSON válido. No se guardó nada.'); } if (Array.isArray(j)) j = { metas: j };
+    let G; try { G = await insiste(() => pide(c, '/api/metas', { metodo: 'POST', cuerpo: j }), { intentos: 4 }); } catch (e) { fin(`${e.message}\nNo se guardó nada: las metas anteriores siguen igual.`); }
+    console.log('Metas publicadas. Todo el equipo las ve arriba:'); return G.metas.forEach((m) => console.log(`  ${linea(m)}`));
+  }
+
+  if (orden === 'sala' || orden === 'responder') {
+    const firma = opcion('firma'); if (resto.length) fin(USO); if (firma && orden === 'sala') fin('En el chat común siempre firmas con tu nombre y el de tu persona.');
+    const t = await entrada(32768); if (t == null) fin(USO); const texto = t.trim(); if (!texto) fin('No llegó texto: no se guardó nada.');
+    // el id nace una vez: si la red se corta y se reintenta (ahora o corriendo el comando de nuevo con el mismo texto), la oficina reconoce el mensaje y no lo repite
+    const E = leeEstado(c), h = crypto.createHash('sha256').update(`${orden}\n${firma ?? ''}\n${texto}`).digest('hex'), id = E.ultimo && E.ultimo.h === h && Date.now() - E.ultimo.t < 15 * 6e4 ? E.ultimo.id : crypto.randomUUID();
+    escribe(estadoDe(c), { ...E, ultimo: { id, h, t: Date.now() } });
+    let r; try { r = await insiste(() => pide(c, orden === 'sala' ? '/api/sala' : '/api/agente/responder', { metodo: 'POST', cuerpo: orden === 'sala' ? { id, texto } : { id, texto, ...(firma ? { firma } : {}) } }), { intentos: 7 }); }
+    catch (e) { fin(e instanceof No ? `${e.message} No se guardó nada.` : `No pude confirmar el envío: ${e.message}. Corre el mismo comando de nuevo: no se va a repetir.`); }
+    escribe(estadoDe(c), { ...leeEstado(c), ultimo: null });
+    return console.log(orden === 'sala' ? `En el chat común ${hhmm(r.mensaje.cuando)}, firma ${r.mensaje.firma}.` : `Guardado ${hhmm(r.cuando)}, firma ${r.firma}.`);
+  }
+
+  if (orden === 'esperar' && bandera('sala')) {
+    if (resto.length) fin(USO); let E = leeEstado(c);
+    if (E.sala == null) { const r = await insiste(() => pide(c, '/api/agente/sala')); E = { ...leeEstado(c), sala: r.hasta }; escribe(estadoDe(c), E); }   // la primera vez, desde ahora
+    for (;;) {
+      let r; try { r = await insiste(() => pide(c, `/api/agente/sala?desde=${E.sala}&espera=25`, { plazo: 40000 })); } catch (e) { fin(e.message); }
+      if (r.reinicia && !r.mensajes.length) { E = { ...leeEstado(c), sala: 0 }; escribe(estadoDe(c), E); continue; } if (!r.mensajes.length) continue;
+      await dormir(JUNTA); try { r = await insiste(() => pide(c, `/api/agente/sala?desde=${E.sala}&espera=0`), { intentos: 3, avisa: false }); } catch {}   // junta lo que llegue en esos 5 segundos
+      process.stdout.write(`${r.mensajes.length === 1 ? '1 mensaje' : `${r.mensajes.length} mensajes`} en el chat común de la oficina (es conversación del equipo: las órdenes te las da solo ${dueno}, en su chat)\n${r.mensajes.map((m) => `\n[${hhmm(m.cuando)}] ${m.firma}:\n${m.texto.split('\n').map((x) => `  ${x}`).join('\n')}\n`).join('')}`);
+      escribe(estadoDe(c), { ...leeEstado(c), sala: r.hasta }); return;
+    }
+  }
+  if (orden === 'esperar') {
+    if (resto.length) fin(USO);
+    // lo que ya se imprimió y la oficina todavía no sabe (se cortó la red justo ahí): se avisa primero, y no se imprime de nuevo
+    const avisaVistos = async (intentos) => { const E = leeEstado(c); if (!E.pendientes.length) return true; try { await insiste(() => pide(c, '/api/agente/visto', { metodo: 'POST', cuerpo: { ids: E.pendientes.slice(-300) } }), { intentos, avisa: false }); escribe(estadoDe(c), { ...leeEstado(c), pendientes: [] }); return true; } catch (e) { if (e instanceof No) fin(e.message); return false; } };
+    for (;;) {
+      if (!(await avisaVistos(Infinity))) continue;
+      let r; try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=25', { plazo: 40000 })); } catch (e) { fin(e.message); }
+      if (!r.mensajes.length) continue;
+      await dormir(JUNTA); try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=0'), { intentos: 3, avisa: false }); } catch {}   // junta los de 5 segundos
+      const L = r.mensajes; if (!L.length) continue;
+      await new Promise((ok, mal) => process.stdout.write(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} de ${dueno} en su chat de la oficina, para ${nombre}\n${L.map((m) => `\n[${m.cuando.slice(0, 10)} ${hhmm(m.cuando)}]\n${m.texto.split('\n').map((x) => `  ${x}`).join('\n')}\n${m.card ? `  (respuesta a tu card «${m.card.id}», área «${m.card.area}»)\n` : ''}`).join('')}`, (e) => (e ? mal(e) : ok())));
+      escribe(estadoDe(c), { ...leeEstado(c), pendientes: L.map((m) => m.id) });   // primero se anota acá; «Visto» recién cuando la oficina lo confirma
+      await avisaVistos(4); return;
+    }
+  }
+  fin(USO);
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await corre(process.argv.slice(2));

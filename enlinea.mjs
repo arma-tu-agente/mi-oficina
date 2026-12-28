@@ -23,7 +23,9 @@ export function leeAvatar() { try { const a = JSON.parse(fs.readFileSync(AVATAR,
 function escribe(f, o) { fs.mkdirSync(DIR, { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify(o)}\n`, { mode: 0o600 }); fs.renameSync(t, f); }
 export const vigente = (h) => Boolean(h) && Date.parse(h) > Date.now();
 // mueve el avatar. Sin x, y: al asiento de la sala (Focus, Quincho, Patio) o a su punto de llegada. Devuelve { error } o el estado nuevo.
-export function mueve({ sala, x, y, asiento = null, hasta = null, motivo = '', por, regla = null }) {
+export function mueve(d) { const a = calcula(d); if (!a.error) escribe(AVATAR, a); return a; }
+// lo mismo, sin guardar: valida y devuelve el estado nuevo. La oficina de equipo (vivo.mjs) guarda el de cada persona en su carpeta.
+export function calcula({ sala, x, y, asiento = null, hasta = null, motivo = '', por, regla = null }) {
   const s = laSala(sala); if (!s) return { error: `No hay una sala «${String(sala).slice(0, 24)}». Hay: ${SALAS.map((z) => z.id).join(', ')}.` };
   if (!motivoOk(motivo)) return { error: `El motivo va en una línea, hasta ${MAX_MOTIVO} caracteres, sin correos, teléfonos ni RUT.` };
   if (hasta != null) { const t = typeof hasta === 'string' ? Date.parse(hasta) : NaN; if (s.id !== 'focus' || !(t > Date.now() && t < Date.now() + 864e5)) return { error: 'La hora va solo en Focus y dentro de las próximas 24 horas.' }; hasta = new Date(t).toISOString(); }
@@ -32,7 +34,7 @@ export function mueve({ sala, x, y, asiento = null, hasta = null, motivo = '', p
   if (x == null && y == null) [x, y] = LLEGADA[s.id];
   else if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= MAPA.ancho || y >= MAPA.largo || salaEn(x, y)?.id !== s.id) return { error: 'Esa posición no está dentro de la sala.' };
   const a = { sala: s.id, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, asiento, hasta, motivo: limpio(motivo), por: por === 'agente' ? 'agente' : 'dueno', ...(regla ? { regla } : {}), cuando: sello() };
-  escribe(AVATAR, a); return a;
+  return a;
 }
 export const paraPantalla = (a) => { const s = laSala(a.sala); return { ...a, nombre: s.nombre, estado: ESTADOS[s.estado] }; };
 export const ejemploAvatar = () => paraPantalla({ ...INICIO(), cuando: '2000-01-01T09:00:00-03:00' });
@@ -50,10 +52,10 @@ export async function aplicaRegla(reunionAhora) {
 export function leeSala() {
   let t; try { t = fs.readFileSync(SALA, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { total: 0, mensajes: [] }; throw e; }
   const L = t.split('\n'); L.pop(); const vistos = new Set(), mensajes = [];
-  L.forEach((l, i) => { let o; try { o = JSON.parse(l); } catch { return; } if (!o || !esId(o.id) || vistos.has(o.id) || !['dueno', 'agente'].includes(o.de) || typeof o.texto !== 'string') return; vistos.add(o.id); mensajes.push({ n: i + 1, id: o.id, cuando: String(o.cuando), de: o.de, quien: o.quien ?? null, firma: String(o.firma ?? ''), texto: o.texto }); });
+  L.forEach((l, i) => { let o; try { o = JSON.parse(l); } catch { return; } if (!o || !esId(o.id) || vistos.has(o.id) || !['dueno', 'agente', 'persona'].includes(o.de) || typeof o.texto !== 'string') return; vistos.add(o.id); mensajes.push({ n: i + 1, id: o.id, cuando: String(o.cuando), de: o.de, quien: o.quien ?? null, firma: String(o.firma ?? ''), texto: o.texto, ...(typeof o.persona === 'string' ? { persona: o.persona } : {}) }); });
   return { total: L.length, mensajes };
 }
-function agregaSala(o) {
+export function agregaSala(o) {
   fs.mkdirSync(DIR, { recursive: true }); const fd = fs.openSync(SALA, 'a+', 0o600);
   try { const { size, mode } = fs.fstatSync(fd); if (mode & 0o077) fs.fchmodSync(fd, 0o600); let antes = ''; if (size) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 10) antes = '\n'; } fs.writeSync(fd, `${antes}${JSON.stringify(o)}\n`); } finally { fs.closeSync(fd); }
 }
