@@ -110,6 +110,7 @@ Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualq
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 - **Varias decisiones:** `node chat.mjs decisiones --agente <id> < decisiones.json`, todas en una card con botones y comentarios (`decisiones.mjs`; ejemplo en CONECTAR-UN-AGENTE.md). El agente manda solo los textos: el HTML lo arma la oficina.
 - **El turno:** «Empezar el turno» (pestaña Agente) recorre las cards pendientes de a una en un modal grande (`public/turno.js`), con un comentario opcional en cada una; lo que quedó a medias se guarda en ese aparato 12 horas.
+- **Agente en el teléfono** (`public/celular.js`, `celular.css`): metas en una línea, una fila (turno, agente, llamar) y la conversación; aviso, tema, Grabar, orden y colores van tras «⋯» en la lista de agentes. **Pruebas:** `node --test pruebas/celular.test.mjs`.
 
 ## Llamada (opcional)
 

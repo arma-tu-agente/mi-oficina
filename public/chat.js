@@ -112,7 +112,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   function globo(m) {
     const mio = m.de === 'dueno', estado = mio && h('b', { class: 'estado' });
     const li = h('li', { class: `msj ${mio ? 'mio' : 'suyo'}` }, !mio && h('span', { class: `retrato r-${RETRATO[m.firma] ?? 'agente'}`, 'aria-hidden': 'true' }, h('img', { src: `/arte/retrato-${RETRATO[m.firma] ?? 'agente'}.png`, alt: '' })),
-      h('div', { class: 'bulto' }, !mio && h('p', { class: 'firma' }, m.firma || nombre), (m.adjuntos ?? m.fuera?.piezas)?.length && h('div', { class: 'adjs' }, (m.adjuntos ?? m.fuera.piezas).map((a) => verAdjunto(h, ico, a, { sugiere, alFoco, alCrecer: () => { if (pegado) alFinal(); } }))), m.card ? deCard(m) : m.texto && h('p', { class: 'texto' }, conEnlaces(m.texto)), m.fuera?.piezas && h('progress', { class: 'adj-sube', max: 1, value: 0, 'aria-label': 'Subida' }), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
+      h('div', { class: 'bulto' }, !mio && h('p', { class: `firma${!m.firma || m.firma === nombre ? ' propia' : ''}` }, m.firma || nombre), (m.adjuntos ?? m.fuera?.piezas)?.length && h('div', { class: 'adjs' }, (m.adjuntos ?? m.fuera.piezas).map((a) => verAdjunto(h, ico, a, { sugiere, alFoco, alCrecer: () => { if (pegado) alFinal(); } }))), m.card ? deCard(m) : m.texto && h('p', { class: 'texto' }, conEnlaces(m.texto)), m.fuera?.piezas && h('progress', { class: 'adj-sube', max: 1, value: 0, 'aria-label': 'Subida' }), h('p', { class: 'pie' }, h('time', null, m.cuando.slice(11, 16)), estado)));
     li.estado = estado; return li;
   }
   const nodos = new Map();
@@ -120,7 +120,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
     if (!ejemplo && aLaVista && !document.hidden && pegado && cargado && !escribeEnCard()) { const n = deEllos().at(-1)?.n ?? 0; if (n > leido) { leido = n; memoria.pon(K.leido, leido); } }
     alCambiar(sinLeer()); if (!nodo.isConnected) return;
     const quiero = [], pon = (k, crea, arregla) => { let x = nodos.get(k); if (!x) nodos.set(k, (x = crea())); arregla?.(x); quiero.push(x); }, todos = [...ordenados(), ...(cargado || fallas ? salida.map((s) => ({ ...s, de: 'dueno', cuando: sello(s.ms), fuera: s })) : [])]; let fecha = '', antes = null;
-    if (!todos.length) pon('nada', () => h('li', { class: 'nada' }, h('span', { class: 'retrato grande' }, h('img', { src: '/arte/retrato-agente.png', alt: '' })), h('h3'), h('p')), (x) => { x.children[1].textContent = cargado ? '¡Hola!' : fallas ? 'No pude abrir el chat' : 'Abriendo el chat…'; x.children[2].textContent = cargado ? 'Escribe lo que necesites y tu equipo te responde acá.' : fallas ? 'Lo intento de nuevo en unos segundos.' : ''; });
+    if (!todos.length) pon('nada', () => h('li', { class: 'nada' }, h('span', { class: 'retrato grande' }, h('img', { src: '/arte/retrato-agente.png', alt: '' })), h('h3'), h('p')), (x) => { x.children[1].textContent = cargado ? '¡Hola!' : fallas ? 'No pude abrir el chat' : 'Abriendo el chat…'; x.children[2].textContent = cargado ? (otro ? `Escribe lo que necesites. ${nombre} te responde acá cuando esté escuchando.` : 'Escribe lo que necesites y tu equipo te responde acá.') : fallas ? 'Lo intento de nuevo en unos segundos.' : ''; });
     if (antiguos && todos.length) pon('antiguos', () => h('li', { class: 'corte' }, 'Acá se ven los últimos 300 mensajes'));
     for (const m of todos) {
       const f = m.cuando.slice(0, 10); if (f !== fecha) { fecha = f; antes = null; pon(`dia-${f}`, () => h('li', { class: 'corte' }), (x) => { x.textContent = dia(f); }); }
@@ -146,7 +146,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   trae();
   // modo Grabar: lo que contesta en el panel de ejemplo se ve acá, sin salir a ningún lado
   const local = (texto, card) => { if (!ejemplo) return; const id = `ejemplo-${guardados.size}`; guardados.set(id, { id, n: guardados.size + 1, de: 'dueno', texto, card, cuando: `ejemplo    T${sello(Date.now()).slice(11, 16)}`.slice(-16), aqui: true }); pegado = true; pinta(); };
-  return { nodo, sinLeer, local, refresca: () => trae(), actual: () => con, lista: () => [{ id: con, nombre }], elige: () => {}, muestra(si) { if (si === aLaVista) return; aLaVista = si; if (!si) bandeja.deja(); document.body.classList.toggle('en-chat', si); acomoda(); if (si) { pegado = true; requestAnimationFrame(() => { crece(); pinta(); }); trae(); } } };
+  return { nodo, sinLeer, local, refresca: () => trae(), actual: () => con, lista: () => [{ id: con, nombre }], fichas: () => [{ id: con, nombre, sinLeer: 0 }], elige: () => {}, muestra(si) { if (si === aLaVista) return; aLaVista = si; if (!si) bandeja.deja(); document.body.classList.toggle('en-chat', si); acomoda(); if (si) { pegado = true; requestAnimationFrame(() => { crece(); pinta(); }); trae(); } } };
 }
 
 // ---------- varios agentes: una conversación por cada uno y, arriba, con quién se habla. Con uno solo (o en modo Grabar) se ve igual que siempre.
@@ -163,7 +163,7 @@ export function creaChats(o) {
   const guarda = (ids) => { orden = ids; memoria.pon(ORDEN, ids); };
   function mueve(idQ, paso, cont) {
     const ids = ordenada().map((a) => a.id), i = ids.indexOf(idQ), j = i + paso; if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]]; guarda(ids); fichas(); cont.querySelector(`.q[data-id="${CSS.escape(idQ)}"]`)?.focus();
+    [ids[i], ids[j]] = [ids[j], ids[i]]; guarda(ids); fichas(); cont?.querySelector(`.q[data-id="${CSS.escape(idQ)}"]`)?.focus();
   }
   function agarra(e, el, cont) {
     if (e.button > 0 || arrastre) return;
@@ -208,7 +208,7 @@ export function creaChats(o) {
       h('div', { class: 'tintas' }, Object.keys(TINTA).map((k) => h('button', { type: 'button', class: 'tinta', 'aria-label': NOMBRE_TINTA[k], title: NOMBRE_TINTA[k], 'aria-pressed': String(a.color === k), estilo: { background: TINTA[k] }, onclick: () => pon(id, k) }))),
       h('button', { type: 'button', class: 'sin', 'aria-pressed': String(!a.color), onclick: () => pon(id, null) }, 'Sin color'));
     nodo.style.left = `${Math.max(8, Math.min(r.left, innerWidth - ancho - 8))}px`; nodo.style.top = `${r.bottom + 6}px`;
-    document.body.append(nodo); abierta = { id, el, nodo }; nodo.querySelector(a.color ? '.tinta[aria-pressed=true]' : '.sin')?.focus();
+    (el.closest('dialog') ?? document.body).append(nodo); nodo.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - nodo.offsetHeight - 8))}px`; abierta = { id, el, nodo };   // dentro de la hoja del teléfono, para quedar encima nodo.querySelector(a.color ? '.tinta[aria-pressed=true]' : '.sin')?.focus();
   }
   function fichas() {
     if (arrastre?.va) { pendiente = true; return; }   // no repintar debajo del dedo
@@ -217,6 +217,7 @@ export function creaChats(o) {
       const b = h('button', { type: 'button', class: `q${a.id === id ? ' on' : ''}${TINTA[a.color] ? ' pintada' : ''}`, role: 'tab', 'data-id': a.id, 'aria-selected': String(a.id === id), title: `${estado(a)} · arrástrala para ordenar · clic derecho: su color`,
         oncontextmenu: (e) => { e.preventDefault(); paleta(a.id, b); }, 'aria-label': `${a.nombre}. ${estado(a)}${n ? `. ${n} sin leer` : ''}. Alt y flechas para moverla`, onclick: () => { if (b.dataset.movido) { delete b.dataset.movido; return; } elige(a.id); },
         onpointerdown: (e) => agarra(e, b, c.fichas), onkeydown: (e) => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); mueve(a.id, e.key === 'ArrowLeft' ? -1 : 1, c.fichas); } } }, h('i', { class: a.escucha ? 'pto escucha' : 'pto', 'aria-hidden': 'true' }), a.nombre, n ? h('b', null, String(n)) : null); if (TINTA[a.color]) b.style.setProperty('--ag', TINTA[a.color]); return b; })));
+    o.alPintar?.();
   }
   function crea(a) {
     const f = h('div', { class: 'quien', role: 'tablist', 'aria-label': 'Con quién hablas' });
@@ -235,5 +236,5 @@ export function creaChats(o) {
   crea(lista[0]); inst.get('marca').nodo.hidden = actual !== 'marca' && esCon0(actual);   // el elegido de la otra vez se recuerda: su conversación se arma cuando llega la lista
   trae().then(() => { if (!inst.has(actual)) { actual = 'marca'; } for (const [id, c] of inst) c.nodo.hidden = id !== actual; if (aLaVista) inst.get(actual).muestra(true); fichas(); });
   // la pantalla de Agente arma arriba la UI de quien esté elegido (oficina.js); la Oficina puede abrir la conversación de alguien
-  return { nodo: caja, sinLeer: total, refresca: () => inst.get(actual)?.refresca(), actual: () => actual, lista: () => lista, elige: (id) => { if (inst.has(id)) elige(id); }, muestra(si) { aLaVista = si; for (const [id, c] of inst) if (id !== actual) c.muestra(false); inst.get(actual)?.muestra(si); if (si) trae(); } };
+  return { nodo: caja, fichas: () => ordenada().map((a) => ({ ...a, estado: estado(a), sinLeer: cuenta.get(a.id) ?? 0, tinta: TINTA[a.color] })), mueve: (id, paso) => mueve(id, paso), paleta, sinLeer: total, refresca: () => inst.get(actual)?.refresca(), actual: () => actual, lista: () => lista, elige: (id) => { if (inst.has(id)) elige(id); }, muestra(si) { aLaVista = si; for (const [id, c] of inst) if (id !== actual) c.muestra(false); inst.get(actual)?.muestra(si); if (si) trae(); } };
 }

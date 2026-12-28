@@ -70,3 +70,5 @@ body.con-meta #barra { height: var(--barra-alta); }
 .fr-detalle { display: grid; gap: 12px; } .fr-d-tipo { font-size: 13px; } .fr-d-proceso .fr-d-tipo { color: var(--celeste); }
 .fr-d-sprint { margin: 0; padding: 10px 14px; border: 2px solid var(--amarillo); border-radius: 6px; color: var(--gris); font-weight: 700; } .fr-d-sprint b { color: var(--amarillo); font-weight: 900; }
 .fr-barra.grande { display: block; width: 100%; height: 12px; margin: 10px 0 8px; background: var(--noche); } .fr-d-resultado .fr-barra i { background: var(--rosa); } .fr-d-proceso .fr-barra i { background: var(--celeste); }
+/* la línea fina del teléfono (celular.css la muestra en la pestaña Agente de la oficina de una persona); en cualquier otra página no se ve */
+.fr-linea { display: none; }

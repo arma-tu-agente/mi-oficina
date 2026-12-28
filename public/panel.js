@@ -9,7 +9,7 @@
 //     cajon: media query (texto o MediaQueryList), p. ej. '(max-width: 759px)'. Mientras se cumpla, el panel es una barra («Tu turno · 5 cards ▾») que parte plegada;
 //       al tocarla se abre un cajón encima de lo que sigue, con las áreas y las cards. Contestar una card lo cierra, para que se vea el mensaje en el chat.
 //       El cajón va en position: absolute: quien aloje el panel le da un contenedor posicionado (en la oficina, el centro de mando fijo).
-//   devuelve { nodo, pinta, trae, abreCard, alElegir }
+//   devuelve { nodo, pinta, trae, abreCard, alElegir, cuantas(), empieza(), abre(si) }
 // Todo texto entra con textContent. Los textarea llevan id «t-…»: quien aloje el panel no debe repintar mientras se escribe.
 import { creaTurno } from './turno.js';
 const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' }, MASINFO = 'Más info: cuéntame más antes de decidir';
@@ -24,7 +24,8 @@ export function creaPanel(o) {
   const PANEL = new Map(), vista = {}, escribe = {}, marca = {}, otraVez = new Set();
   // el cajón del celular: parte plegado y se pliega solo al contestar
   const mq = typeof o.cajon === 'string' ? matchMedia(o.cajon) : o.cajon ?? null, enCajon = () => !!mq?.matches; let abierto = false;
-  const abre = (si) => { abierto = si; pinta(); requestAnimationFrame(() => nodo.querySelector(si ? '.cm-cierra' : '.cm-barra')?.focus({ preventScroll: true })); };
+  const abre = (si) => { abierto = si; pinta(); requestAnimationFrame(() => (si ? nodo.querySelector('.cm-cierra') : entrada())?.focus({ preventScroll: true })); };
+  const entrada = () => o.entrada?.() ?? nodo.querySelector('.cm-barra');   // desde dónde se abre el cajón: su barra, o el botón que le ponga quien lo aloje
   mq?.addEventListener?.('change', () => { abierto = false; if (visible()) pinta(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto && enCajon() && visible()) abre(false); });
   const todas = (P) => (P?.areas ?? []).flatMap((a) => a.cards.map((c) => ({ a, c }))), pendientes = (P) => todas(P).filter((x) => x.c.estado === 'pendiente');
@@ -54,7 +55,7 @@ export function creaPanel(o) {
     try { await manda(con, a, c, decision, comentario, elige); vista[con] = { area: a.id, card: null }; if (enCajon()) abierto = false; avisa(ejemplo ? 'Es un ejemplo: no se anota' : decision === 'masinfo' ? 'Le pediste más info en el chat' : 'Anotado y enviado al chat'); }   // en el celular el cajón se cierra y queda a la vista el chat
     catch (e) { avisa(`${e.message}. Prueba de nuevo.`); } pinta();
   }
-  const turno = creaTurno({ h, ico: o.ico, cara, caja, ejemplo, cajon: o.guarda ? `${o.guarda}-turno` : undefined, nombreDe, marcaDe, manda, cards: (con) => todas(PANEL.get(con)?.d), engancha: (art, con, c) => o.engancha?.(art, con, c, PANEL.get(con)?.d), alCerrar: () => { if (visible()) { pinta(); nodo.querySelector('.cm-empieza:not(:disabled), .cm-barra')?.focus({ preventScroll: true }); } } });
+  const turno = creaTurno({ h, ico: o.ico, cara, caja, ejemplo, cajon: o.guarda ? `${o.guarda}-turno` : undefined, nombreDe, marcaDe, manda, cards: (con) => todas(PANEL.get(con)?.d), engancha: (art, con, c) => o.engancha?.(art, con, c, PANEL.get(con)?.d), alCerrar: () => { if (visible()) { pinta(); (nodo.querySelector('.cm-empieza:not(:disabled)') ?? entrada())?.focus({ preventScroll: true }); } } });
   // una card abierta: lo que pregunta el agente, sus opciones y Dale / Cambiar / Después
   function card(con, a, c) {
     const P = PANEL.get(con)?.d, ya = c.estado !== 'pendiente' && !otraVez.has(c.id), r = c.respuesta, tid = `t-panel-${con}-${c.id}`;
@@ -111,7 +112,10 @@ export function creaPanel(o) {
     else nodo.replaceChildren(...hijos);
     nodo.classList.toggle('cajon', cajon); nodo.classList.toggle('abierto', cajon && abierto); nodo.classList.toggle('plegado', !cajon && !!memoria.lee(PLIEGA)[id]); const r = rollo(); if (r) r.scrollTop = y;
     if (foco?.startsWith('t-')) { const t = document.getElementById(foco); t?.focus(); t?.setSelectionRange(sel, sel); }
+    o.alPintar?.();
   }
+  const cuantas = () => { const P = PANEL.get(chat.actual())?.d; return P ? pendientes(P).length : null; };   // null: todavía no se lee
+  const empieza = () => (cuantas() ? turno.abre(chat.actual()) : abre(true));   // sin nada pendiente, muestra el panel
   // tocar en el chat el mensaje de una card la abre acá
   function abreCard(c) {
     const con = chat.actual(), P = PANEL.get(con)?.d, x = P && todas(P).find((y) => y.c.id === c.id); if (!x) return avisa('Esa card ya no está en el panel');
@@ -120,5 +124,5 @@ export function creaPanel(o) {
   }
   // otra ficha elegida: el panel pasa a ser el de ese agente
   function alElegir(id) { if (visible()) { pinta(); trae(id); } }
-  return { nodo, pinta, trae, abreCard, alElegir };
+  return { nodo, pinta, trae, abreCard, alElegir, cuantas, empieza, abre };
 }

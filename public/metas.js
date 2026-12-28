@@ -20,6 +20,14 @@ export function creaFranja({ h, ejemplo, alTocar }) {
   const nodo = h('div', { class: 'franja', role: 'group', 'aria-label': 'Metas', hidden: true });
   const masDerecha = () => nodo.classList.toggle('fr-mas', nodo.scrollWidth - nodo.scrollLeft - nodo.clientWidth > 2);   // en la fila deslizable, ¿queda algo a la derecha?
   nodo.addEventListener('scroll', masDerecha, { passive: true }); addEventListener('resize', masDerecha);
+  // la línea del teléfono: baja la letra hasta 12 px y, si ni así caben todas, muestra las primeras enteras y «+2». Nunca corta un número
+  let linea = null;
+  function cabe() {
+    if (!linea?.offsetWidth) return; linea.querySelector('.fr-otras')?.remove(); const L = [...linea.children]; for (const x of L) x.hidden = false; const corta = () => linea.scrollWidth > linea.clientWidth || [...linea.querySelectorAll('em')].some((e) => e.scrollWidth > e.clientWidth);
+    for (let t = 14; t >= 12; t -= 0.5) { linea.style.fontSize = `${t}px`; if (!corta()) return; }
+    linea.style.fontSize = '13px'; const mas = h('span', { class: 'fr-otras' }); linea.append(mas); for (let n = L.length - 1; n > 0; n--) { L[n].hidden = true; mas.textContent = `+${L.length - n}`; if (!corta()) return; }
+  }
+  addEventListener('resize', cabe); document.fonts?.ready.then(cabe);
   const barrita = (m, clase = 'fr-barra') => { const i = h('i'); i.style.width = `${pct(m)}%`; return h('span', { class: clase, 'aria-hidden': 'true' }, i); };
   function pinta() {
     const metas = datos?.metas, sp = datos?.sprint, hay = visible && Array.isArray(metas) && metas.length > 0; nodo.hidden = !hay; document.body.classList.toggle('con-meta', hay);
@@ -33,7 +41,9 @@ export function creaFranja({ h, ejemplo, alTocar }) {
       'aria-label': `${ROT[m.tipo]}: ${m.titulo}, ${m.n} de ${m.de}. Toca para ver el detalle.`, onclick: () => alTocar?.(m.id) },
       h('span', { class: 'fr-tit' }, h('span', { class: 'fr-tipo', 'aria-hidden': 'true' }), h('span', { class: 'fr-texto' }, m.titulo)),
       h('span', { class: 'fr-num' }, h('b', null, mil(m.n)), h('span', null, ` de ${mil(m.de)}`)), barrita(m)))].filter(Boolean));
-    requestAnimationFrame(masDerecha);
+    // en el chat del teléfono, todas en una línea fina (celular.css): «Ventas 0/10 · Mensajes 41/600»
+    linea = h('button', { type: 'button', class: 'fr-linea', 'aria-label': `Metas${sp?.hasta ? ` hasta el ${alLargo(sp.hasta)}` : ''}: ${metas.map((m) => `${m.titulo}, ${m.n} de ${m.de}`).join('; ')}. Toca para ver el detalle.`, onclick: () => alTocar?.() }, metas.map((m) => h('span', { class: m.n >= m.de ? 'lista' : null }, h('em', null, m.titulo), h('b', null, `${mil(m.n)}/${mil(m.de)}`))));
+    nodo.append(linea); requestAnimationFrame(() => { masDerecha(); cabe(); });
   }
   async function trae() {
     try { const r = await fetch(`/api/metas${ejemplo ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (!r.ok) return; const t = await r.text(); if (t === crudo) return; crudo = t; const d = JSON.parse(t); datos = Array.isArray(d.metas) ? d : null; pinta(); } catch {}
@@ -48,5 +58,5 @@ export function creaFranja({ h, ejemplo, alTocar }) {
         h('p', { class: 'num' }, String(m.n), h('small', null, ` de ${m.de}${m.unidad ? ` ${m.unidad}` : ''}`)),
         barrita(m, 'fr-barra grande'),
         h('p', { class: 'menor' }, [`${pct(m)} %`, m.n >= m.de ? '¡Cumplida!' : `faltan ${m.de - m.n}`, m.fuente, hora(m.actualizado) && `medido el ${hora(m.actualizado)}`].filter(Boolean).join(' · '))))); };
-  return { nodo, trae, detalle, muestra(si) { if (si === visible) return; visible = si; pinta(); } };
+  return { nodo, trae, detalle, hay: () => !!datos?.metas?.length, muestra(si) { if (si !== visible) { visible = si; pinta(); } requestAnimationFrame(cabe); } };
 }

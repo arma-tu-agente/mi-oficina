@@ -238,7 +238,7 @@ Se ve igual en todas sus pantallas y en todas las poses, en unos segundos y sin 
 
 ## 7 · Metas
 
-Arriba de **Hoy**, **Agente** y **Oficina** van las metas, con **una sola fecha meta para todo el set: la del sprint**. En el computador ancho (1280 px o más) viven dentro de la barra, en una fila: `MI OFICINA · Sprint al 31-ene · metas · navegación`. En el teléfono y en pantallas más chicas, en una fila deslizable bajo la barra. Cada meta muestra su título, «n de N» y una barrita (rosa si es de resultado, celeste si es de proceso). Tocar cualquiera abre el detalle. Las maneja el agente, no el código:
+Arriba de **Hoy**, **Agente** y **Oficina** van las metas, con **una sola fecha meta para todo el set: la del sprint**. En el computador ancho (1280 px o más) viven dentro de la barra, en una fila: `MI OFICINA · Sprint al 31-ene · metas · navegación`. En el teléfono y en pantallas más chicas, en una fila deslizable bajo la barra; en la pestaña Agente del teléfono, todas en una línea fina arriba («Ventas 0/10 · Mensajes 41/600»). Cada meta muestra su título, «n de N» y una barrita (rosa si es de resultado, celeste si es de proceso). Tocar cualquiera abre el detalle. Las maneja el agente, no el código:
 
 ```bash
 cat <<'JSON' | node chat.mjs meta --agente <id>
