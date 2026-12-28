@@ -2,10 +2,12 @@
 //   GET /api/vivo   un flujo por pestaña abierta. Llega «hola» (todo lo que se ve), después «persona», «fuera», «sala», «metas», «oficina», «empresa» y «equipo».
 //                   «mio» (hay algo nuevo en tu chat o en tu panel) va solo a las conexiones de esa persona: el filtro está acá, no en la página.
 // El avatar de cada persona se guarda en su carpeta (personas/<id>/avatar.json). Un asiento lo ocupa una sola persona a la vez: lo valida mueveA.
+// Los estados (estados.mjs): cada persona tiene su «lugar» (lugarDe), con lo que dijo su agente en personas/<id>/estados.json. Cada minuto se pone al día a todos:
+// lo que venció se va solo, y quien no toca la oficina hace rato sale al Patio. Acá no hay calendario: «En reunión» lo pone el agente de cada persona.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { calcula, leeSala, agregaSala, yaArchivado, sinDatos, vigente, MAX_SALA, SALA } from './enlinea.mjs'; import { esId, limpio, sello } from './mensajes.mjs';
+import { calcula, fuente, leeSala, agregaSala, yaArchivado, sinDatos, vigente, MAX_SALA, SALA } from './enlinea.mjs'; import * as ES from './estados.mjs'; import { esId, limpio, sello } from './mensajes.mjs';
 import { personas, activa, publica, carpetaDe, agentesDe, sesionVive } from './equipo.mjs';
-import { LLEGADA, SITIOS, sala as laSala } from './public/iso-mapa.js';
+import { LLEGADA, SITIOS, ASIENTOS, LUGARES, sala as laSala } from './public/iso-mapa.js';
 
 // ---------- el tope de frecuencia: n cosas cada ms, por quien sea (persona o agente)
 const cubos = new Map();
@@ -23,28 +25,55 @@ setInterval(() => { for (const [k, t] of agentesVistos) { const viejo = Date.now
 
 // ---------- el avatar de cada persona
 const archivoDe = (pid) => path.join(carpetaDe(pid), 'avatar.json'), avatares = new Map();
-function inicio(pid) { const i = Math.max(0, personas().findIndex((p) => p.id === pid)), [x, y] = i ? SITIOS[(i - 1) % SITIOS.length] : LLEGADA.lobby; return { sala: 'lobby', x, y, asiento: null, hasta: null, motivo: '', por: 'dueno', cuando: null }; }
+const lugarN = (pid) => Math.max(0, personas().findIndex((p) => p.id === pid));
+function inicio(pid) { const i = lugarN(pid), [x, y] = i ? SITIOS[(i - 1) % SITIOS.length] : LLEGADA.lobby; return { sala: 'lobby', x, y, asiento: null, hasta: null, motivo: '', por: 'dueno', desde: null, cuando: null }; }
 export function avatarDe(pid) {
   if (avatares.has(pid)) return avatares.get(pid);
   let a = null; try { const j = JSON.parse(fs.readFileSync(archivoDe(pid), 'utf8')); if (laSala(j.sala) && Number.isFinite(j.x) && Number.isFinite(j.y)) a = { ...inicio(pid), ...j }; } catch {}
   a ??= inicio(pid); avatares.set(pid, a); return a;
 }
 function guardaAvatar(pid, a) { const f = archivoDe(pid); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify(a)}\n`, { mode: 0o600 }); fs.renameSync(t, f); avatares.set(pid, a); }
-const sentadoEn = (asiento, menos) => personas().find((p) => p.id !== menos && p.estado === 'activa' && enLinea(p.id) && avatarDe(p.id).asiento === asiento) ?? null;
+// se ve en el mapa quien tiene la oficina abierta y, aunque no la tenga, quien está donde lo dejó su agente («En reunión hasta las 17:30»)
+export const seVe = (pid) => enLinea(pid) || fuente(avatarDe(pid)) === 'agente';
+const sentadoEn = (asiento, menos) => personas().find((p) => p.id !== menos && p.estado === 'activa' && seVe(p.id) && avatarDe(p.id).asiento === asiento) ?? null;
 // mueve el avatar de pid. por: 'dueno' (la persona, desde la página) o 'agente' (su agente). Devuelve { error, ocupado? } o el avatar nuevo.
 export function mueveA(pid, d, por) {
-  const a = calcula({ ...d, por }); if (a.error) return a;
+  const a = calcula({ ...d, por, antes: avatarDe(pid) }); if (a.error) return a;
   if (a.asiento) { const q = sentadoEn(a.asiento, pid); if (q) return { error: `Ese asiento está ocupado: ahí está ${q.nombre}.`, ocupado: true }; }
   guardaAvatar(pid, a); avisaPersona(pid); return a;
 }
+// la mueve su agente, o sale sola: si el asiento de siempre está tomado, otro de esa sala; si no queda, de pie. Cada persona tiene su lugar de pie: nadie queda encima de otro.
+export function mueveSola(pid, d) {
+  if (d.asiento != null || d.x != null) return mueveA(pid, d, 'agente');
+  if (d.sala === 'lobby') { const { x, y } = inicio(pid); return mueveA(pid, { ...d, x, y }, 'agente'); }
+  let a = mueveA(pid, d, 'agente'); if (!a.ocupado) return a;
+  for (const s of ASIENTOS.filter((s) => s.sala === d.sala)) { a = mueveA(pid, { ...d, asiento: s.id }, 'agente'); if (!a.ocupado) return a; }
+  const P = (LUGARES[d.sala] ?? []).filter((z) => z.pose === 'parado'), z = P.length ? P[lugarN(pid) % P.length] : null, [x, y] = z ? [z.x, z.y] : LLEGADA[d.sala]; return mueveA(pid, { ...d, x, y }, 'agente');
+}
+// ---------- los estados: el lugar de cada persona (estados.mjs). Lo que dijo su agente va a su carpeta; cuándo tocó la oficina, en memoria.
+const toques = new Map(), autos = new Map(), guardados = new Map(), estadosDe = (pid) => path.join(carpetaDe(pid), 'estados.json');
+export function toca(pid) { toques.set(pid, Date.now()); }
+export function lugarDe(pid) {
+  return { dueno: nombreDe(pid), leeAvatar: () => avatarDe(pid), mueve: (d) => mueveSola(pid, d),
+    agentes: () => agentesDe(pid).filter((x) => x.conectado).map((x) => ({ id: x.id, nombre: x.nombre, de: x.de ?? '', escucha: escucha(pid, x.id), ultima: ultima(pid, x.id) })),
+    leeEstados: () => { if (!guardados.has(pid)) guardados.set(pid, ES.estadosDe(ES.leeDe(estadosDe(pid)))); return structuredClone(guardados.get(pid)); }, guardaEstados: (E) => { ES.guardaEn(estadosDe(pid), E); guardados.set(pid, structuredClone(E)); },
+    leeSenales: () => ({ actividad: toques.has(pid) ? sello(new Date(toques.get(pid))) : null, grabando: null, auto: { ...(autos.get(pid) ?? {}) } }), guardaSenales: (S) => { if (S.actividad) toques.set(pid, Date.parse(S.actividad)); autos.set(pid, S.auto ?? {}); } };
+}
+// lo que solo ve cada persona de su propio estado (y su agente): si la puede mover, quién la dejó así y hasta cuándo manda lo que eligió a mano
+export const loMio = (pid) => { const a = avatarDe(pid); return { ...ES.loMio(a, lugarDe(pid)), regla: a.regla ?? null }; };
+// cada minuto (y al partir): lo que venció se va, quien no toca la oficina sale al Patio, y si algo cambió a la vista, se avisa
+const fotos = new Map();
+function alDia() { for (const p of personas()) { if (p.estado !== 'activa') continue; try { ES.ponAlDiaSinCalendario(lugarDe(p.id)); if (fotos.get(p.id) !== JSON.stringify(ficha(p))) avisaPersona(p.id); } catch {} } }
+setInterval(alDia, Number(process.env.OFICINA_PRUEBA_TIC_MS) || 60000).unref(); setTimeout(alDia, 1500).unref();
 // al volver: si alguien tomó su asiento mientras no estaba, queda de pie en esa sala
 function alVolver(pid) { const a = avatarDe(pid); if (a.asiento && sentadoEn(a.asiento, pid)) { const [x, y] = LLEGADA[a.sala]; guardaAvatar(pid, { ...a, x, y, asiento: null, cuando: sello() }); } }
 
 // ---------- lo que todos ven de cada persona
 export function ficha(p) {
+  // fuente: quién la dejó ahí ('mano', 'agente' o 'auto'); desde: desde cuándo está así. De cada agente, su estado: en qué sala está y qué hace (o null: en su escritorio)
   const a = avatarDe(p.id);
-  return { ...publica(p), enLinea: enLinea(p.id), avatar: { sala: a.sala, x: a.x, y: a.y, asiento: a.asiento ?? null, hasta: vigente(a.hasta) ? a.hasta : null, motivo: a.motivo ?? '', por: a.por === 'agente' ? 'agente' : 'dueno', cuando: a.cuando },
-    agentes: agentesDe(p.id).filter((x) => x.conectado).map((x) => ({ id: x.id, nombre: x.nombre, de: x.de ?? '', escucha: escucha(p.id, x.id) })) };
+  return { ...publica(p), enLinea: enLinea(p.id), avatar: { sala: a.sala, x: a.x, y: a.y, asiento: a.asiento ?? null, hasta: vigente(a.hasta) ? a.hasta : null, motivo: a.motivo ?? '', por: a.por === 'agente' ? 'agente' : 'dueno', fuente: fuente(a), desde: a.desde ?? a.cuando, cuando: a.cuando },
+    agentes: ES.deAgentes({ anota: true }, lugarDe(p.id)).map((x) => ({ id: x.id, nombre: x.nombre, de: x.de, escucha: x.escucha, estado: x.estado })) };
 }
 export const todos = () => personas().filter((p) => p.estado === 'activa').map(ficha);
 
@@ -53,14 +82,14 @@ export const todos = () => personas().filter((p) => p.estado === 'activa').map(f
 export const TOPES = { porPersona: 6, total: 300, pendiente: 256 * 1024 };
 function escribe(f, tipo, datos) { try { f.res.write(`event: ${tipo}\ndata: ${JSON.stringify(datos)}\n\n`); } catch {} if (f.res.writableLength > TOPES.pendiente) suelta(f, null, true); }
 export function emite(tipo, datos, { solo = null } = {}) { for (const f of flujos) if (!solo || f.persona === solo) escribe(f, tipo, datos); }
-export function avisaPersona(pid) { const p = activa(pid); if (p) emite('persona', ficha(p)); else emite('fuera', { id: pid }); }
+export function avisaPersona(pid) { const p = activa(pid); if (p) { const f = ficha(p); fotos.set(pid, JSON.stringify(f)); emite('persona', f); } else { fotos.delete(pid); emite('fuera', { id: pid }); } }
 function suelta(f, aviso = null, yaMismo = false) { if (!flujos.delete(f)) return; if (aviso) escribe(f, aviso, {}); try { if (yaMismo) f.res.destroy(); else f.res.end(); } catch {} salio.set(f.persona, Date.now()); setTimeout(() => { if (!enLinea(f.persona)) avisaPersona(f.persona); }, GRACIA + 200).unref(); }
 export function abre(req, res, { persona, h }, cabeceras, hola) {
   const suyos = [...flujos].filter((f) => f.persona === persona.id); if (suyos.length >= TOPES.porPersona) suelta(suyos[0]);
   if (flujos.size >= TOPES.total) { res.writeHead(503, cabeceras); return res.end(); }
   res.writeHead(200, { ...cabeceras, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
   const estaba = enLinea(persona.id), f = { res, persona: persona.id, h }; res.write('retry: 3000\n\n'); flujos.add(f); salio.delete(persona.id);
-  if (!estaba) alVolver(persona.id);
+  if (!estaba) { toca(persona.id); alVolver(persona.id); try { ES.ponAlDiaSinCalendario(lugarDe(persona.id)); } catch {} }   // llegar es tocar la oficina: si andaba «Fuera», vuelve al Lobby
   escribe(f, 'hola', hola()); if (!estaba) avisaPersona(persona.id);
   res.on('close', () => suelta(f));
 }

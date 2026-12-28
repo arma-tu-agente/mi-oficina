@@ -102,8 +102,13 @@ function lienzoDeCamara(cam, A) {
 // En video graba el lienzo con los ajustes; si el navegador no deja (sin captureStream), graba la cámara tal cual y el ajuste queda solo en la vista previa (soloVista).
 const FORMATOS = { audio: [['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']], video: [['video/mp4', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm']] };
 export const puedeGrabar = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-export function grabacion(tipo) {
-  let stream = null, cam = null, lz = null, rec = null, trozos = [], t0 = 0, luz = null, fin = null; const A = ajustesCamara();
+// Mientras graba, la oficina lo sabe (estados.mjs): su avatar va solo al Studio. Se avisa al empezar, cada 30 segundos y al terminar.
+// estudio: false para lo que no es grabar una pieza (una nota de voz en el chat).
+const DEMO = new URLSearchParams(location.search).get('grabar') === '1';
+const avisaGrabando = (si) => { if (!DEMO) fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grabando: si }), keepalive: true }).catch(() => {}); };
+export function grabacion(tipo, { estudio = true } = {}) {
+  let stream = null, cam = null, lz = null, rec = null, trozos = [], t0 = 0, luz = null, fin = null, late = null; const A = ajustesCamara();
+  const alAire = (si) => { if (!estudio || Boolean(late) === si) return; clearInterval(late); late = si ? setInterval(() => avisaGrabando(true), 30000) : null; avisaGrabando(si); };
   const g = {
     stream: () => stream, segundos: () => (t0 ? Math.round((Date.now() - t0) / 1000) : 0), grabando: () => rec?.state === 'recording',
     ajustes: () => A, soloVista: () => tipo === 'video' && !!stream && !lz, brilloDeCamara: () => lz?.hw() ?? null, lente: () => lz?.lente() ?? cam?.getVideoTracks()[0]?.getSettings?.().deviceId ?? '',
@@ -133,10 +138,10 @@ export function grabacion(tipo) {
       await g.abre(); const T = FORMATOS[tipo].find(([m]) => MediaRecorder.isTypeSupported?.(m)); trozos = [];
       try { rec = new MediaRecorder(stream, T ? { mimeType: T[0], ...(tipo === 'audio' ? { audioBitsPerSecond: 128000 } : { videoBitsPerSecond: 6000000 }) } : undefined); } catch { rec = new MediaRecorder(stream); }
       fin = new Promise((ok, mal) => { rec.ondataavailable = (e) => { if (e.data?.size) trozos.push(e.data); }; rec.onerror = () => mal(new Error('Se cortó la grabación. Prueba de nuevo.')); rec.onstop = () => { const m = rec.mimeType || T?.[0] || (tipo === 'video' ? 'video/mp4' : 'audio/mp4'), blob = new Blob(trozos, { type: m }); trozos = []; ok({ blob, ext: /webm/.test(m) ? 'webm' : /ogg/.test(m) ? 'ogg' : tipo === 'video' ? 'mp4' : 'm4a', segundos: Math.max(1, Math.round((Date.now() - t0) / 1000)) }); }; });
-      rec.start(1000); t0 = Date.now(); navigator.wakeLock?.request('screen').then((w) => { if (g.grabando()) luz = w; else w.release(); }).catch(() => {});
+      rec.start(1000); t0 = Date.now(); alAire(true); navigator.wakeLock?.request('screen').then((w) => { if (g.grabando()) luz = w; else w.release(); }).catch(() => {});
     },
-    async para() { if (!rec || rec.state === 'inactive') throw new Error('No estaba grabando.'); rec.stop(); const r = await fin; luz?.release?.(); luz = null; if (!r.blob.size) throw new Error('La grabación llegó vacía. Prueba de nuevo.'); return r; },
-    suelta() { try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch {} lz?.suelta(); lz = null; cam?.getTracks().forEach((t) => t.stop()); cam = null; stream = null; luz?.release?.(); luz = null; t0 = 0; },
+    async para() { if (!rec || rec.state === 'inactive') throw new Error('No estaba grabando.'); rec.stop(); alAire(false); const r = await fin; luz?.release?.(); luz = null; if (!r.blob.size) throw new Error('La grabación llegó vacía. Prueba de nuevo.'); return r; },
+    suelta() { alAire(false); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch {} lz?.suelta(); lz = null; cam?.getTracks().forEach((t) => t.stop()); cam = null; stream = null; luz?.release?.(); luz = null; t0 = 0; },
   };
   return g;
 }

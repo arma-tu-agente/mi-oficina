@@ -1,13 +1,15 @@
 // Oficina de equipo · el mapa con todas las personas y sus agentes, y el chat común. Es la versión de varias personas de iso.js:
 // el mismo dibujo (iso-cuadro.js) y los mismos datos (iso-mapa.js), pero quién está, dónde y qué se escribió lo dice el servidor en vivo (GET /api/vivo, en equipo.js).
 // Tu avatar lo mueves tú (flechas, WASD, tocar una casilla, una sala o un asiento) y se guarda con POST /api/avatar; los demás caminan cuando el servidor avisa.
-// Cada agente conectado va al lado del avatar de su persona, sin tapar a nadie, ni su nombre, ni a otro agente (equipo-sitios.js elige la casilla; su rótulo va bajo sus pies;
-// si la sala está llena, sale justo afuera o guarda el rótulo);
-// si ella no está en línea y él sigue escuchando, trabaja sentado en su escritorio del Equipo.
+// Los estados (estados.mjs, en el servidor): tu agente también te mueve («En reunión hasta las 17:30») y, si no tocas la oficina hace rato, sales al Patio.
+// Lo que eliges a mano manda por 60 minutos. Tocando tu estado (arriba) ves quién lo dejó así y puedes apagar que tu agente te mueva.
+// Cada agente aparece en la sala que dice su estado, con lo que hace: si es la sala donde está su persona, a su lado, sin tapar a nadie, ni su nombre, ni a otro
+// agente (equipo-sitios.js elige la casilla; su rótulo va bajo sus pies; si la sala está llena, sale justo afuera o guarda el rótulo); si es otra, en un lugar
+// de esa sala (LUGARES, en iso-mapa.js); y el que no dice nada ni está escuchando, apagado en su escritorio del Equipo.
 // Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
 // Todo texto que viene del servidor entra con textContent.
 import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js'; import { alLado, reparte, tapa } from './equipo-sitios.js';
-import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
+import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LUGARES, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
 const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'];
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };
@@ -24,7 +26,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   const g = lienzo.getContext('2d'), capa = h('div', { class: 'iso-capa' });
   const letreros = SALAS.map((s) => { const b = h('button', { type: 'button', class: `iso-letrero${s.suelto ? ' suelto' : ''}`, 'data-sala': s.id, onclick: () => irASala(s.id) }, h('b', null), h('span', null, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('em', null))); const [x, y, z] = s.letrero; Object.assign(b.style, enPantalla(x, y, z + (s.suelto ? 0 : 4))); return b; });
   const mapa = h('div', { class: 'iso-mapa' }, lienzo, capa);
-  const titulo = h('span', { class: 'px' }), cuantos = h('span', { class: 'iso-cuantos' }), pastilla = h('p', { class: 'iso-estado', role: 'status' }, h('i', { class: 'iso-pto' }), h('span', null));
+  const titulo = h('span', { class: 'px' }), cuantos = h('span', { class: 'iso-cuantos' }), pastilla = h('button', { type: 'button', class: 'iso-estado', title: 'Tu estado: quién lo dejó así y hasta cuándo', onclick: () => (globo.hidden || globo.dataset.de !== 'estado' ? verEstado() : cierraGlobo()) }, h('i', { class: 'iso-pto' }), h('span', { role: 'status' }), h('small', null));
   const cab = h('div', { class: 'iso-cab' }, h('h1', null, titulo, cuantos), pastilla);
   const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'quincho', 'patio', 'studio', 'soporte', 'equipo'].map((id) => h('button', { type: 'button', 'data-sala': id, onclick: () => irASala(id) }, h('i', { class: 'iso-pto', estilo: { background: colorSala(id) } }), h('b', null))));
   const pista = h('span', null), globo = h('div', { class: 'iso-globo', role: 'dialog', hidden: true });
@@ -38,13 +40,14 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     atajos.querySelectorAll('button[data-sala]').forEach((b) => { b.lastChild.textContent = nombreSala(b.dataset.sala); });
   }
 
-  // ---------- quién se ve: las personas en línea (tú, siempre) y, al lado de cada una, sus agentes conectados
-  const seVe = (a) => a.id === yo.id || a.f.enLinea;
+  // ---------- quién se ve: las personas en línea (tú, siempre), las que su agente dejó en una sala aunque no tengan la oficina abierta, y los agentes de cada una
+  const seVe = (a) => a.id === yo.id || a.f.enLinea || a.f.avatar.fuente === 'agente';
   function gente() {
     const L = [];
     for (const a of G.values()) if (seVe(a)) L.push(a.asiento ? { ...a.asiento, id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje } : { id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje, x: a.x, y: a.y, paso: a.ruta.length ? a.paso : 0, espejo: a.espejo, saluda: !a.ruta.length && !a.mano && salaEn(a.x, a.y)?.id === 'lobby' && a.id === yo.id, mano: a.mano });
-    for (const r of R.values()) { if (!r.ve) continue; const p = { id: `a:${r.k}`, cual: 'robot', traje: r.traje, ojos: r.escucha ? 'abiertos' : 'dormido', apagado: !r.escucha };
-      if (r.solo) { const d = PUESTOS[r.n] ?? null, [x, y] = SITIOS[Math.max(0, r.n - PUESTOS.length) % SITIOS.length]; L.push(d ? { ...p, ...d } : { ...p, x, y, pose: 'parado' }); } else L.push({ ...p, x: r.x, y: r.y, pose: 'parado' }); }
+    for (const r of R.values()) { if (!r.ve) continue; const p = { id: `a:${r.k}`, cual: 'robot', traje: r.traje, ojos: r.escucha || r.estado ? 'abiertos' : 'dormido', apagado: !r.escucha && !r.estado };
+      if (r.aparte) L.push(r.aparte.pose === 'sentado' ? { ...p, x: r.aparte.x, y: r.aparte.y, pose: 'sentado' } : { ...p, x: r.x, y: r.y, pose: 'parado' });
+      else if (r.solo) { const d = PUESTOS[r.n] ?? null, [x, y] = SITIOS[Math.max(0, r.n - PUESTOS.length) % SITIOS.length]; L.push(d ? { ...p, ...d } : { ...p, x, y, pose: 'parado' }); } else L.push({ ...p, x: r.x, y: r.y, pose: 'parado' }); }
     return L;
   }
   function cuadro() {
@@ -59,21 +62,30 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function rehace() {
     for (const el of [...placas.values(), ...botones.values()]) el.remove(); placas.clear(); botones.clear();
     for (const r of R.values()) { if (!r.ve) continue; const mio = r.pid === yo.id, de = G.get(r.pid)?.f.nombre ?? '';
-      const b = h('button', { type: 'button', class: `iso-agente${r.solo ? (r.n < PUESTOS.length ? ' sentado' : '') : ' al-lado'}${r.mudo && !r.solo ? ' mudo' : ''}${r.escucha ? '' : ' duerme'}`, 'aria-label': `${r.nombre}, agente de ${mio ? 'ti' : de}. ${r.escucha ? 'Escuchando' : 'No está escuchando'}`, title: `${r.nombre} · agente de ${mio ? 'ti' : de}`, onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null, r.nombre, !r.escucha && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(r.k, b); capa.append(b); }
-    for (const a of G.values()) { if (!seVe(a)) continue; const el = h('div', { class: `iso-placa eq-placa${a.id === yo.id ? ' yo' : ''}`, 'aria-hidden': 'true' }, h('b', null, a.id === yo.id ? 'Tú' : corto(a.f.nombre)), h('span', null)); placas.set(a.id, el); capa.append(el); }
+      const b = h('button', { type: 'button', onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null)); botones.set(r.k, b); capa.append(b); viste(r); }
+    for (const a of G.values()) { if (!seVe(a)) continue; const el = h('div', { class: `iso-placa eq-placa${a.id === yo.id ? ' yo' : ''}`, 'aria-hidden': 'true' }, h('b', null, a.id === yo.id ? 'Tú' : corto(a.f.nombre)), h('span', null), h('small', null)); placas.set(a.id, el); capa.append(el); }
   }
-  const ocupados = () => { const o = new Map(); for (const a of G.values()) { if (a.id === yo.id || !a.f.enLinea) continue; const id = a.asiento?.id ?? a.voy?.id ?? a.f.avatar.asiento; if (id) o.set(id, a.f.nombre); } return o; };
+  // el botón de un agente: dónde está (clase), cómo se llama y qué hace. El texto de lo que hace se lee en el mapa solo si está aparte de su persona: a su lado ya hay dos rótulos.
+  const queHace = (r) => { const e = r.estado; return e ? `${e.texto || e.rotulo}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''} · ${nombreSala(e.sala)}${e.desde ? ` · desde las ${reloj(e.desde)}` : ''}` : r.escucha ? 'Escuchando' : 'No está escuchando'; };
+  function viste(r) {
+    const b = botones.get(r.k); if (!b) return; const mio = r.pid === yo.id, de = G.get(r.pid)?.f.nombre ?? '', lado = !r.solo && !r.aparte, sentado = r.aparte ? r.aparte.pose === 'sentado' : r.solo && r.n < PUESTOS.length, despierto = r.escucha || Boolean(r.estado);
+    b.className = `iso-agente${lado ? ' al-lado' : sentado ? ' sentado' : ''}${r.mudo && lado ? ' mudo' : ''}${despierto ? '' : ' duerme'}`; b.setAttribute('aria-label', `${r.nombre}, agente de ${mio ? 'ti' : de}. ${queHace(r)}`); b.title = `${r.nombre} · agente de ${mio ? 'ti' : de} · ${queHace(r)}`;
+    b.firstChild.replaceChildren(r.nombre, ...(despierto ? [] : [h('i', { 'aria-hidden': 'true' }, 'zzz')]), ...(!lado && r.estado?.texto ? [h('small', null, r.estado.texto)] : []));
+  }
+  const ocupados = () => { const o = new Map(); for (const a of G.values()) { if (a.id === yo.id || !seVe(a)) continue; const id = a.asiento?.id ?? a.voy?.id ?? a.f.avatar.asiento; if (id) o.set(id, a.f.nombre); } return o; };
   function pintaEstado() {
     const yoa = yoA(); if (!yoa) return; const O = ocupados();
     for (const a of G.values()) {
-      const el = placas.get(a.id); if (!el) continue; const s = salaEn(a.x, a.y) ?? laSala('lobby'), v = a.f.avatar, hs = a.hasta && Date.parse(a.hasta) > Date.now() && s.id === 'focus' ? ` · hasta las ${reloj(a.hasta)}` : '', mot = v.sala === s.id && !a.mio && v.motivo ? ` · ${v.motivo}` : '', t = `${estadoSala(s.id)}${hs}${mot}`;
-      el.lastChild.replaceChildren(h('i', { class: 'iso-pto', estilo: { background: colorSala(s.id) } }), t);
-      if (a === yoa) { pastilla.lastChild.textContent = `${t} · ${nombreSala(s.id)}`; pastilla.firstChild.style.background = colorSala(s.id); pastilla.style.borderColor = colorSala(s.id);
+      // el cartel: lo que dejó el servidor (su agente: «En reunión hasta las 17:30») o, si no hay, el estado de la sala. Y desde qué hora está así.
+      const el = placas.get(a.id); if (!el) continue; const s = salaEn(a.x, a.y) ?? laSala('lobby'), v = a.f.avatar, suyo = v.sala === s.id && !a.mio, mot = suyo && v.motivo ? v.motivo : '';
+      const hs = a.hasta && Date.parse(a.hasta) > Date.now() && (s.id === 'focus' || suyo) ? reloj(a.hasta) : '', t = mot ? `${mot}${hs ? ` hasta las ${hs}` : ''}` : `${estadoSala(s.id)}${hs ? ` · hasta las ${hs}` : ''}`, desde = suyo && v.desde ? `desde las ${reloj(v.desde)}` : '';
+      el.children[1].replaceChildren(h('i', { class: 'iso-pto', estilo: { background: colorSala(s.id) } }), t); el.lastChild.textContent = a.f.enLinea || a === yoa ? desde : `${desde ? `${desde} · ` : ''}sin la oficina abierta`;
+      if (a === yoa) { pastilla.children[1].textContent = `${t} · ${nombreSala(s.id)}`; pastilla.lastChild.textContent = desde ? `· ${desde}` : ''; pastilla.firstChild.style.background = colorSala(s.id); pastilla.style.borderColor = colorSala(s.id);
         letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button[data-sala]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
         if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); } }
     }
     toques.forEach((b, id) => { const de = O.get(id); b.classList.toggle('ocupado', Boolean(de)); b.setAttribute('aria-disabled', String(Boolean(de))); if (b.dataset.texto) b.title = de ? `Ocupado: ahí está ${de}` : b.dataset.texto; });
-    const n = [...G.values()].filter((a) => a.f.enLinea).length, ag = [...R.values()].filter((r) => r.escucha).length;
+    const n = [...G.values()].filter((a) => a.f.enLinea).length, ag = [...R.values()].filter((r) => r.escucha || r.estado).length;
     cuantos.textContent = `${n} en línea${ag ? ` · ${ag} ${ag === 1 ? 'agente' : 'agentes'}` : ''}`; sala.linea();
   }
 
@@ -134,7 +146,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       if (r.status === 401) return alCandado(); const d = await r.json().catch(() => ({}));
       if (r.status === 409) { avisa(d.error ?? 'Ese asiento está ocupado.'); parate(a); a.mio = true; cuadro(); pintaEstado(); guardando = setTimeout(guarda, 300); return; }   // alguien se sentó justo antes: quedas de pie al lado
       if (r.status === 429) { guardando = setTimeout(guarda, 3000); return; } if (!r.ok) throw new Error(d.error ?? String(r.status));
-      a.f = { ...a.f, ...d }; a.visto = d.avatar.cuando; a.mio = false; pintaEstado();
+      const { mio: _lo, ...ficha } = d; a.f = { ...a.f, ...ficha }; a.visto = d.avatar.cuando; a.mio = false; pintaEstado(); if (!globo.hidden && globo.dataset.de === 'estado') verEstado();
     } catch { avisa('No pude guardar dónde quedaste. Reintento al moverte.'); }
   }
   const teclas = new Set();
@@ -151,9 +163,25 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   // dónde se ve (o se va a ver, si viene caminando) cada persona: sentada en su asiento, o de pie donde termina su camino
   const donde = (a) => (a.asiento ? { x: a.asiento.x, y: a.asiento.y } : a.ruta.length ? (([x, y]) => ({ x, y }))(centro(...a.ruta.at(-1))) : { x: a.x, y: a.y });
   // Los agentes de «a» buscan su sitio; los de los demás se quedan donde están, salvo el que ahora quedaría tapando a alguien (porque «a» llegó a pararse ahí), que se corre.
+  // dónde le toca a cada agente, según su estado y dónde está su persona: a su lado (ni solo ni aparte), en su escritorio (solo) o en un lugar de otra sala (aparte).
+  // Los lugares se reparten siempre en el mismo orden, y no se usa uno donde hay una persona parada o sentada.
+  function ubica(brusco = false) {
+    const V = [...G.values()].filter(seVe), personas = V.map(donde), tomados = new Set(V.map((a) => a.asiento?.id ?? a.voy?.id ?? a.f.avatar.asiento).filter(Boolean)), usados = new Set();
+    for (const r of [...R.values()].sort((a, b) => a.n - b.n)) {
+      const q = G.get(r.pid), e = r.estado, ve = Boolean(q) && seVe(q), aca = ve ? salaEn(donde(q).x, donde(q).y)?.id ?? null : null, antes = `${r.solo}:${r.aparte?.x},${r.aparte?.y}`;
+      let d = null; if (e && e.sala !== 'equipo' && e.sala !== aca) { d = (LUGARES[e.sala] ?? []).find((z) => !usados.has(z) && !(z.asiento && tomados.has(z.asiento)) && !personas.some((p) => tapa(z, p))) ?? null; if (d) usados.add(d); }
+      r.aparte = d; r.solo = !d && !(e && e.sala === aca);
+      if (antes === `${r.solo}:${r.aparte?.x},${r.aparte?.y}`) continue;
+      r.meta = null; r.mudo = false; r.ruta = [];
+      if (d?.pose === 'parado') { const c = celdaDe(d.x, d.y), ruta = !brusco && !quieto && activo() && r.ve && r.puesto ? camino(libre, celdaDe(r.x, r.y), c) : null; if (ruta && ruta.length && ruta.length < 60) { r.ruta = ruta; anda(); } else [r.x, r.y] = centro(...c); r.puesto = true; }
+      else if (r.solo || d) { r.puesto = false; if (d) [r.x, r.y] = [d.x, d.y]; }   // a su lado: sale caminando desde donde estaba (lo lleva siguen)
+      viste(r);
+    }
+  }
   function siguen(a, brusco = false) {
-    const personas = [...G.values()].filter(seVe).map(donde), puestos = [], mover = [], aXY = (r) => (([x, y]) => ({ x, y, mudo: r.mudo }))(centro(...r.meta));
-    for (const r of R.values()) { if (r.pid === a.id) { if (r.solo) { r.ruta = []; r.puesto = false; r.meta = null; r.mudo = false; } else mover.push(r); continue; } if (r.solo || !r.ve || !r.meta) continue; const m = aXY(r); if (personas.some((p) => tapa(m, p))) mover.push(r); else puestos.push(m); }
+    ubica(brusco);
+    const personas = [...G.values()].filter(seVe).map(donde), puestos = [...R.values()].filter((r) => r.ve && r.aparte?.pose === 'parado').map((r) => ({ x: r.aparte.x, y: r.aparte.y, mudo: false })), mover = [], aXY = (r) => (([x, y]) => ({ x, y, mudo: r.mudo }))(centro(...r.meta)), fijo = (r) => r.solo || r.aparte;
+    for (const r of R.values()) { if (r.pid === a.id) { if (fijo(r)) { if (r.solo) { r.ruta = []; r.puesto = false; } r.meta = null; r.mudo = false; } else mover.push(r); continue; } if (fijo(r) || !r.ve) continue; if (!r.meta) { mover.push(r); continue; } const m = aXY(r); if (personas.some((p) => tapa(m, p))) mover.push(r); else puestos.push(m); }
     const va = (r, p, suyo) => {
       const q = G.get(r.pid), c = p ? celdaDe(...p) : celdaDe(q.x, q.y), [x, y] = centro(...c); r.meta = c; r.mudo = Boolean(p?.mudo); botones.get(r.k)?.classList.toggle('mudo', r.mudo);
       if (Math.hypot(x - r.x, y - r.y) < 0.05) { r.ruta = []; r.puesto = true; return; } const ruta = !(brusco && suyo) && !quieto && activo() && r.ve && r.puesto ? camino(libre, celdaDe(r.x, r.y), c) : null;
@@ -161,13 +189,13 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     let apretado = false; const sitios = new Map();
     for (const r of mover) { const q = G.get(r.pid); if (!q) continue; const p = alLado(donde(q), { personas, agentes: puestos, libre }); sitios.set(r, p); if (p) puestos.push({ x: p[0], y: p[1], mudo: p.mudo }); apretado ||= !p?.limpio || p.mudo || p.fuera; }
     // si alguno no cupo en su sala con su rótulo y sin tocar a nadie, se reparten todos de nuevo, juntos: así caben más
-    if (apretado) { const todos = [...R.values()].filter((r) => !r.solo && r.ve && G.get(r.pid)), S = reparte(todos.map((r) => donde(G.get(r.pid))), { personas, libre }); todos.forEach((r, i) => va(r, S[i], r.pid === a.id)); return; }
+    if (apretado) { const todos = [...R.values()].filter((r) => !fijo(r) && r.ve && G.get(r.pid)), S = reparte(todos.map((r) => donde(G.get(r.pid))), { personas, libre }); todos.forEach((r, i) => va(r, S[i], r.pid === a.id)); return; }
     for (const [r, p] of sitios) va(r, p, true);
   }
   function agentesDe(a) {
-    const foto = () => [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.solo}:${r.n}:${r.escucha}:${r.nombre}`).join('|'), antes = foto(), L = (a.f.agentes ?? []).slice(0, 3), ids = new Set(L.map((x) => `${a.id}:${x.id}`));
+    const foto = () => [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.n}:${r.nombre}`).join('|'), antes = foto(), L = (a.f.agentes ?? []).slice(0, 3), ids = new Set(L.map((x) => `${a.id}:${x.id}`));
     for (const k of [...R.keys()]) if (k.startsWith(`${a.id}:`) && !ids.has(k)) R.delete(k);
-    L.forEach((x, i) => { const k = `${a.id}:${x.id}`, r = R.get(k) ?? { k, pid: a.id, aid: x.id, x: a.x, y: a.y, ruta: [], puesto: false, traje: TRAJES[([...k].reduce((n, c) => n + c.charCodeAt(0), 0)) % TRAJES.length] }; r.nombre = x.nombre; r.escucha = x.escucha; r.ve = x.escucha || seVe(a); r.solo = !seVe(a); R.set(k, r); });
+    L.forEach((x, i) => { const k = `${a.id}:${x.id}`, r = R.get(k) ?? { k, pid: a.id, aid: x.id, x: a.x, y: a.y, ruta: [], puesto: false, traje: TRAJES[([...k].reduce((n, c) => n + c.charCodeAt(0), 0)) % TRAJES.length] }; r.nombre = x.nombre; r.escucha = x.escucha; r.estado = x.estado ?? null; r.ve = Boolean(r.estado) || x.escucha || seVe(a); r.solo ??= true; R.set(k, r); });
     let n = 0; for (const q of G.values()) for (const x of (q.f.agentes ?? []).slice(0, 3)) { const r = R.get(`${q.id}:${x.id}`); if (r) r.n = n++; }   // su escritorio: el orden de las personas y de sus agentes, siempre el mismo
     return antes !== foto();
   }
@@ -183,7 +211,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       else if (q) { if (a.asiento !== q) sienta(a, q.id, false); }
       else if (a.asiento || Math.hypot(v.x - a.x, v.y - a.y) > 0.3) irA(a, celdaDe(v.x, v.y), false);
     }
-    const cambio = agentesDe(a) || nuevo || estaba !== f.enLinea || antes?.nombre !== f.nombre || JSON.stringify(antes?.personaje) !== JSON.stringify(f.personaje); siguen(a, brusco); return cambio;
+    const cambio = agentesDe(a) || nuevo || estaba !== f.enLinea || antes?.nombre !== f.nombre || JSON.stringify(antes?.personaje) !== JSON.stringify(f.personaje); siguen(a, brusco); for (const r of R.values()) if (r.pid === a.id) viste(r); return cambio || antes?.avatar.fuente !== v.fuente || (antes?.enLinea !== f.enLinea);
   }
   function hola(d) {
     oficina = d.oficina; const ids = new Set(d.personas.map((p) => p.id)); for (const id of [...G.keys()]) if (!ids.has(id)) quita(id);
@@ -211,7 +239,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   }
   function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); atajos.scrollLeft = 0; }
   function humea() { asando = performance.now(); const sigue = () => { if (!asando) return; if (performance.now() - asando > 7000) asando = 0; if (!andando) cuadro(); if (asando) setTimeout(sigue, quieto ? 7100 : 80); }; sigue(); }
-  function abreGlobo(t, ...hijos) { globo.setAttribute('aria-label', t); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, t), ...hijos); globo.hidden = false; }
+  function abreGlobo(t, ...hijos) { delete globo.dataset.de; globo.setAttribute('aria-label', t); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, t), ...hijos); globo.hidden = false; }
   function cierraGlobo() { globo.hidden = true; globo.replaceChildren(); }
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !globo.hidden) { cierraGlobo(); lienzo.focus({ preventScroll: true }); } });
   function computador(id) { sienta(yoA(), id, true, preguntaHora); }
@@ -221,6 +249,25 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     const campo = h('input', { type: 'time', 'aria-label': 'Hasta esta hora' });
     const f = h('form', { onsubmit: (e) => { e.preventDefault(); if (!campo.value) return; const [H, m] = campo.value.split(':').map(Number), d = new Date(); d.setHours(H, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); pon(d.toISOString()); } }, campo, h('button', { type: 'submit', class: 'boton chico' }, 'Poner'));
     abreGlobo('¿Hasta qué hora?', h('div', { class: 'iso-horas' }, [[30, '30 min'], [60, '1 hora'], [120, '2 horas']].map(([m, t]) => h('button', { type: 'button', onclick: () => pon(en(m)) }, t)), a.hasta && h('button', { type: 'button', onclick: () => pon(null) }, 'Sin hora')), f);
+  }
+  // tu estado: quién lo dejó así, desde cuándo y hasta cuándo manda. Acá se apaga que tu agente te mueva y se suelta lo elegido a mano. Lo tuyo se pide al abrir: no viaja por el flujo en vivo.
+  async function cambiaEstado(cuerpo) {
+    try { const r = await fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }); if (r.status === 401) return alCandado(); if (!r.ok) throw 0; const { mio, ...f } = await r.json(); persona(f); if (!globo.hidden && globo.dataset.de === 'estado') pintaGlobo(f, mio); }
+    catch { avisa('No se pudo cambiar. Prueba de nuevo.'); }
+  }
+  async function verEstado() {
+    try { const r = await fetch('/api/avatar', { cache: 'no-store' }); if (r.status === 401) return alCandado(); if (!r.ok) throw 0; const { mio, ...f } = await r.json(); pintaGlobo(f, mio); }
+    catch { avisa('No pude leer tu estado. Prueba de nuevo.'); }
+  }
+  function pintaGlobo(f, mio) {
+    const a = f.avatar, POR = { quieto: 'Salió solo: no tocas la oficina hace rato.', libre: 'Salió solo: nada te ocupa el tiempo.' };
+    const quien = mio.fuente === 'mano' ? `Lo elegiste tú${mio.vence ? `. Manda hasta las ${reloj(mio.vence)}` : ''}.` : mio.fuente === 'agente' ? `Lo puso ${mio.quien ?? 'tu agente'}${a.hasta ? `, hasta las ${reloj(a.hasta)}` : ''}.` : POR[mio.regla] ?? 'Salió solo.';
+    const llave = h('input', { type: 'checkbox', checked: mio.agenteMueve !== false, onchange: (e) => cambiaEstado({ agenteMueve: e.target.checked }) });
+    abreGlobo('Tu estado', h('p', { class: 'iso-de' }, h('b', null, `${a.motivo || estadoSala(a.sala)} · ${nombreSala(a.sala)}`), a.desde && h('span', null, `Desde las ${reloj(a.desde)}. `), h('span', null, quien)),
+      mio.fuente === 'mano' && h('button', { type: 'button', class: 'boton chico', onclick: () => cambiaEstado({ suelta: true }) }, 'Soltar: que siga solo'),
+      h('label', { class: 'iso-llave' }, llave, h('span', null, 'Mi agente puede moverme')),
+      h('p', { class: 'iso-nota' }, 'Lo que eliges a mano manda por 60 minutos. Después, lo que diga tu agente y, si no dice nada, sales al Patio cuando llevas un rato sin tocar la oficina. Tu estado lo ve todo el equipo.'));
+    globo.dataset.de = 'estado';
   }
   setInterval(() => { if (activo() && G.size) pintaEstado(); }, 30000);   // la hora de Focus se borra sola cuando pasa
 

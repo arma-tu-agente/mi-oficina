@@ -5,8 +5,8 @@
 import { CELDA, COLS, FILAS, ASIENTOS, celdaDe, centro, salaEn, caminable } from './iso-mapa.js'; import { dueno, duenoSentado, robot } from './iso-cuadro.js';
 
 const TX = 8, TY = 4, piso = (x, y) => [Math.round((x - y) * TX), Math.round((x + y) * TY)];
-// el nombre de una persona va sobre su cabeza (tope de ancho: 15cqw de 348 px de lienzo); el de un agente, bajo sus pies (tope: 12cqw). El alto incluye el aire y el borde.
-const PLACA = { ancho: 53, alto: 26, aire: 3 }, ROTULO = { ancho: 42, alto: 12 };
+// el nombre de una persona va sobre su cabeza (tope de ancho: 15cqw de 348 px de lienzo); el de un agente, bajo sus pies (tope: 12cqw). El alto incluye el aire, el borde y la línea de «desde las…».
+const PLACA = { ancho: 53, alto: 32, aire: 3 }, ROTULO = { ancho: 42, alto: 12 };
 let medidas = null;
 function medir() {
   const d = dueno(0, false, null, {}), r = robot('marca', false), S = Object.fromEntries(['escritorio', 'mesa', 'reposera'].map((p) => { const s = duenoSentado(p, {}); return [p, [-s.ancla[0], -s.ancla[1], s.w - s.ancla[0], s.h - s.ancla[1]]]; }));

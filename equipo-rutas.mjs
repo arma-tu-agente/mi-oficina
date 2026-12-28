@@ -2,8 +2,8 @@
 // Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
-//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/salir
-//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · decisiones · adjuntos… · panel · sala · agentes        (alta: con el código, sin credencial)
+//   Personas (cookie):   /api/yo · /api/vivo · /api/estados · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/salir
+//   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · decisiones · adjuntos… · panel · sala · agentes · estado        (alta: con el código, sin credencial)
 // Los archivos del chat son privados igual que el chat: cada persona tiene su carpeta (personas/<id>/adjuntos) y un id se busca solo en la carpeta de quien pide.
 // Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
@@ -11,7 +11,7 @@ import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node
 import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { red } from './candado.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
 import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs'; import * as DE from './decisiones.mjs';
-import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
+import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import * as ES from './estados.mjs'; import { MAX_MOTIVO } from './enlinea.mjs';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
 const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json'), adjDe = (pid) => path.join(E.carpetaDe(pid), 'adjuntos');
@@ -113,16 +113,20 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     const r = V.escribeEnSala({ persona: yo.persona, agente: yo.agente }, { id: d.id ?? undefined, texto: d.texto }); if (esAgente) V.late(pid, aid);
     return r.error ? no(r.choque ? 409 : 400, r.error) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
   }
+  // dónde está cada quien (estados.mjs). La persona se mueve a mano desde la página y eso manda por 60 minutos; su agente pasa por ponEstado, que respeta
+  // lo elegido a mano y la llave «Mi agente puede moverme». La identidad sale de la sesión o de la credencial: no hay campo para nombrar a otra persona.
   if (ruta === '/api/avatar') {
-    if (metodo === 'GET') return manda(res, 200, V.ficha(yo.persona));
+    const L = V.lugarDe(pid), ver = (mas) => ({ ...V.ficha(E.activa(pid) ?? yo.persona), mio: V.loMio(pid), ...mas });
+    if (metodo === 'GET') return manda(res, 200, ver());
     if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['sala', 'x', 'y', 'asiento', 'hasta', 'motivo'], 1024); if (!d || !ritmo('mov', 40, 10000)) return;
     if (typeof d.sala !== 'string' || ['motivo', 'asiento', 'hasta'].some((k) => d[k] != null && typeof d[k] !== 'string') || ((d.x == null) !== (d.y == null))) return no(400, 'Datos no válidos');
-    const pide = { sala: d.sala, x: d.x, y: d.y, asiento: d.asiento ?? null, hasta: d.hasta ?? null, motivo: d.motivo ?? '' }; let a = V.mueveA(pid, pide, esAgente ? 'agente' : 'dueno');
-    if (a.ocupado && esAgente && d.asiento == null && d.x == null) {   // su agente lo manda a una sala y el asiento de siempre está tomado: otro de esa sala o, si no queda, de pie
-      for (const s of ASIENTOS.filter((s) => s.sala === d.sala)) { a = V.mueveA(pid, { ...pide, asiento: s.id }, 'agente'); if (!a.ocupado) break; }
-      if (a.ocupado) { const [x, y] = LLEGADA[d.sala]; a = V.mueveA(pid, { ...pide, x, y }, 'agente'); }
+    if (esAgente) {   // «avatar <sala>»: lo mismo que «estado --persona». Dónde se sienta lo decide la oficina (el asiento de la sala, otro libre o de pie)
+      if (d.x != null || d.asiento != null) return no(400, 'Tu agente dice la sala, no el lugar: la oficina elige un asiento libre.');
+      const r = ES.ponEstado({ quien: aid, persona: true, sala: d.sala.toLowerCase(), texto: d.motivo ?? '', hasta: d.hasta ?? null, max: MAX_MOTIVO }, L); V.late(pid, aid);
+      return r.error ? no(r.apagado ? 409 : 400, r.error) : manda(res, 200, ver(r.espera ? { espera: r.espera } : {}));
     }
-    return a.error ? no(a.ocupado ? 409 : 400, a.error) : manda(res, 200, V.ficha(yo.persona));
+    const a = V.mueveA(pid, { sala: d.sala, x: d.x, y: d.y, asiento: d.asiento ?? null, hasta: d.hasta ?? null, motivo: d.motivo ?? '' }, 'dueno'); if (a.error) return no(a.ocupado ? 409 : 400, a.error);
+    ES.trasMano(L); return manda(res, 200, ver());
   }
   if (ruta === '/api/metas') {
     if (metodo === 'GET') return manda(res, 200, M.leeMetas() ?? { sprint: null, metas: null });
@@ -208,6 +212,18 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); if (!ritmo('baja', 240, 60000)) return;
       return AR.entrega(req, res, u, ruta.slice('/api/agente/adjuntos/'.length), { dir, SEGURO, manda, puede: (x) => x.con === aid || (x.de === 'agente' && x.agente === aid), vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
     }
+    // su estado y el de su persona (estados.mjs). «persona» es solo sí o no: el agente es el de la credencial y la persona es la suya; no hay cómo nombrar a nadie más.
+    if (ruta === '/api/agente/estado') {
+      const L = V.lugarDe(pid), ver = () => { const f = V.ficha(E.activa(pid) ?? yo.persona); return { persona: { nombre: f.nombre, enLinea: f.enLinea, avatar: f.avatar, ...V.loMio(pid) }, agentes: f.agentes.map((x) => ({ ...x, yo: x.id === aid })) }; };
+      if (metodo === 'GET') { V.late(pid, aid); return manda(res, 200, ver()); }
+      if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['sala', 'texto', 'hasta', 'persona', 'fin'], 512); if (!d || !ritmo('estado', 20, 60000)) return;
+      const persona = d.persona ?? false, fin = d.fin ?? false;
+      if (typeof persona !== 'boolean' || typeof fin !== 'boolean' || (fin ? d.sala != null || d.texto != null || d.hasta != null : typeof d.sala !== 'string') || ['texto', 'hasta'].some((k) => d[k] != null && typeof d[k] !== 'string')) return no(400, 'Datos no válidos');
+      V.late(pid, aid);
+      if (fin) { const r = ES.quitaEstado({ quien: aid, persona }, L); if (persona) ES.ponAlDiaSinCalendario(L); V.avisaPersona(pid); return manda(res, 200, { ok: true, habia: r.habia, ...ver() }); }
+      const r = ES.ponEstado({ quien: aid, persona, sala: d.sala.toLowerCase(), texto: d.texto ?? '', hasta: d.hasta ?? null }, L); if (r.error) return no(r.apagado ? 409 : 400, r.error);
+      V.avisaPersona(pid); return manda(res, 200, { ok: true, estado: r.estado, ...(r.espera ? { espera: r.espera } : {}), ...ver() });
+    }
     if (ruta === '/api/agente/panel') {
       if (metodo === 'GET') { const p = P.publicado(aid, panelesDe(pid)); return manda(res, 200, p ? P.conEstado(p, P.respuestas(aid, panelesDe(pid))) : { areas: null }); }
       if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(null, P.TOPE.bytes); if (!d || !ritmo('panel', 20, 60000)) return;
@@ -230,6 +246,13 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, hola());
   if (ruta === '/api/yo/aviso' && metodo === 'POST') { const d = await recibe([]); if (!d) return; E.quitaAviso(pid); return manda(res, 200, { ok: true }); }   // «ya lo vi»: el aviso de cuenta restablecida deja de salir (la marca para el equipo queda)
   if (ruta === '/api/vivo' && metodo === 'GET') return V.abre(req, res, { persona: yo.persona, h: yo.h }, { ...SEGURO }, hola);
+  // lo suyo de su estado: avisar que está en la oficina (pulso), apagar o prender que su agente la mueva, o soltar lo que eligió a mano
+  if (ruta === '/api/estados') {
+    if (metodo !== 'POST') return no(405, 'Solo POST'); const d = await recibe(['pulso', 'agenteMueve', 'suelta'], 256); if (!d || !ritmo('estados', 30, 60000)) return;
+    const k = ES.unaSenal(d, ['pulso', 'agenteMueve', 'suelta']), L = V.lugarDe(pid); if (!k) return no(400, 'Datos no válidos');
+    if (k === 'pulso') V.toca(pid); else if (k === 'agenteMueve') { ES.ajusta(d, L); E.registra('estados', { quien: pid, agenteMueve: d.agenteMueve }); } else ES.suelta(L);
+    ES.ponAlDiaSinCalendario(L); V.avisaPersona(pid); return manda(res, 200, { ...V.ficha(E.activa(pid) ?? yo.persona), mio: V.loMio(pid) });
+  }
   if (ruta === '/api/salir' && metodo === 'POST') { const d = await recibe([]); if (!d) return; const g = E.cierra(yo.h, publico); V.corta(pid, yo.h); return manda(res, 200, { ok: true }, undefined, { 'Set-Cookie': g }); }
 
   // el equipo: todos ven quiénes son; solo quien lidera invita, quita y cambia roles
@@ -261,7 +284,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   const mio = (con) => (typeof con === 'string' ? E.agente(pid, con) : null);   // solo sus propios agentes
   if (ruta === '/api/agentes' && metodo === 'GET') { const C = colores(); return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, de: a.de ?? '', conectado: a.conectado, ...(COLORES.includes(C[a.id]) ? { color: C[a.id] } : {}), escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id) })) }); }
   if (ruta === '/api/agentes/codigo' && metodo === 'POST') { const d = await recibe([]); if (!d || !ritmo('codigo', 10, 600000)) return; return manda(res, 200, { ...E.codigoPara(pid), direccion: publico ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}` }); }
-  if (ruta === '/api/agentes/anular' && metodo === 'POST') { const d = await recibe(['id', 'borrar']); if (!d || !ritmo('admin', 30, 60000)) return; if (!mio(d.id)) return no(400, 'Ese agente no está.'); const r = E.anulaAgente(pid, d.id, { borrar: d.borrar === true }); if (r.error) return no(400, r.error); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
+  if (ruta === '/api/agentes/anular' && metodo === 'POST') { const d = await recibe(['id', 'borrar']); if (!d || !ritmo('admin', 30, 60000)) return; if (!mio(d.id)) return no(400, 'Ese agente no está.'); const r = E.anulaAgente(pid, d.id, { borrar: d.borrar === true }); if (r.error) return no(400, r.error); ES.quitaEstado({ quien: d.id }, V.lugarDe(pid)); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
   if (ruta === '/api/agentes/color' && metodo === 'POST') {
     const d = await recibe(['con', 'color']); if (!d) return; if (!mio(d.con) || !(d.color === null || COLORES.includes(d.color))) return no(400, 'Datos no válidos');
     const o = colores(); if (d.color) o[d.con] = d.color; else delete o[d.con]; const f = coloresDe(pid); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); fs.writeFileSync(`${f}.${process.pid}.tmp`, `${JSON.stringify(o, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${f}.${process.pid}.tmp`, f);

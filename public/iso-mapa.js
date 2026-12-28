@@ -90,6 +90,18 @@ export const DESCANSO = [
 // los que no alcanzan escritorio, de pie en el Lobby, en este orden
 export const SITIOS = [[18.4, 7.6], [18.9, 11.2], [10.9, 10.6], [11.6, 13.2], [12, 8.2], [13.4, 7.2], [19.0, 12.9], [17.0, 13.4]];
 
+// dónde se pone un agente cuando su estado lo lleva a otra sala (estados.mjs), en este orden. En Focus, los dos escritorios de los lados (el del medio es
+// del avatar); en las demás, de pie. En el Equipo cada uno tiene su escritorio (PUESTOS). Si la sala se llena, se queda en su escritorio.
+const dePie = (L) => L.map(([x, y]) => ({ x, y, pose: 'parado' }));
+export const LUGARES = {
+  lobby: dePie(SITIOS),
+  focus: [{ asiento: 'focus-1', x: 8.1, y: 2.25, pose: 'sentado' }, { asiento: 'focus-3', x: 12.5, y: 2.25, pose: 'sentado' }, ...dePie([[8.75, 4.75], [12.75, 4.75], [10.25, 5.25]])],
+  studio: dePie([[4.75, 4.25], [1.75, 4.25], [5.25, 2.75], [5.75, 5.25]]),
+  soporte: dePie([[15.75, 1.25], [18.25, 1.25], [15.25, 3.25], [18.75, 3.25]]),
+  patio: dePie([[25.25, 2.25], [26.25, 4.25], [24.75, 0.75], [21.25, 5.25]]),
+  quincho: dePie([[21.25, 8.25], [25.75, 8.25], [26.25, 10.25], [20.75, 11.25]]),
+};
+
 // ---------- por dónde se camina: casillas de media casilla (40 × 28). Bloquean los muros, los muebles y los agentes en su puesto.
 const TAM = { 'piso-alto': [0.65, 0.65], camara: [0.6, 0.7], luz: [0.5, 0.5], estante: [1.3, 0.5], silla: [0.7, 0.7], planta: [0.6, 0.6], lampara: [0.4, 0.4], espera: [0.8, 0.8], puesto: [1.8, 0.9], sillon: [1.2, 2.6], mesita: [1.2, 0.8], cafe: [0.8, 2], respaldo: [0.9, 0.5], reposera: [2.4, 0.9], arbol: [0.7, 0.7], quitasol: [0.4, 0.4], jugo: [0.6, 0.6], flores: [0.6, 0.6], poste: [0.15, 0.15], 'piso-bajo': [0.6, 0.6] };
 const PISABLE = new Set(['alfombra', 'entrada', 'rec', 'pizarra', 'fondo', 'luces']);

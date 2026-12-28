@@ -46,6 +46,9 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modulo').hid
 
 // ---------- Agente: una conversación privada por cada agente tuyo, y el panel de cards del que esté elegido
 const mapa = creaMapa({ h, ico, avisa, yo, activo: () => pantalla() === 'oficina' && !document.hidden, alAgente: (id) => { chats.elige(id); location.hash = '#agente'; }, alCandado });
+// «estoy acá»: al tocar la oficina, y a lo más cada 5 minutos. Con eso el servidor sabe quién lleva rato sin tocarla (sale al Patio) y quién volvió (al Lobby).
+let pulsado = 0; const pulso = () => { if (document.hidden || Date.now() - pulsado < 300000) return; pulsado = Date.now(); fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pulso: true }) }).catch(() => { pulsado = 0; }); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, pulso, { passive: true, capture: true });
 const chats = creaMisChats();
 const panel = creaPanel({ h, ico, chat: chats, avisa, cajon: '(max-width: 759px)', guarda: `mi-oficina-panel-plegado-${yo.id}`, visible: () => pantalla() === 'agente' && mando.isConnected });
 const mando = h('div', { class: 'mando' }, panel.nodo, h('div', { class: 'cm-charla' }, chats.nodo));

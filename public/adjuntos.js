@@ -54,7 +54,7 @@ export function creaBandeja({ h, ico, avisa, ejemplo, alCambiar }) {
   const quita = (p) => { suelta([p]); piezas = piezas.filter((x) => x !== p); dice(''); pinta(); };
   async function graba() {
     if (st !== 'nada') return; dice(''); if (piezas.length >= MAX_ADJ) { dice(`Van hasta ${MAX_ADJ} archivos por mensaje.`); return pinta(); } if (!puedeGrabar()) { dice('Este navegador no deja grabar acá. Usa el clip para elegir un audio.'); return pinta(); }
-    const yo = ++turno, g = G = grabacion('audio'); st = 'pidiendo'; pinta();
+    const yo = ++turno, g = G = grabacion('audio', { estudio: false }); st = 'pidiendo'; pinta();
     try { await g.abre(); if (yo !== turno) return g.suelta(); await g.empieza(); if (yo !== turno) return g.suelta(); } catch (e) { g.suelta(); if (yo === turno) { st = 'nada'; dice(e.message); pinta(); } return; }
     st = 'grabando'; reloj.textContent = '0:00'; pinta(); tic = setInterval(() => { reloj.textContent = mmss(g.segundos()); if (g.segundos() >= MAX_SEG) para(); }, 300);
   }

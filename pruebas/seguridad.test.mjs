@@ -171,7 +171,7 @@ describe('asientos y movimiento', () => {
   test('un asiento tomado no se ocupa, y se libera al pararse', async () => {
     assert.equal((await ana.post('/api/avatar', { sala: 'focus', asiento: 'focus-1' })).status, 200);
     const r = await beto.post('/api/avatar', { sala: 'focus', asiento: 'focus-1' }); assert.equal(r.status, 409); assert.notEqual((await beto.get('/api/avatar')).json.avatar.asiento, 'focus-1');
-    assert.equal((await agBeto.post('/api/avatar', { sala: 'focus', asiento: 'focus-1' })).status, 409, 'su agente tampoco');
+    assert.equal((await agBeto.post('/api/avatar', { sala: 'focus', asiento: 'focus-1' })).status, 400, 'su agente dice la sala, no el asiento: el lugar lo elige la oficina');
     assert.equal((await ana.post('/api/avatar', { sala: 'lobby', x: 13.2, y: 10.8 })).status, 200); assert.equal((await beto.post('/api/avatar', { sala: 'focus', asiento: 'focus-1' })).status, 200);
   });
   test('la posición tiene que estar dentro de la sala, y el asiento ser de esa sala', async () => {

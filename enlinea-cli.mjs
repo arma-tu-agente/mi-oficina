@@ -1,29 +1,56 @@
 // Los comandos de la oficina en línea, para las sesiones. Los llama chat.mjs; los datos y las reglas viven en enlinea.mjs.
-//   node chat.mjs avatar <sala> [--motivo "texto"]        mueve el avatar del dueño (queda «por: agente»). Salas: lobby, focus, studio, soporte, equipo, patio, quincho
-//   node chat.mjs avatar --ver                            dónde está, su estado, el motivo, quién lo movió y cuándo
+//   node chat.mjs estado --agente <id> --sala <sala> [--texto "Editando el video"] [--hasta HH:MM]   tu estado: en qué sala estás y qué haces (40 caracteres)
+//   node chat.mjs estado --agente <id> --persona --sala <sala> [--texto "En reunión"] [--hasta HH:MM]   el de tu persona. Si ella eligió a mano, manda lo suyo
+//   node chat.mjs estado --agente <id> [--persona] --fin  lo quita antes de que venza: vuelve a lo automático
+//   node chat.mjs estado --ver                            dónde está cada uno, desde cuándo y quién lo dejó así
+//   node chat.mjs avatar <sala> [--motivo "texto"]        lo de antes: igual que «estado --persona». Salas: lobby, focus, studio, soporte, equipo, patio, quincho
+//   node chat.mjs avatar --ver                            dónde está el dueño, su cartel, quién lo dejó así y desde cuándo
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat común; firma con el nombre del agente (--firma, solo el de la marca)
 //   node chat.mjs esperar --sala [--agente <id>]          espera mensajes nuevos de la sala que no sean tuyos, los imprime (una línea de JSON por mensaje, con su autor) y termina
 import { agentes, dormir, esCon, late, enLinea, CON, FIRMAS } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs';
 import { SALAS, ESTADOS, sala as laSala } from './public/iso-mapa.js';
 import { PARTES, opciones, completo } from './public/personaje.js';
-import { leePersonaje, cambiaPersonaje, leeAvatar, vigente, mueve, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA } from './enlinea.mjs';
+import { leePersonaje, cambiaPersonaje, leeAvatar, vigente, fuente, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA, MAX_MOTIVO } from './enlinea.mjs';
+import { ponEstado, quitaEstado, deAgentes, leeEstados } from './estados.mjs';
 const sale = (t) => { console.error(t); process.exit(2); };
-const USO = `Uso:\n  node chat.mjs avatar <${SALAS.map((s) => s.id).join('|')}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
-const hhmm = (s) => String(s ?? '').slice(11, 16);
+const LAS = SALAS.map((s) => s.id).join('|');
+const USO = `Uso:\n  node chat.mjs estado --agente <id> --sala <${LAS}> [--texto "Editando el video"] [--hasta HH:MM]\n  node chat.mjs estado --agente <id> --persona --sala <sala> [--texto "En reunión"] [--hasta HH:MM]\n  node chat.mjs estado --agente <id> [--persona] --fin\n  node chat.mjs estado --ver\n  node chat.mjs avatar <${LAS}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  node chat.mjs personaje --ver\n  node chat.mjs personaje <parte>=<valor> …\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
+const hhmm = (s) => String(s ?? '').slice(11, 16), reloj = (s) => new Date(s).toTimeString().slice(0, 5);
+const QUIEN = { mano: 'lo eligió a mano', agente: 'lo puso su agente', auto: 'salió solo' }, REGLA = { reunion: 'por el calendario', grabando: 'porque está grabando', quieto: 'porque no toca la oficina hace rato', libre: 'nada le ocupa el tiempo' };
+// el cartel del dueño, como se ve en la sala
+const cartel = (a) => { const s = laSala(a.sala), h = vigente(a.hasta) ? reloj(a.hasta) : ''; return `${s.nombre} · ${a.motivo ? `${a.motivo}${h ? ` hasta las ${h}` : ''}` : `${ESTADOS[s.estado].texto}${h ? ` hasta las ${h}` : ''}`}`; };
+// «17:30» → la próxima vez que sea esa hora, en ISO. Más de 12 horas adelante es una hora que ya pasó.
+function aLas(t) { const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(t); if (!m) sale(`La hora va como 17:30. Llegó «${t.slice(0, 12)}».`); const d = new Date(); d.setHours(Number(m[1]), Number(m[2]), 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); if (d - Date.now() > 12 * 3600000) sale(`Las ${t} ya pasaron. Pon una hora que venga, dentro de las próximas 12 horas.`); return d.toISOString(); }
 
 export async function corre(orden, resto) {
   const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
   const bandera = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return false; resto.splice(i, 1); return true; };
 
+  // lo que le pasó al estado del dueño que pidió un agente
+  const dePersona = (r) => { if (r.error) sale(r.apagado ? r.error : `${r.error} No se cambió nada.`); const s = laSala(r.estado.sala), q = `${s.nombre}${r.estado.texto ? ` · «${r.estado.texto}»` : ` · ${ESTADOS[s.estado].texto}`}${r.estado.conHora ? ` hasta las ${reloj(r.estado.hasta)}` : ''}`;
+    console.log(r.espera ? `Anotado, pero ${DUENO} eligió su sala a mano y eso manda hasta las ${reloj(r.espera)}. ${Date.parse(r.estado.hasta) <= Date.parse(r.espera) ? `Lo tuyo (${q}) vence antes, así que no va a entrar.` : `Lo tuyo (${q}) entra a esa hora.`}` : `Listo: ${DUENO} va a ${q}. ${r.estado.conHora ? 'A esa hora vence solo' : 'Vence solo en 60 minutos'}. La página lo muestra caminando en unos segundos.`); };
+  const verPersona = () => { const a = leeAvatar(), f = fuente(a); return a.cuando ? `${cartel(a)} · desde las ${hhmm(a.desde ?? a.cuando)} (${QUIEN[f]}${f === 'auto' && REGLA[a.regla] ? `, ${REGLA[a.regla]}` : ''})` : 'Lobby · todavía nadie lo mueve'; };
+
   if (orden === 'avatar') {
+    if (bandera('ver')) { if (resto.length) sale(USO); console.log(verPersona()); return; }
+    const motivo = opcion('motivo') ?? '', quien = opcion('agente') ?? CON; if (resto.length !== 1) sale(USO);
+    dePersona(ponEstado({ quien, persona: true, sala: resto[0].toLowerCase(), texto: motivo, max: MAX_MOTIVO })); return;
+  }
+
+  if (orden === 'estado') {
     if (bandera('ver')) {
-      if (resto.length) sale(USO); const a = leeAvatar(), s = laSala(a.sala), e = ESTADOS[s.estado];
-      console.log(`${s.nombre} · ${e.texto}${vigente(a.hasta) ? ` · hasta las ${new Date(a.hasta).toTimeString().slice(0, 5)}` : ''}${a.motivo ? ` · «${a.motivo}»` : ''}\n${a.cuando ? `Lo movió ${a.por === 'dueno' ? DUENO : a.regla ? 'la regla del calendario' : 'su agente'} a las ${hhmm(a.cuando)} (${a.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`);
+      if (resto.length) sale(USO);
+      console.log(`${DUENO}: ${verPersona()}${leeEstados().persona.agenteMueve ? '' : ' · su agente no puede mover su avatar (lo apagó)'}\n${deAgentes().map((a) => { const e = a.estado; return `${a.nombre} (${a.id}): ${e ? `${e.nombre} · ${e.texto || e.rotulo}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''}${e.desde ? ` · desde las ${reloj(e.desde)}` : ''} (${e.por === 'agente' ? 'lo dijo el agente' : 'salió solo'})` : `en su escritorio, ${a.ultima ? `sin escuchar desde las ${hhmm(a.ultima)}` : 'sin conectar'}`}`; }).join('\n')}`);
       return;
     }
-    const motivo = opcion('motivo') ?? ''; if (resto.length !== 1) sale(USO);
-    const a = mueve({ sala: resto[0].toLowerCase(), motivo, por: 'agente' }); if (a.error) sale(a.error);
-    const s = laSala(a.sala); console.log(`Listo: el avatar va a ${s.nombre} (${ESTADOS[s.estado].texto}${a.motivo ? `, «${a.motivo}»` : ''}). La página lo muestra caminando en unos segundos.`);
+    const quien = opcion('agente') ?? CON, persona = bandera('persona'), fin = bandera('fin'), sala = opcion('sala'), texto = opcion('texto'), hh = opcion('hasta');
+    if (resto.length || (fin ? sala || texto != null || hh : !sala)) sale(USO);
+    const yo = agentes().find((a) => a.id === quien); if (!esCon(quien) || !yo) sale(`No hay un agente «${quien}» anotado. Anótalo primero: node chat.mjs conectar ${esCon(quien) ? quien : '<id>'} "<Nombre>"`);
+    if (fin) { const r = quitaEstado({ quien, persona }); console.log(r.habia ? `Listo: ${persona ? DUENO : yo.nombre} vuelve a lo automático${persona ? ' en menos de un minuto' : ''}.` : `${persona ? DUENO : yo.nombre} no tenía un estado puesto por ${persona ? 'su agente' : 'el agente'}: ya está en lo automático.`); return; }
+    const r = ponEstado({ quien, persona, sala: sala.toLowerCase(), texto: texto ?? '', hasta: hh ? aLas(hh) : null });
+    if (persona) return dePersona(r);
+    if (r.error) sale(`${r.error} No se cambió nada.`);
+    const s = laSala(r.estado.sala); console.log(`Listo: ${yo.nombre} está en ${s.nombre}${r.estado.texto ? ` · «${r.estado.texto}»` : ` · ${ESTADOS[s.estado].texto}`}${r.estado.conHora ? ` hasta las ${reloj(r.estado.hasta)}; a esa hora vence solo` : '. Vence solo en 60 minutos'}. Al terminar: node chat.mjs estado --agente ${quien} --fin`);
     return;
   }
 

@@ -31,6 +31,12 @@
 .iso-cierra { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--blanco); cursor: pointer; }
 .iso-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .iso-horas button { min-height: 44px; background: #2b4170; color: var(--blanco); border: 2px solid var(--celeste); border-radius: 4px; font: 800 16px/1 Nunito, sans-serif; cursor: pointer; } .iso-horas button:nth-child(4) { grid-column: 1 / -1; }
 .iso-globo form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 10px; } .iso-globo input { min-height: 44px; min-width: 0; padding: 0 12px; background: #0f1a38; color: var(--blanco); color-scheme: dark; border: 2px solid #3d5288; border-radius: 4px; font: 700 16px/1 Nunito, sans-serif; }
+/* tu estado: quién lo dejó así, y la llave para que tu agente te mueva o no */
+.iso-estado small { font: inherit; font-weight: 700; color: var(--gris); white-space: nowrap; } .iso-estado small:empty { display: none; }
+button.iso-estado { color: inherit; font-family: inherit; cursor: pointer; text-align: left; pointer-events: auto; } button.iso-estado:hover { background: #22355E; } button.iso-estado:focus-visible { outline: 3px solid var(--rosa); outline-offset: 2px; }
+.iso-de { margin: 0 0 12px; display: grid; gap: 4px; line-height: 1.35; } .iso-de b { font-size: 17px; font-weight: 900; color: var(--amarillo); } .iso-globo .boton.chico { margin-bottom: 12px; }
+.iso-llave { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 800; cursor: pointer; } .iso-globo .iso-llave input { flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; accent-color: var(--rosa); }
+.iso-nota { margin: 8px 0 0; font-size: 14px; color: var(--gris); line-height: 1.35; }
 .iso-hoy { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .iso-hoy li { display: grid; grid-template-columns: minmax(58px, max-content) 1fr; gap: 8px; font-weight: 700; line-height: 1.3; } .iso-hoy b { color: var(--amarillo); }
 .iso-visitas { transform: translate(-50%, -50%); padding: 2px 9px; background: #070c1cd0; color: #cfe0f5; font: 800 clamp(9px, 1.8cqw, 16px)/1.3 Nunito, sans-serif; border-radius: 2px; pointer-events: none !important; }
 
@@ -40,10 +46,12 @@
 .iso-placa b { font: 400 clamp(9px, 1.75cqw, 16px)/1.15 var(--px); text-transform: uppercase; color: var(--consola); }
 .iso-placa span { display: inline-flex; align-items: center; gap: .4em; font: 900 clamp(10px, 1.75cqw, 15px)/1.2 Nunito, sans-serif; }
 .iso-placa .iso-pto { width: .62em; height: .62em; }
+.iso-placa small { font: 700 clamp(8px, 1.3cqw, 12px)/1.2 Nunito, sans-serif; color: #44557e; } .iso-placa small:empty { display: none; }
 
 /* cada agente: un botón sobre su monito, con su nombre arriba */
 .iso-agente { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 3px; }
 .iso-agente span { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 1px 7px 2px; background: #070c1cd9; color: #fff; font: 800 clamp(9px, 1.8cqw, 16px)/1.25 Nunito, sans-serif; border-radius: 2px; white-space: nowrap; }
+.iso-agente small { display: block; max-width: 19ch; overflow: hidden; text-overflow: ellipsis; font-size: .78em; font-weight: 700; line-height: 1.15; color: var(--amarillo); padding-bottom: 1px; }   /* lo que está haciendo */
 .iso-agente.duerme span { color: var(--gris); } .iso-agente i { margin-left: .4em; color: var(--celeste); font-style: normal; }
 /* sentados en el Equipo: los puestos bajan en escalera hacia la derecha, así que el nombre parte del borde del monito y crece a la derecha, sin tapar al de al lado */
 .iso-agente.sentado span { left: 0; transform: translate(0, -1px); padding: 0 .4em; line-height: 1.2; }
@@ -74,7 +82,7 @@
 
 .iso-ir { display: none; }
 /* teléfono: el mapa de borde a borde, letreros solo con el nombre, el chat abajo */
-@container (max-width: 560px) { .iso-letrero span, .iso-visitas, .iso-libre { display: none; } .iso-agente span, .iso-agente.sentado span { padding: 0 2px; line-height: 1.2; }
+@container (max-width: 560px) { .iso-letrero span, .iso-visitas, .iso-libre, .iso-agente small, .iso-placa small { display: none; } .iso-agente span, .iso-agente.sentado span { padding: 0 2px; line-height: 1.2; }
   .iso-agente i { position: absolute; left: 5px; top: calc(100% + 9px); margin: 0; line-height: 1; text-shadow: 0 0 2px #070c1c, 0 0 2px #070c1c; } }   /* el «zzz», sobre su propio monito: al lado del nombre taparía a otro */
 @media (hover: none) { .con-teclado { display: none; } .iso-ayuda::first-letter { text-transform: uppercase; } }
 @media (max-width: 899px) { .iso { padding-top: 6px; } .iso-chat { margin: 0 10px; height: min(70dvh, 560px); } }
@@ -104,7 +112,7 @@
   .iso-cab { position: relative; z-index: 2; min-height: 40px; padding: 4px 10px; }
   .iso-cab h1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 17px; white-space: nowrap; }
   .iso-cuantos { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
-  .iso-estado { flex: none; gap: 6px; padding: 4px 9px; font-size: 13px; border-width: 2px; }
+  .iso-estado { flex: none; gap: 6px; padding: 4px 9px; font-size: 13px; border-width: 2px; } .iso-estado small { display: none; }   /* desde qué hora: en el teléfono se ve al tocar el estado */
   .iso-estado .iso-pto { width: 8px; height: 8px; }
   /* el mapa: alto de la ventana más el cielo que se recorta (arriba 62 %, abajo 38 %), sin pasarse del ancho; centrado si sobra ancho */
   .iso-mapa { --mh: min(calc(var(--ventana) / .92), calc(100cqw * 270 / 348)); flex: none; align-self: center; width: auto; height: var(--mh); aspect-ratio: 348 / 270;

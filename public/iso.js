@@ -1,12 +1,14 @@
 // Oficina · la oficina en línea: el mapa isométrico en pixel art con el avatar del dueño, y a la derecha el chat común de la sala.
 // El avatar camina con las flechas o WASD, o tocando una casilla o el letrero de una sala. Al entrar a una sala toma su estado.
 // En Focus, Patio y Quincho se sienta: tocando un asiento o el letrero. También se tocan la cafetera, la parrilla, la pizarra y los computadores de Focus.
-// Su sesión también lo mueve (node chat.mjs avatar <sala>): la página lo pregunta cada 3 segundos y lo hace caminar hasta allá.
+// Su agente y el calendario también lo mueven (estados.mjs, «node chat.mjs estado»): la página lo pregunta cada 3 segundos y lo hace caminar hasta allá.
+// Lo que elige a mano manda por 60 minutos. Tocando su estado (arriba) ve quién lo dejó así y puede apagar que su agente lo mueva.
+// Cada agente aparece en la sala que dice su estado, con lo que hace; el que no dice nada, en su escritorio.
 // Quién es quién y la hoja («Déjale una instrucción», «Abrir su conversación») siguen en edificio.js; acá solo cambia el dibujo y se suma el chat.
 // Datos del mapa: iso-mapa.js. Pintado: iso-cuadro.js. Todo texto que viene del servidor entra con textContent.
 import { creaEdificio } from './edificio.js';
 import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js';
-import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, ASIENTOS, ASIENTO_DE, DESCANSO, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
+import { SALAS, LIBRES, ESTADOS, PUESTOS, LUGARES, LLEGADA, ASIENTOS, ASIENTO_DE, DESCANSO, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
 const EQUIPO = ['productor', 'revisor', 'conector', 'radar', 'contador', 'archivero'], OX = 124, OY = 92, VEL = 3.2;   // VEL: casillas por segundo
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };   // arriba en la pantalla es hacia la esquina de atrás
@@ -21,10 +23,10 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // ---------- los nodos: se crean una vez y se reusan en cada pintada (así no parpadea ni se corta la caminata)
   const lienzo = h('canvas', { class: 'iso-lienzo', width: ANCHO, height: ALTO, tabindex: '0', 'aria-label': 'Mapa de la oficina. Muévete con las flechas o WASD, o toca una sala.' });
   const g = lienzo.getContext('2d'), capa = h('div', { class: 'iso-capa' });
-  const placa = h('div', { class: 'iso-placa', 'aria-hidden': 'true' }, h('b', null, 'Tú'), h('span', null)), visitas = h('span', { class: 'iso-visitas', 'aria-hidden': 'true', estilo: enPantalla(16.9, 4.6, 30) }, 'Sin visitas');
+  const placa = h('div', { class: 'iso-placa', 'aria-hidden': 'true' }, h('b', null, 'Tú'), h('span', null), h('small', null)), visitas = h('span', { class: 'iso-visitas', 'aria-hidden': 'true', estilo: enPantalla(16.9, 4.6, 30) }, 'Sin visitas');
   const letreros = SALAS.map((s) => { const e = ESTADOS[s.estado], b = h('button', { type: 'button', class: `iso-letrero${s.suelto ? ' suelto' : ''}`, 'data-sala': s.id, 'aria-label': `Ir a ${s.nombre}: ${e.texto}`, onclick: () => irASala(s.id) }, h('b', null, s.nombre), h('span', null, h('i', { class: 'iso-pto', estilo: { background: e.color } }), e.texto)); const [x, y, z] = s.letrero; Object.assign(b.style, enPantalla(x, y, z + (s.suelto ? 0 : 4))); return b; });
   const mapa = h('div', { class: 'iso-mapa' }, lienzo, capa);
-  const titulo = h('span', { class: 'iso-cuantos' }), pastilla = h('p', { class: 'iso-estado', role: 'status' }, h('i', { class: 'iso-pto' }), h('span', null));
+  const titulo = h('span', { class: 'iso-cuantos' }), pastilla = h('button', { type: 'button', class: 'iso-estado', title: 'Tu estado: quién lo dejó así y hasta cuándo', onclick: () => (globo.hidden || globo.dataset.de !== 'estado' ? verEstado() : cierraGlobo()) }, h('i', { class: 'iso-pto' }), h('span', { role: 'status' }), h('small', null));
   const cab = h('div', { class: 'iso-cab' }, h('h1', null, h('span', null, 'Mi ', h('span', { class: 'px' }, 'oficina')), titulo), pastilla);
   // en el celular, la acción a un toque: una fila de chips, una por sala (el mapa queda chico para apuntar)
   const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'quincho', 'patio', 'studio', 'soporte', 'equipo'].map(laSala).map((s) => h('button', { type: 'button', 'data-sala': s.id, onclick: () => irASala(s.id) }, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('b', null, s.nombre), h('small', null, ESTADOS[s.estado].texto))));
@@ -41,12 +43,15 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // Los que descansan de verdad (edificio.js dice quién: no escucha hace rato o ya terminó por hoy) van al Quincho.
   function gente() {
     const L = [av.asiento ? { ...av.asiento, id: 'dueno', cual: 'dueno', personaje } : { id: 'dueno', cual: 'dueno', personaje, x: av.x, y: av.y, paso: av.ruta.length ? av.paso : 0, espejo: av.espejo, saluda: !av.ruta.length && salaEn(av.x, av.y)?.id === 'lobby', mano: av.mano }];
-    let n = 0, k = 0; const lugares = DESCANSO.filter((d) => !d.asiento || d.asiento !== (av.asiento ?? av.voy)?.id); ocupados = new Map();
+    let n = 0; const mio = (av.asiento ?? av.voy)?.id, lugares = DESCANSO.filter((d) => !d.asiento || d.asiento !== mio), usados = new Set(); ocupados = new Map();
+    // el primer lugar libre de una sala; los asientos que usa (o a los que va) el avatar no se tocan
+    const lugarEn = (id) => { const d = LUGARES[id]?.find((z) => !usados.has(z) && (!z.asiento || z.asiento !== mio)); if (d) usados.add(d); return d ?? null; };
     for (const q of T) {
       const interno = q.piso === 'marca', apagado = !interno && q.descansa, p = { id: q.id, cual: interno || q.id === 'marca' ? 'robot' : 'sesion', ojos: (interno ? q.tipo === 'duerme' : apagado) ? 'dormido' : ['conector', 'archivero'].includes(q.id) ? 'felices' : 'abiertos', apagado, q };
-      if (interno && q.descansa && lugares.length) { const d = lugares.shift(); if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...p, ...d, id: q.id }); }
-      else if (n < PUESTOS.length) L.push({ ...p, ...PUESTOS[n++] });
-      else if (k < SITIOS.length) { const [x, y] = SITIOS[k++]; L.push({ ...p, x, y, pose: 'parado' }); }
+      if (interno && q.descansa && lugares.length) { const d = lugares.shift(); if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...p, ...d, id: q.id }); continue; }
+      // su escritorio queda reservado aunque ande en otra sala: así nadie cambia de puesto cuando otro se mueve
+      const puesto = n < PUESTOS.length ? PUESTOS[n++] : null, d = (!interno && q.sala && q.sala !== 'equipo' ? lugarEn(q.sala) : null) ?? puesto ?? lugarEn('lobby');
+      if (!d) continue; if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...p, ...d, id: q.id });
     }
     return L;
   }
@@ -63,14 +68,15 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // los botones de los agentes: tocar a uno abre la hoja de siempre
   function rehaceBotones(L) {
     for (const b of botones.values()) b.remove(); botones = new Map();
-    for (const p of L) { if (!p.q) continue; const q = p.q, b = h('button', { type: 'button', class: `iso-agente${p.pose === 'sentado' ? ' sentado' : ''}${sel === q.id ? ' es' : ''}${q.tipo === 'duerme' ? ' duerme' : ''}`, title: `${q.nombre} · ${q.estado}`, 'aria-label': `${q.nombre}, ${q.estado}. Déjale una instrucción`, onclick: () => abre(q) }, h('span', null, q.nombre, p.apagado && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(q.id, b); capa.insertBefore(b, placa); }
+    for (const p of L) { if (!p.q) continue; const q = p.q, b = h('button', { type: 'button', class: `iso-agente${p.pose === 'sentado' ? ' sentado' : ''}${sel === q.id ? ' es' : ''}${q.tipo === 'duerme' ? ' duerme' : ''}`, title: `${q.nombre} · ${q.estado}`, 'aria-label': `${q.nombre}, ${q.estado}. Déjale una instrucción`, onclick: () => abre(q) }, h('span', null, q.nombre, p.apagado && h('i', { 'aria-hidden': 'true' }, 'zzz'), q.cartel && h('small', null, q.cartel))); botones.set(q.id, b); capa.insertBefore(b, placa); }
   }
   // el estado: el de la sala donde está parado. El motivo, solo si el servidor lo dejó ahí con uno.
   function pintaEstado() {
-    const s = salaEn(av.x, av.y) ?? laSala('lobby'), e = ESTADOS[s.estado], mot = servidor && servidor.sala === s.id && !av.mio && servidor.motivo ? servidor.motivo : '';
-    const hs = av.hasta && Date.parse(av.hasta) > Date.now() && s.id === 'focus' ? ` · hasta las ${reloj(av.hasta)}` : '', t = `${e.texto}${hs}${mot ? ` · ${mot}` : ''}`;
-    placa.lastChild.replaceChildren(h('i', { class: 'iso-pto', estilo: { background: e.color } }), t);
-    pastilla.lastChild.textContent = `${t} · ${s.nombre}`; pastilla.firstChild.style.background = e.color; pastilla.style.borderColor = e.color;
+    // el cartel: lo que dejó el servidor (su agente o el calendario: «En reunión hasta las 17:30») o, si no hay, el estado de la sala. Y desde qué hora está así.
+    const s = salaEn(av.x, av.y) ?? laSala('lobby'), e = ESTADOS[s.estado], suyo = Boolean(servidor) && servidor.sala === s.id && !av.mio, mot = suyo && servidor.motivo ? servidor.motivo : '';
+    const hs = av.hasta && Date.parse(av.hasta) > Date.now() && (s.id === 'focus' || suyo) ? reloj(av.hasta) : '', t = mot ? `${mot}${hs ? ` hasta las ${hs}` : ''}` : `${e.texto}${hs ? ` · hasta las ${hs}` : ''}`, desde = suyo && servidor.desde && !GRABAR ? `desde las ${reloj(servidor.desde)}` : '';
+    placa.children[1].replaceChildren(h('i', { class: 'iso-pto', estilo: { background: e.color } }), t); placa.lastChild.textContent = desde;
+    pastilla.children[1].textContent = `${t} · ${s.nombre}`; pastilla.lastChild.textContent = desde ? `· ${desde}` : ''; pastilla.firstChild.style.background = e.color; pastilla.style.borderColor = e.color;
     letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
     if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); }
     toques.forEach((b, id) => { const de = ocupados.get(id); b.classList.toggle('ocupado', Boolean(de)); b.setAttribute('aria-disabled', String(Boolean(de))); });
@@ -82,11 +88,13 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // despues: qué hacer al llegar (sentarse, servirse un café…). Si está sentado, primero se para al lado de su asiento.
   function parate() { if (!av.asiento) return; const c = junto(av.asiento.x, av.asiento.y); av.asiento = null; if (c) [av.x, av.y] = centro(...c); }
   function irA(destino, mio, despues = null) {
-    parate(); av.mano = null; av.voy = null; av.despues = null; asando = 0; if (!globo.hidden) cierraGlobo();
+    if (mio) sueltaHora(); parate(); av.mano = null; av.voy = null; av.despues = null; asando = 0; if (!globo.hidden) cierraGlobo();
     const desde = celdaDe(av.x, av.y), fin = celdaLibre(...destino) ? destino : libreCerca(libre, ...destino); if (!fin) return;
     const r = camino(libre, desde, fin); if (!r) return; av.mio = mio; av.despues = despues; if (quieto) { [av.x, av.y] = centro(...fin); av.ruta = []; llego(); return; }
     av.ruta = r; anda();
   }
+  // al moverse a mano, la hora que venía con el cartel de su agente o del calendario ya no vale (la que él puso en Focus, sí)
+  function sueltaHora() { if (servidor && servidor.fuente !== 'mano' && !av.mio) av.hasta = null; }
   function irASala(id) {
     lienzo.focus({ preventScroll: true }); if (av.asiento?.sala === id) return;
     if (ASIENTO_DE[id]) sienta(ASIENTO_DE[id], true); else irA(celdaDe(...LLEGADA[id]), true);
@@ -126,7 +134,7 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // en el celular las cosas quedan chicas para el dedo: las de la sala donde está van también como chips, antes que las salas
   function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); atajos.scrollLeft = 0; }
   function humea() { asando = performance.now(); const sigue = () => { if (!asando) return; if (performance.now() - asando > 7000) asando = 0; if (!andando) cuadro(); if (asando) setTimeout(sigue, quieto ? 7100 : 80); }; sigue(); }
-  function abreGlobo(titulo, ...hijos) { globo.setAttribute('aria-label', titulo); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, titulo), ...hijos); globo.hidden = false; }
+  function abreGlobo(titulo, ...hijos) { delete globo.dataset.de; globo.setAttribute('aria-label', titulo); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, titulo), ...hijos.filter(Boolean)); globo.hidden = false; }
   function cierraGlobo() { globo.hidden = true; globo.replaceChildren(); }
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !globo.hidden) { cierraGlobo(); lienzo.focus({ preventScroll: true }); } });
   function computador(id) { sienta(id, true, preguntaHora); }
@@ -136,6 +144,22 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     const campo = h('input', { type: 'time', 'aria-label': 'Hasta esta hora' });
     const f = h('form', { onsubmit: (e) => { e.preventDefault(); if (!campo.value) return; const [H, m] = campo.value.split(':').map(Number), d = new Date(); d.setHours(H, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); pon(d.toISOString()); } }, campo, h('button', { type: 'submit', class: 'boton chico' }, 'Poner'));
     abreGlobo('¿Hasta qué hora?', h('div', { class: 'iso-horas' }, [[30, '30 min'], [60, '1 hora'], [120, '2 horas']].map(([m, t]) => h('button', { type: 'button', onclick: () => pon(en(m)) }, t)), av.hasta && h('button', { type: 'button', onclick: () => pon(null) }, 'Sin hora')), f);
+  }
+  // tu estado: quién lo dejó así, desde cuándo y hasta cuándo manda. Acá se apaga que su agente lo mueva y se suelta lo elegido a mano.
+  async function cambiaEstado(cuerpo) {
+    if (GRABAR) return avisa('Ejemplo: no se cambia nada');
+    try { const r = await fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) throw 0; const a = await r.json(); recibe(a); if (!globo.hidden && globo.dataset.de === 'estado') verEstado(); }
+    catch { avisa('No se pudo cambiar. Prueba de nuevo.'); }
+  }
+  function verEstado() {
+    const a = servidor ?? {}, s = laSala(a.sala) ?? laSala('lobby'), POR = { reunion: 'Salió solo, por tu calendario.', grabando: 'Salió solo, porque estás grabando.', quieto: 'Salió solo: no tocas la oficina hace rato.', libre: 'Salió solo: no hay nada que te ocupe.' };
+    const quien = a.fuente === 'mano' ? `Lo elegiste tú${a.vence ? `. Manda hasta las ${reloj(a.vence)}` : ''}.` : a.fuente === 'agente' ? `Lo puso ${a.quien ?? 'tu agente'}${a.hasta ? `, hasta las ${reloj(a.hasta)}` : ''}.` : POR[a.regla] ?? 'Salió solo.';
+    const llave = h('input', { type: 'checkbox', checked: a.agenteMueve !== false, onchange: (e) => cambiaEstado({ agenteMueve: e.target.checked }) });
+    abreGlobo('Tu estado', h('p', { class: 'iso-de' }, h('b', null, `${a.motivo || ESTADOS[s.estado].texto} · ${s.nombre}`), a.desde && h('span', null, `Desde las ${reloj(a.desde)}. `), h('span', null, quien)),
+      a.fuente === 'mano' && h('button', { type: 'button', class: 'boton chico', onclick: () => cambiaEstado({ suelta: true }) }, 'Soltar: que siga solo'),
+      h('label', { class: 'iso-llave' }, llave, h('span', null, 'Mi agente puede moverme')),
+      h('p', { class: 'iso-nota' }, 'Lo que eliges a mano manda por 60 minutos. Después, lo que diga tu agente y, si no dice nada, tu calendario.'));
+    globo.dataset.de = 'estado';
   }
   // la pizarra: lo que cada agente tiene en su panel esperando respuesta y, si se muestra, lo que el equipo interno tiene anotado para hoy
   async function verHoy() {
@@ -173,12 +197,12 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     if (GRABAR) { servidor = { ...servidor, sala: s.id, x: av.x, y: av.y, asiento: av.asiento?.id ?? null, hasta: av.hasta, motivo: '', por: 'dueno' }; av.mio = false; return pintaEstado(); }
     try {
       const r = await fetch('/api/avatar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sala: s.id, x: av.x, y: av.y, asiento: av.asiento?.id ?? null, hasta: av.hasta && Date.parse(av.hasta) > Date.now() ? av.hasta : null }) });
-      if (r.status === 401) return location.replace('/entrar'); if (!r.ok) throw new Error(String(r.status)); servidor = await r.json(); av.mio = false; pintaEstado();
+      if (r.status === 401) return location.replace('/entrar'); if (!r.ok) throw new Error(String(r.status)); servidor = await r.json(); av.mio = false; pintaEstado(); if (!globo.hidden && globo.dataset.de === 'estado') verEstado();
     } catch { avisa('No pude guardar dónde quedaste. Reintento al moverte.'); }
   }
   // las teclas: un paso por celda; mantener apretado sigue caminando
   const teclas = new Set();
-  function paso() { if (av.asiento || av.mano) { parate(); av.mano = null; asando = 0; av.mio = true; } av.despues = null; av.voy = null; const [di, dj] = DIR[[...teclas].at(-1)] ?? [0, 0], [i, j] = celdaDe(av.x, av.y); if (!celdaLibre(i + di, j + dj) || !celdaLibre(i + di, j) && !celdaLibre(i, j + dj)) return; av.mio = true; av.ruta = [[i + di, j + dj]]; }
+  function paso() { sueltaHora(); if (av.asiento || av.mano) { parate(); av.mano = null; asando = 0; av.mio = true; } av.despues = null; av.voy = null; const [di, dj] = DIR[[...teclas].at(-1)] ?? [0, 0], [i, j] = celdaDe(av.x, av.y); if (!celdaLibre(i + di, j + dj) || !celdaLibre(i + di, j) && !celdaLibre(i, j + dj)) return; av.mio = true; av.ruta = [[i + di, j + dj]]; }
   const escribiendo = (e) => e.target.closest?.('input, textarea, select, [contenteditable]');
   addEventListener('keydown', (e) => { if (!DIR[e.key] || pantalla() !== 'oficina' || escribiendo(e) || !document.querySelector('#hoja').hidden || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); teclas.delete(e.key); teclas.add(e.key); if (!globo.hidden) cierraGlobo(); if (av.despues) { av.despues = null; av.voy = null; av.ruta = av.ruta.slice(0, 1); } if (!andando) { paso(); anda(); } });
   addEventListener('keyup', (e) => teclas.delete(e.key)); addEventListener('blur', () => teclas.clear());
@@ -192,16 +216,19 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   async function traeAvatar() {
     if (document.hidden || pantalla() !== 'oficina') return;
     try {
-      const r = await fetch(`/api/avatar${GRABAR ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) return; const a = await r.json();
-      if (JSON.stringify(a.personaje ?? null) !== JSON.stringify(personaje)) { personaje = a.personaje ?? null; if (!andando) cuadro(); }   // su personaje cambió («node chat.mjs personaje»): se repinta sin recargar
-      if (servidor && a.cuando === servidor.cuando) return; const primera = !cargado; servidor = a; cargado = true;
-      if (av.mio || guardando && av.ruta.length) return pintaEstado();
-      av.hasta = a.hasta ?? null; const q = a.asiento ? elAsiento(a.asiento) : null;
-      if (primera && q) { av.asiento = q; [av.x, av.y] = [q.x, q.y]; cuadro(); return pintaEstado(); }
-      if (primera) { const [i, j] = celdaDe(a.x, a.y), c = celdaLibre(i, j) ? [i, j] : libreCerca(libre, i, j); if (c) [av.x, av.y] = centro(...c); cuadro(); return pintaEstado(); }
-      if (q) { if (av.asiento !== q) { ocupados.delete(q.id); sienta(q.id, false); } else pintaEstado(); return; }
-      if (av.asiento || Math.hypot(a.x - av.x, a.y - av.y) > 0.3) irA(celdaDe(a.x, a.y), false); else pintaEstado();
+      const r = await fetch(`/api/avatar${GRABAR ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) return; recibe(await r.json());
     } catch {}
+  }
+  function recibe(a) {
+    if (JSON.stringify(a.personaje ?? null) !== JSON.stringify(personaje)) { personaje = a.personaje ?? null; if (!andando) cuadro(); }   // su personaje cambió («node chat.mjs personaje»): se repinta sin recargar
+    if (servidor && a.cuando === servidor.cuando) { servidor = a; return; }   // no se movió (quién manda y si su agente puede moverlo sí pueden haber cambiado)
+    const primera = !cargado; servidor = a; cargado = true;
+    if (av.mio || guardando && av.ruta.length) return pintaEstado();
+    av.hasta = a.hasta ?? null; const q = a.asiento ? elAsiento(a.asiento) : null;
+    if (primera && q) { av.asiento = q; [av.x, av.y] = [q.x, q.y]; cuadro(); return pintaEstado(); }
+    if (primera) { const [i, j] = celdaDe(a.x, a.y), c = celdaLibre(i, j) ? [i, j] : libreCerca(libre, i, j); if (c) [av.x, av.y] = centro(...c); cuadro(); return pintaEstado(); }
+    if (q) { if (av.asiento !== q) { ocupados.delete(q.id); sienta(q.id, false); } else pintaEstado(); return; }
+    if (av.asiento || Math.hypot(a.x - av.x, a.y - av.y) > 0.3) irA(celdaDe(a.x, a.y), false); else pintaEstado();
   }
   setInterval(traeAvatar, 3000); document.addEventListener('visibilitychange', traeAvatar);
 

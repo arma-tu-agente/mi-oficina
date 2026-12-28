@@ -47,6 +47,9 @@ const capa = (c) => h('div', { class: c }), tira = (c) => h('div', { class: `act
 // fuera de la vista o con la pestaña tapada, todo se detiene
 const ojo = 'IntersectionObserver' in window ? new IntersectionObserver((L) => L.forEach((x) => x.target.classList.toggle('fuera', !x.isIntersecting))) : null;
 const duerme = () => document.documentElement.classList.toggle('oculta', document.hidden); document.addEventListener('visibilitychange', duerme); duerme();
+// La oficina sabe si andas por acá (estados.mjs): al abrirla y cuando la tocas, a lo más cada 5 minutos. Si pasan 30 minutos sin tocarla, tu avatar sale solo al Patio.
+let pulsado = 0; const pulso = () => { if (GRABAR || document.hidden || Date.now() - pulsado < 300000) return; pulsado = Date.now(); fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pulso: true }) }).catch(() => { pulsado = 0; }); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, pulso, { passive: true, capture: true }); pulso();
 function viva(tipo, actividad) {
   let v = VIVAS[tipo];
   if (!v) { const hace = tipo === 'banner' ? tira('a-libre') : null, n = h('div', { class: 'viva', 'aria-hidden': 'true' }, capa('cielo-v'), capa('sol'), capa('nubecita n0'), capa('nubecita n1'), capa('frente'), capa('luz luz-0'), capa('luz luz-1'), capa('luz luz-2'), tipo === 'depto' ? [capa('nube n0'), capa('nube n1'), capa('nube n2'), ACTORES.map(tira)] : [tira('b-hojas'), hace], capa('tinte')); v = VIVAS[tipo] = { n, hace }; ojo?.observe(n); }

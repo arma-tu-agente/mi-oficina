@@ -9,8 +9,8 @@ const EQUIPO = ['productor', 'revisor', 'contador', 'conector', 'radar', 'archiv
 
 // Modo Grabar: el edificio de ejemplo. Los monitos de la marca son personajes; las empresas, inventadas.
 const EJ_SESIONES = [
-  { id: 'ej-agencia', nombre: 'Agencia', de: 'Cursos para empresas', escucha: true },
-  { id: 'ej-ventas', nombre: 'Ventas', de: 'Propuestas y seguimiento', escucha: true },
+  { id: 'ej-agencia', nombre: 'Agencia', de: 'Cursos para empresas', escucha: true, estado: { sala: 'focus', nombre: 'Focus', texto: 'Armando la propuesta', rotulo: 'No disponible', por: 'agente' } },
+  { id: 'ej-ventas', nombre: 'Ventas', de: 'Propuestas y seguimiento', escucha: true, estado: { sala: 'lobby', nombre: 'Lobby', texto: '', rotulo: 'Escuchando', por: 'auto' } },
   { id: 'ej-tienda', nombre: 'Tienda', de: 'Clientes y puntos', escucha: false, ultima: '2000-01-01T18:40' },
   { id: 'ej-proyecto', nombre: 'Proyecto', de: 'Un cliente grande', escucha: false, ultima: '2000-01-01T11:05' },
 ];
@@ -28,7 +28,7 @@ export function creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantall
   // la hoja de estilo va con la pieza: así oficina.js e index.html no cambian
   if (!document.querySelector('link[href="/edificio.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: '/edificio.css' }));
   let interno = false;   // ¿se muestra el equipo interno de la marca? Lo dice config/oficina.json, por /api/agentes
-  let sesiones = GRABAR ? EJ_SESIONES : [], marca = GRABAR ? { escucha: true } : null, leidas = 0, pidiendo = false, abierto = null, enviando = false;
+  let sesiones = GRABAR ? EJ_SESIONES : [], marca = GRABAR ? { escucha: true, estado: { sala: 'studio', nombre: 'Studio', texto: 'Editando el video', rotulo: 'Grabando', por: 'agente' } } : null, leidas = 0, pidiendo = false, abierto = null, enviando = false;
 
   async function traeSesiones() {
     if (pidiendo || Date.now() - leidas < 25000) return; pidiendo = true;
@@ -44,13 +44,16 @@ export function creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantall
   const hora = (s) => s?.slice(11, 16);
   // descansa (lo usa iso.js para sentarlos en el Quincho): una sesión que no escucha hace más de 30 minutos (antes puede estar trabajando en algo), o alguien del equipo que ya terminó por hoy
   const callado = (a) => !a.escucha && !(a.ultima && Date.now() - Date.parse(a.ultima) < 30 * 60000);
-  const deSesion = (a) => ({ id: a.id, con: a.id, nombre: a.nombre, oficio: a.de || 'Sesión conectada', cara: a.escucha ? 'agente' : null, tipo: a.escucha ? 'vivo' : 'duerme', estado: a.escucha ? 'Escuchando' : a.ultima ? `Última vez ${hora(a.ultima)}` : 'Sin conectar', ui: a.ui, piso: 'empresas', descansa: callado(a) });
+  // su estado (estados.mjs): en qué sala está, qué hace, hasta cuándo y desde cuándo. sala y cartel los usa el mapa (iso.js).
+  const reloj = (s) => new Date(s).toTimeString().slice(0, 5);
+  const deEstado = (a) => { const e = a?.estado; if (!e) return {}; const t = e.texto || e.rotulo; return { sala: e.sala, cartel: e.texto ? e.texto : '', tipo: 'vivo', descansa: false, estado: `${t}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''} · ${e.nombre}${e.desde && !GRABAR ? ` · desde las ${reloj(e.desde)}` : ''}` }; };
+  const deSesion = (a) => ({ id: a.id, con: a.id, nombre: a.nombre, oficio: a.de || 'Sesión conectada', cara: a.escucha ? 'agente' : null, tipo: a.escucha ? 'vivo' : 'duerme', estado: a.escucha ? 'Escuchando' : a.ultima ? `Última vez ${hora(a.ultima)}` : 'Sin conectar', ui: a.ui, piso: 'empresas', descansa: callado(a), ...deEstado(a) });
   function delEquipo(a) {
     const [ej, luego] = GRABAR ? EJ_EQUIPO[a.id] ?? [{ tipo: 'fin' }, null] : [a.estado, a.luego], t = ej?.tipo ?? 'nada';
     const estado = { recien: 'Trabajando', toca: 'Le toca ahora', espera: ej?.texto?.startsWith('Libre') ? ej.texto : 'Libre', fin: 'Terminó por hoy', nada: 'Sin novedad hoy' }[t] ?? 'Sin novedad hoy';
     return { id: a.id, con: 'marca', para: a.nombre, nombre: a.nombre, oficio: a.oficio, frase: a.frase, cara: a.id, tipo: { recien: 'vivo', toca: 'vivo', espera: 'libre' }[t] ?? 'duerme', estado, luego, piso: 'marca', descansa: t === 'fin' };
   }
-  const tuAgente = () => ({ id: 'marca', con: 'marca', nombre: 'Tu agente', oficio: 'Coordina al equipo de tu marca', cara: 'agente', tipo: marca?.escucha ? 'vivo' : 'duerme', estado: marca?.escucha ? 'Escuchando' : marca?.ultima ? `Última vez ${hora(marca.ultima)}` : 'Sin conectar', piso: 'lobby', descansa: marca ? callado(marca) : false });
+  const tuAgente = () => ({ id: 'marca', con: 'marca', nombre: 'Tu agente', oficio: 'Coordina al equipo de tu marca', cara: 'agente', tipo: marca?.escucha ? 'vivo' : 'duerme', estado: marca?.escucha ? 'Escuchando' : marca?.ultima ? `Última vez ${hora(marca.ultima)}` : 'Sin conectar', piso: 'lobby', descansa: marca ? callado(marca) : false, ...deEstado(marca) });
   function todos() {
     const E = estado(), eq = (interno ? E?.agentes ?? [] : []).filter((a) => EQUIPO.includes(a.id)).sort((a, b) => EQUIPO.indexOf(a.id) - EQUIPO.indexOf(b.id)).map(delEquipo);
     return [tuAgente(), ...sesiones.map(deSesion), ...eq];   // una sola lista; cada uno dice su piso

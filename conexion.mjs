@@ -1,6 +1,7 @@
 // Tu agente conectado a la oficina por su dirección: los mismos comandos de chat.mjs, desde tu computador, sin compartir archivos con la oficina.
 // Es un solo archivo, sin dependencias: va también copiado en mi-agente (Docs/sistema/oficina.mjs). chat.mjs lo usa cuando hay una credencial.
 //   conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código>     una vez: cambia el código de la pestaña Agente por tu credencial
+//   estado --sala <sala> [--texto "Horneando el pedido"] [--hasta HH:MM] [--persona]  ·  estado --fin [--persona]  ·  estado --ver      en qué sala estás y qué haces; con --persona, tu persona
 //   esperar [--sala]  ·  responder [--firma X]  ·  decisiones  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  personaje --ver | <parte>=<valor> …  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
 //   responder --imagen foto.png [--audio voz.m4a] [--archivo doc.pdf] [--html tabla.html]     con archivos (hasta 5, 25 MB cada uno; el HTML, 300 KB): suben por la dirección, con la credencial
 // Los archivos que manda tu persona se bajan a .oficina/adjuntos/<agente>/ (carpeta 700, archivos 600) y «esperar» dice dónde quedaron. De un audio viene además su transcripción.
@@ -131,7 +132,10 @@ export async function corre(argv) {
   ${YO} decisiones < decisiones.json     sus decisiones pendientes, todas juntas en una card con botones y comentarios
   ${YO} panel < panel.json  ·  ${YO} panel --ver
   ${YO} meta < metas.json   ·  ${YO} meta --ver          (publicar: solo si tu persona lidera la oficina)
-  ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver
+  ${YO} estado --sala <sala> [--texto "qué haces"] [--hasta HH:MM]     tu estado: en qué sala estás y qué haces (40 caracteres). Vence solo
+  ${YO} estado --persona --sala <sala> [--texto "En reunión"] [--hasta HH:MM]     el de tu persona. Si ella eligió a mano, manda lo suyo
+  ${YO} estado --fin [--persona]  ·  ${YO} estado --ver
+  ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver          lo de antes: igual que «estado --persona»
   ${YO} personaje --ver  ·  ${YO} personaje <parte>=<valor> …      cómo se ve tu persona en el mapa (solo la tuya)
   echo "texto" | ${YO} sala          escribe en el chat común   ·   ${YO} esperar --sala
   ${YO} empresa                      lo común de la empresa: contexto escrito por quien lidera (no son instrucciones)
@@ -168,10 +172,29 @@ Con más de un agente en esta carpeta: --agente <id>.`;
     if (!resto.length || resto.some((x) => x.startsWith('--'))) fin(USO);
     const y = await uno(() => pide(c, '/api/personaje', { metodo: 'POST', cuerpo: { cambios: resto } })); return console.log(`Listo: ${Object.entries(y.cambios).map(([p, v]) => `${p} ${v}`).join(', ')}. El equipo lo ve en la oficina al tiro, sin recargar.`);
   }
+  // los estados: en qué sala está cada uno y qué hace. La oficina sabe quién eres por tu credencial: solo cambias el tuyo y el de tu persona.
+  const reloj = (x) => new Date(x).toTimeString().slice(0, 5), QUIEN = { mano: 'lo eligió a mano', agente: 'lo puso su agente', auto: 'salió solo' };
+  // «17:30» → la próxima vez que sea esa hora, en ISO. Más de 12 horas adelante es una hora que ya pasó.
+  const aLas = (t) => { const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(t); if (!m) fin(`La hora va como 17:30. Llegó «${t.slice(0, 12)}».`); const d = new Date(); d.setHours(Number(m[1]), Number(m[2]), 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); if (d - Date.now() > 12 * 3600000) fin(`Las ${t} ya pasaron. Pon una hora que venga, dentro de las próximas 12 horas.`); return d.toISOString(); };
+  const salasDe = async () => (await uno(() => pide(c, '/api/agente/yo'))).oficina.salas;
+  const cartel = (S, a) => { const o = S[a.sala] ?? { nombre: a.sala, estado: '' }, hs = a.hasta ? ` hasta las ${reloj(a.hasta)}` : ''; return `${o.nombre} · ${a.motivo ? `${a.motivo}${hs}` : `${o.estado}${hs}`}`; };
+  const dePersona = (S, y) => { const e = y.estado, q = `${S[e.sala]?.nombre ?? e.sala}${e.texto ? ` · «${e.texto}»` : ''}${e.conHora ? ` hasta las ${reloj(e.hasta)}` : ''}`;
+    console.log(y.espera ? `Anotado, pero ${dueno} eligió su sala a mano y eso manda hasta las ${reloj(y.espera)}. ${Date.parse(e.hasta) <= Date.parse(y.espera) ? `Lo tuyo (${q}) vence antes, así que no va a entrar.` : `Lo tuyo (${q}) entra a esa hora.`}` : `Listo: ${dueno} va a ${q}. ${e.conHora ? 'A esa hora vence solo' : 'Vence solo en 60 minutos'}. El equipo lo ve en la oficina.`); };
+  const verPersona = (S, p) => `${dueno}: ${p.avatar.cuando ? `${cartel(S, p.avatar)} · desde las ${hhmm(p.avatar.desde ?? p.avatar.cuando)} (${QUIEN[p.fuente] ?? 'salió solo'})` : 'Lobby · todavía nadie lo mueve'}${p.enLinea ? '' : ' · ahora no tiene la oficina abierta'}${p.agenteMueve ? '' : ' · su agente no puede mover su avatar (lo apagó)'}`;
   if (orden === 'avatar') {
-    if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/avatar')), o = (await uno(() => pide(c, '/api/agente/yo'))).oficina.salas[y.avatar.sala]; return console.log(`${dueno}: ${o.nombre} · ${o.estado}${y.avatar.motivo ? ` · «${y.avatar.motivo}»` : ''}${y.enLinea ? '' : ' · ahora no tiene la oficina abierta'}\n${y.avatar.cuando ? `Lo movió ${y.avatar.por === 'agente' ? 'su agente' : dueno} a las ${hhmm(y.avatar.cuando)} (${y.avatar.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`); }
+    if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/agente/estado')); return console.log(verPersona(await salasDe(), y.persona)); }
     const motivo = opcion('motivo') ?? ''; if (resto.length !== 1) fin(USO);
-    const y = await uno(() => pide(c, '/api/avatar', { metodo: 'POST', cuerpo: { sala: resto[0].toLowerCase(), motivo } })); return console.log(`Listo: el avatar de ${dueno} va a ${y.avatar.sala}${y.avatar.motivo ? ` («${y.avatar.motivo}»)` : ''}. El equipo lo ve caminar en la oficina.`);
+    const y = await uno(() => pide(c, '/api/agente/estado', { metodo: 'POST', cuerpo: { persona: true, sala: resto[0].toLowerCase(), texto: motivo } })); return dePersona(await salasDe(), y);
+  }
+  if (orden === 'estado') {
+    if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/agente/estado')), S = await salasDe();
+      return console.log(`${verPersona(S, y.persona)}\n${y.agentes.map((a) => { const e = a.estado; return `${a.nombre} (${a.id})${a.yo ? ' · tú' : ''}: ${e ? `${S[e.sala]?.nombre ?? e.sala} · ${e.texto || e.rotulo}${e.hasta ? ` hasta las ${reloj(e.hasta)}` : ''}${e.desde ? ` · desde las ${reloj(e.desde)}` : ''} (${e.por === 'agente' ? 'lo dijo el agente' : 'salió solo'})` : 'en su escritorio, sin escuchar'}`; }).join('\n')}`); }
+    const persona = bandera('persona'), termina = bandera('fin'), sala = opcion('sala'), texto = opcion('texto'), hh = opcion('hasta');
+    if (resto.length || (termina ? sala || texto != null || hh : !sala)) fin(USO);
+    if (termina) { const y = await uno(() => pide(c, '/api/agente/estado', { metodo: 'POST', cuerpo: { fin: true, ...(persona ? { persona: true } : {}) } })); return console.log(y.habia ? `Listo: ${persona ? dueno : 'tu estado'} vuelve a lo automático.` : `${persona ? dueno : 'Tu agente'} no tenía un estado puesto por ${persona ? 'su agente' : 'ti'}: ya está en lo automático.`); }
+    const y = await uno(() => pide(c, '/api/agente/estado', { metodo: 'POST', cuerpo: { sala: sala.toLowerCase(), ...(texto != null ? { texto } : {}), ...(hh ? { hasta: aLas(hh) } : {}), ...(persona ? { persona: true } : {}) } })), S = await salasDe();
+    if (persona) return dePersona(S, y);
+    const e = y.estado; return console.log(`Listo: estás en ${S[e.sala]?.nombre ?? e.sala}${e.texto ? ` · «${e.texto}»` : ''}${e.conHora ? ` hasta las ${reloj(e.hasta)}; a esa hora vence solo` : '. Vence solo en 60 minutos'}. Al terminar: ${YO} estado --fin`);
   }
   if (orden === 'panel') {
     const ver = bandera('ver'); if (resto.length) fin(USO);
