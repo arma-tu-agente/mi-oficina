@@ -126,6 +126,23 @@ describe('equipo · el agente remoto sube y baja por la dirección, con su crede
   });
 });
 // un agente de mentira con la credencial que guardó conexion.mjs en esa carpeta
+describe('equipo · una card se puede contestar con un audio', { skip: !HAY_FFMPEG && 'falta ffmpeg' }, () => {
+  test('el audio va en el mismo mensaje; solo uno, solo de audio, solo suyo y una sola vez', async () => {
+    const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'que sea de chocolate|200' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
+    const agAna = await agente(o, ana, 'mio', 'Ayudante'), agBeto = await agente(o, beto, 'suyo', 'Hornero'), panel = { areas: [{ id: 'pedidos', titulo: 'Pedidos', cards: ['uno', 'dos', 'tres'].map((id) => ({ id, titulo: `Torta ${id}`, pregunta: '¿Va?' })) }] };
+    for (const ag of [agAna, agBeto]) assert.equal((await ag.post('/api/agente/panel', panel)).status, 200);
+    const voz = await subido(ana, o, wav(), 'nota.wav'), foto = await subido(ana, o, png(), 'foto.png'), responde = (quien, con, cuerpo) => quien.post('/api/panel/responder', { con, ...cuerpo }); assert.equal(voz.clase, 'audio');
+    assert.equal((await responde(ana, 'mio', { card: 'uno', decision: 'cambiar', comentario: '' })).status, 400, 'Cambiar sin texto ni audio sigue sin valer');
+    assert.equal((await responde(ana, 'mio', { card: 'uno', decision: 'dale', adjuntos: [foto.id] })).status, 400, 'una foto no va en la respuesta de una card');
+    assert.equal((await responde(ana, 'mio', { card: 'uno', decision: 'dale', adjuntos: [voz.id, voz.id] })).status, 400, 'va uno solo');
+    assert.equal((await responde(beto, 'suyo', { card: 'uno', decision: 'dale', adjuntos: [voz.id] })).status, 400, 'Beto no usa el audio de Ana: en su carpeta no existe');
+    const r = await responde(ana, 'mio', { card: 'uno', decision: 'cambiar', comentario: '', adjuntos: [voz.id] }); assert.equal(r.status, 200, r.texto); assert.equal(r.json.mensaje.texto, '📋 Pedidos · Torta uno → Cambiar: te lo digo en el audio'); assert.deepEqual(r.json.mensaje.adjuntos.map((x) => [x.id, x.clase]), [[voz.id, 'audio']]);
+    assert.equal((await responde(ana, 'mio', { card: 'dos', decision: 'dale', adjuntos: [voz.id] })).status, 400, 'el mismo audio no va en dos respuestas');
+    const otra = await subido(ana, o, wav(), 'otra.wav'), d = await responde(ana, 'mio', { card: 'dos', decision: 'dale', comentario: 'para el sábado', adjuntos: [otra.id] }); assert.equal(d.json.mensaje.texto, '📋 Pedidos · Torta dos → Dale (comentario: para el sábado; con un audio)');
+    assert.equal((await agAna.pide(`/api/agente/adjuntos/${voz.id}`)).status, 200, 'su agente lo baja'); assert.equal((await agBeto.pide(`/api/agente/adjuntos/${voz.id}`)).status, 404, 'el agente de otra persona, no');
+    assert.equal((await beto.get(`/api/adjuntos/${voz.id}`)).status, 404); assert.equal((await o.marta.get(`/api/adjuntos/${voz.id}`)).status, 404, 'quien lidera tampoco');
+  });
+});
 async function agenteDe(o, cwd, id) { const { conCredencial } = await import('./ayuda.mjs'); return conCredencial(o, JSON.parse(fs.readFileSync(path.join(cwd, '.oficina', `${id}.json`), 'utf8')).credencial); }
 
 describe('una persona · los archivos del chat y el aviso de reuniones', () => {

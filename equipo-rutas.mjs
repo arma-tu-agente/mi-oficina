@@ -322,18 +322,21 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };
   if (ruta === '/api/panel' && metodo === 'GET') { const con = u.searchParams.get('con'); if (!mio(con)) return no(400, 'Datos no válidos'); const p = panelDe(con); return manda(res, 200, p ? { con, ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => ({ ...c, huella: P.huella(c) })) })) } : { con, areas: null }); }
   if (ruta === '/api/panel/responder' && metodo === 'POST') {
-    const d = await recibe(['con', 'card', 'decision', 'comentario', 'elige', 'huella']); if (!d || !ritmo('msj', 40, 60000)) return; const { con, card, decision, comentario = '', elige = null } = d;
+    const d = await recibe(['con', 'card', 'decision', 'comentario', 'elige', 'huella', 'adjuntos']); if (!d || !ritmo('msj', 40, 60000)) return; const { con, card, decision, comentario = '', elige = null } = d;
     if (!mio(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return no(400, 'Datos no válidos');
-    const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return no(400, 'Falta decir qué cambiamos');
+    // con la respuesta puede venir un audio, subido antes por /api/adjuntos como cualquiera del chat: solo uno suyo (está en su carpeta), de audio y que no vaya ya en otro mensaje
+    const ids = d.adjuntos ?? [], dir = adjDe(pid); if (!Array.isArray(ids) || ids.length > 1) return no(400, 'Datos no válidos');
+    const F = ids.map((i) => A.lee(i, dir)); if (F.some((y) => !y || y.de !== 'dueno' || y.clase !== 'audio' || y.usado)) return no(400, 'Ese audio ya no está. Grábalo de nuevo');
+    const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho && !F.length) return no(400, 'Falta decir qué cambiamos');
     const p = panelDe(con), x = p && P.busca(p, card); if (!x) return no(400, 'Esa card no está en el panel'); let elegidas = '';
     if (d.huella != null && d.huella !== P.huella(x.card)) return no(409, 'Esa card cambió recién. Mírala de nuevo');   // contestó otra cosa que lo que dice ahora: un Dale no puede valer para un texto que no vio
     if (elige != null) {
       const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return no(400, 'Opciones no válidas');
       elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
     }
-    const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision], nota = decision !== 'cambiar' && dicho ? ` (comentario: ${dicho.replace(/\s+/g, ' ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
-    const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre }); if (!r.mensaje) return no(500, 'No se pudo anotar');
-    P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}${nota}` : dicho, mensaje: r.mensaje.id }, panelesDe(pid));
+    const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho || 'te lo digo en el audio'}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision], extra = [decision !== 'cambiar' && dicho && `comentario: ${dicho.replace(/\s+/g, ' ')}`, F.length && (decision !== 'cambiar' || dicho) && 'con un audio'].filter(Boolean), nota = extra.length ? ` (${extra.join('; ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
+    const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre, adjuntos: F.map(A.paraMensaje) }); if (!r.mensaje) return no(500, 'No se pudo anotar'); for (const y of F) A.usa(y.id, r.mensaje.id, dir, { con });
+    P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}${nota}` : [dicho, F.length && '[con un audio en el chat]'].filter(Boolean).join(' '), mensaje: r.mensaje.id }, panelesDe(pid));
     return manda(res, 200, { ok: true, mensaje: r.mensaje });
   }
   if (ruta.startsWith('/api/')) return no(404, 'No está en la oficina de equipo');

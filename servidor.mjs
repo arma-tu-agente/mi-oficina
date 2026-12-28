@@ -86,10 +86,13 @@ async function panel(req, res, u) {
   const p = await panelDe(con); return manda(res, 200, p ? { con, ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => ({ ...c, huella: huella(c) })) })) } : { con, areas: null });
 }
 async function responderCard(req, res) {
-  const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige', 'huella']); if (!d) return;
+  const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige', 'huella', 'adjuntos']); if (!d) return;
   const { con, card, decision, comentario = '', elige = null } = d;
   if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
-  const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return manda(res, 400, { error: 'Falta decir qué cambiamos' });
+  // con la respuesta puede venir un audio, subido antes por /api/adjuntos como cualquiera del chat
+  const ids = d.adjuntos ?? []; if (!Array.isArray(ids) || ids.length > 1) return manda(res, 400, { error: 'Datos no válidos' });
+  const F = ids.map((i) => A.lee(i)); if (F.some((y) => !y || y.de !== 'dueno' || y.clase !== 'audio' || y.usado)) return manda(res, 400, { error: 'Ese audio ya no está. Grábalo de nuevo' });
+  const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho && !F.length) return manda(res, 400, { error: 'Falta decir qué cambiamos' });
   const p = await panelDe(con), x = p && busca(p, card); if (!x) return manda(res, 400, { error: 'Esa card no está en el panel' });
   if (d.huella != null && d.huella !== huella(x.card)) return manda(res, 409, { error: 'Esa card cambió recién. Mírala de nuevo' });   // contestó otra cosa que lo que dice ahora: un Dale no puede valer para un texto que no vio
   let elegidas = '';
@@ -97,9 +100,9 @@ async function responderCard(req, res) {
     const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return manda(res, 400, { error: 'Opciones no válidas' });
     elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
   }
-  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? MASINFO : DECISION[decision], nota = decision !== 'cambiar' && dicho ? ` (comentario: ${dicho.replace(/\s+/g, ' ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
-  const texto = `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' });
-  const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}${nota}` : dicho;
+  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho || 'te lo digo en el audio'}` : decision === 'masinfo' ? MASINFO : DECISION[decision], extra = [decision !== 'cambiar' && dicho && `comentario: ${dicho.replace(/\s+/g, ' ')}`, F.length && (decision !== 'cambiar' || dicho) && 'con un audio'].filter(Boolean), nota = extra.length ? ` (${extra.join('; ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
+  const texto = `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }, { adjuntos: F.map(A.paraMensaje) }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' }); for (const y of F) A.usa(y.id, r.mensaje.id);
+  const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}${nota}` : [dicho, F.length && '[con un audio en el chat]'].filter(Boolean).join(' ');
   anota({ cuando, con, card, area: x.area.id, huella: huella(x.card), decision, comentario: coment, mensaje: r.mensaje.id });
   if (con === CON && decision !== 'masinfo') {   // el de la marca además en decisiones.jsonl (menos «Más info», que no decide nada), como /api/decidir: hay una escucha sobre ese archivo
     fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify({ cuando, id: card, que: `${x.card.origen ?? x.area.titulo}: ${x.card.titulo}`, decision, comentario: coment.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() })}\n`, { mode: 0o600 }); cache = null;

@@ -17,7 +17,7 @@ export async function oficina(pedido, nombre) {
   return { tmp, env, chat, url: `http://127.0.0.1:${puerto}/`, async apaga() { h.kill(); await new Promise((ok) => h.once('exit', ok)); vivos.delete(h); fs.rmSync(tmp, { recursive: true, force: true }); } };
 }
 export async function navegador(tmp) {
-  const c = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${path.join(tmp, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--use-mock-keychain', '--disable-features=IsolateSandboxedIframes', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] }); vivos.add(c); let err = ''; c.stderr.on('data', (d) => { err += d; });
+  const c = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${path.join(tmp, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-mock-keychain', '--disable-features=IsolateSandboxedIframes', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] }); vivos.add(c); let err = ''; c.stderr.on('data', (d) => { err += d; });
   const ws = new WebSocket(await hasta(() => err.match(/ws:\/\/\S+/)?.[0], 'que parta Chrome', 30000)); await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = mal; });
   let n = 0; const espera = new Map(), oyen = new Set();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const x = espera.get(m.id); espera.delete(m.id); if (m.error) x?.mal(new Error(`${x.metodo}: ${m.error.message}`)); else x?.ok(m.result); } else for (const f of oyen) f(m); };

@@ -127,7 +127,7 @@ JSON
 
 La card queda «respondida» en su pantalla. Si después cambias el texto de esa card, vuelve a quedar pendiente; «Después» vuelve a pendiente a las 3 horas.
 
-Con «Empezar el turno» recorre tus cards pendientes de a una, en grande, y puede dejar un comentario en cualquiera. Si lo hay, va al final: `→ Dale (comentario: pero después del almuerzo)`. Léelo antes de actuar. En el teléfono, cada respuesta te llega unos 5 segundos después, porque en ese rato la puede deshacer. Si cambias el texto de una card justo cuando la contesta, esa respuesta no se anota y la ve de nuevo.
+Con «Empezar el turno» recorre tus cards pendientes de a una, en grande, y puede dejar un comentario en cualquiera. Si lo hay, va al final: `→ Dale (comentario: pero después del almuerzo)`. Léelo antes de actuar. También puede dejar **un audio**: llega en el mismo mensaje, con su ruta y su transcripción, y el texto dice «(con un audio)» o «Cambiar: te lo digo en el audio». Escúchalo o léelo antes de seguir. En el teléfono, cada respuesta te llega unos 5 segundos después, porque en ese rato la puede deshacer. Si cambias el texto de una card justo cuando la contesta, esa respuesta no se anota y la ve de nuevo.
 
 **Más info.** Si el dueño toca «Más info», no contesta la card: te pide que le cuentes más antes de decidir. Te llega igual que las demás:
 
