@@ -114,9 +114,9 @@ button.iso-estado { color: inherit; font-family: inherit; cursor: pointer; text-
   .iso-cuantos { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
   .iso-estado { flex: none; gap: 6px; padding: 4px 9px; font-size: 13px; border-width: 2px; } .iso-estado small { display: none; }   /* desde qué hora: en el teléfono se ve al tocar el estado */
   .iso-estado .iso-pto { width: 8px; height: 8px; }
-  /* el mapa: alto de la ventana más el cielo que se recorta (arriba 62 %, abajo 38 %), sin pasarse del ancho; centrado si sobra ancho */
-  .iso-mapa { --mh: min(calc(var(--ventana) / .92), calc(100cqw * 270 / 348)); flex: none; align-self: center; width: auto; height: var(--mh); aspect-ratio: 348 / 270;
-    --arriba: .62; margin: calc((var(--ventana) - var(--mh)) * var(--arriba)) 0 calc((var(--ventana) - var(--mh)) * (1 - var(--arriba))); }
+  /* el mapa: alto de la ventana más el cielo que se recorta (arriba 85 %, abajo 15 %: ahí están los letreros de la piscina y el gym), sin pasarse del ancho; centrado si sobra ancho */
+  .iso-mapa { --mh: min(calc(var(--ventana) / .96), calc(100cqw * 270 / 348)); flex: none; align-self: center; width: auto; height: var(--mh); aspect-ratio: 348 / 270;
+    --arriba: .85; margin: calc((var(--ventana) - var(--mh)) * var(--arriba)) 0 calc((var(--ventana) - var(--mh)) * (1 - var(--arriba))); }
   .iso-ayuda { display: none; }
   /* las salas: una fila delgada de chips con scroll lateral */
   .iso-ir { position: relative; z-index: 2; display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -146,3 +146,8 @@ button.iso-estado { color: inherit; font-family: inherit; cursor: pointer; text-
   .iso-teclado .iso-cab { display: none; } .iso-teclado .iso-mapa { --arriba: .42; }   /* sin la línea de título, el recorte se reparte para que no se corte el letrero de Studio */
   .iso-bajito { --barra: 0px; } .iso-bajito #barra, .iso-bajito .iso-izq { display: none; }
 }
+/* el letrero del Lobby va fuera del mapa: una flecha apunta a su entrada */
+.iso-letrero.flecha::before { content: ''; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); border: clamp(4px, .8cqw, 8px) solid transparent; border-bottom-color: var(--celeste); border-top: 0; }
+.iso-letrero.flecha.aqui::before { border-bottom-color: var(--amarillo); }
+@container (max-width: 560px) { .iso-placa span { display: none; } }   /* en el teléfono el estado ya está arriba: la placa dice solo su nombre y tapa menos */
+@media (min-width: 900px) { .iso-ayuda { inset: auto auto 6px 8px; padding: 2px 6px; background: #101d3d; } }   /* a la izquierda: al centro ahora están los letreros del Lobby y del Quincho */

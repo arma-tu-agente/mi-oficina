@@ -1,6 +1,6 @@
 // La oficina en línea (pestaña Oficina): dónde está el avatar del dueño y el chat común de la sala. Lo usan servidor.mjs y chat.mjs.
 //   avatar.json   { sala, x, y, asiento, hasta, motivo, por: 'dueno' | 'agente', regla?, desde, cuando }   asiento: en cuál está sentado (o null); hasta: ISO (a mano, solo en Focus)
-//                    por 'dueno': lo eligió a mano · por 'agente' sin regla: lo puso su agente · con regla: salió solo (reunion, grabando, quieto, libre). desde: desde cuándo está así
+//                    por 'dueno': lo eligió a mano · por 'agente' sin regla: lo puso su agente · con regla: salió solo (reunion, actividad, grabando, quieto, libre). desde: desde cuándo está así
 //                    modo 600, se reescribe entero (archivo temporal + rename)
 //   sala.jsonl    { id, cuando, de: 'dueno' | 'agente', quien?, firma, texto }           modo 600, solo se agregan líneas
 // El chat de la sala va en un archivo aparte y no en mensajes.jsonl: así ninguna escucha de un agente («chat.mjs esperar»), ningún contador de
@@ -31,7 +31,8 @@ export const vigente = (h) => Boolean(h) && Date.parse(h) > Date.now();
 // ¿sigue mandando lo que eligió a mano? 60 minutos desde la última vez que se movió, o hasta la hora que puso en Focus
 export const venceMano = (a) => (a.por === 'dueno' && !a.regla && a.cuando ? Math.max(Date.parse(a.cuando) + MANO_MS, a.sala === 'focus' && a.hasta ? Date.parse(a.hasta) : 0) : 0);
 export const aMano = (a, ahora = Date.now()) => venceMano(a) > ahora;
-// mueve el avatar. Sin x, y: al asiento de la sala (Focus, Quincho, Patio) o a su punto de llegada. Devuelve { error } o el estado nuevo.
+export const EN_REUNION = 'En reunión';
+// mueve el avatar. Sin x, y: al asiento de la sala (ASIENTO_DE) o a su punto de llegada. Devuelve { error } o el estado nuevo.
 export function mueve(d) { const a = calcula({ ...d, antes: leeAvatar() }); if (!a.error) escribe(AVATAR, a); return a; }
 // lo mismo, sin guardar: valida y devuelve el estado nuevo. La oficina de equipo (vivo.mjs) guarda el de cada persona en su carpeta.
 // antes: el avatar que había. Si sigue en la misma sala y con el mismo cartel, «desde» no cambia.
@@ -39,6 +40,7 @@ export function calcula({ sala, x, y, asiento = null, hasta = null, motivo = '',
   const s = laSala(sala); if (!s) return { error: `No hay una sala «${String(sala).slice(0, 24)}». Hay: ${SALAS.map((z) => z.id).join(', ')}.` };
   if (!motivoOk(motivo)) return { error: `El motivo va en una línea, hasta ${MAX_MOTIVO} caracteres, sin correos, teléfonos ni RUT.` };
   if (hasta != null) { const t = typeof hasta === 'string' ? Date.parse(hasta) : NaN; if ((por !== 'agente' && s.id !== 'focus') || !(t > Date.now() && t < Date.now() + 864e5)) return { error: 'La hora va solo en Focus y dentro de las próximas 24 horas.' }; hasta = new Date(t).toISOString(); }
+  if (s.id === 'reunion') motivo = por === 'agente' ? EN_REUNION : '';   // esa sala nunca cuenta cuál es: ni título ni con quién
   if (x == null && y == null && asiento == null) asiento = ASIENTO_DE[s.id] ?? null;
   if (asiento != null) { const q = elAsiento(asiento); if (q?.sala !== s.id) return { error: 'Ese asiento no está en la sala.' }; ({ x, y } = q); }
   if (x == null && y == null) [x, y] = LLEGADA[s.id];
@@ -49,9 +51,10 @@ export function calcula({ sala, x, y, asiento = null, hasta = null, motivo = '',
 // cómo se ve su personaje (personaje.json: solo lo que cambió del original, modo 600): vale para todas las pantallas y todas las poses
 export const leePersonaje = () => { try { return limpia(JSON.parse(fs.readFileSync(PERSONAJE, 'utf8'))); } catch { return {}; } };
 export function cambiaPersonaje(textos) { const r = revisa(textos); if (r.error) return r; const p = limpia({ ...leePersonaje(), ...r.cambios }); escribe(PERSONAJE, p); return { personaje: p, cambios: r.cambios }; }
+// Del gym y la piscina del calendario no se dice la hora: solo «En el gym».
 // fuente: quién lo dejó así. 'mano' (la persona, y sigue mandando), 'agente' (su agente) o 'auto' (el calendario, la grabación, el rato sin tocar la oficina)
 export const fuente = (a) => (aMano(a) ? 'mano' : a.por === 'agente' && !a.regla ? 'agente' : 'auto');
-export const paraPantalla = (a) => { const s = laSala(a.sala), v = venceMano(a); return { ...a, desde: a.desde ?? a.cuando, fuente: fuente(a), vence: v > Date.now() ? new Date(v).toISOString() : null, personaje: leePersonaje(), nombre: s.nombre, estado: ESTADOS[s.estado] }; };
+export const paraPantalla = (a) => { const s = laSala(a.sala), v = venceMano(a); return { ...a, hasta: a.regla === 'actividad' ? null : a.hasta, desde: a.desde ?? a.cuando, fuente: fuente(a), vence: v > Date.now() ? new Date(v).toISOString() : null, personaje: leePersonaje(), nombre: s.nombre, estado: ESTADOS[s.estado] }; };
 export const ejemploAvatar = () => paraPantalla({ ...INICIO(), cuando: '2000-01-01T09:00:00-03:00' });
 
 // ---------- el chat de la sala
@@ -125,13 +128,20 @@ export async function enLinea(req, res, u, ruta, { manda, recibe }) {
   const r = escribeSala({ id: d.id, texto: d.texto }); return r.error ? manda(res, r.choque ? 409 : 400, { error: r.error }) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
 }
 
-// ¿hay una reunión ahora? Devuelve { hasta } (a qué hora termina: nunca el título ni con quién), false, o null si no se pudo saber.
-// Con OFICINA_AGENDA_PRUEBA (un JSON [{ inicio, fin }] en ISO) se usa esa lista y no el calendario: solo para probar.
+// a qué sala lleva un evento del calendario: null es una reunión. El título se mira acá y no sale: afuera va solo la sala.
+// Si trae videollamada, o el título dice que es una reunión, manda eso («Entrenamiento del equipo» por Meet no es ir al gym).
+export function actividadDe({ titulo, video = null }) {
+  const t = String(titulo ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); if (video || /\b(reunion|meeting|llamada|call|demo)\b/.test(t)) return null;
+  return /\bpiscina\b/.test(t) ? 'piscina' : /\b(gym|gimnasio|entrenamiento|padel|tenis)\b/.test(t) ? 'gym' : null;
+}
+// ¿qué hay ahora en el calendario? Devuelve { hasta } si es una reunión, { hasta, sala: 'gym' | 'piscina' } si es deporte (nunca el título ni con quién),
+// false, o null si no se pudo saber. Si se topan, manda la reunión.
+// Con OFICINA_AGENDA_PRUEBA (un JSON [{ inicio, fin, titulo?, video? }] en ISO) se usa esa lista y no el calendario: solo para probar.
 // Pide el día entero (el mismo rango que la pantalla Hoy): así usa la caché de 3 minutos de agenda.mjs y no vuelve a leer los calendarios cada vez.
 export async function reunionAhoraDe({ getEventos, medianoche, fechaLocal, sumarDias }) {
-  const ahora = Date.now(), prueba = process.env.OFICINA_AGENDA_PRUEBA, ahoraEn = (L) => { const F = L.filter(([a, b]) => a <= ahora && ahora < b).map(([, b]) => b); return F.length ? { hasta: new Date(Math.max(...F)).toISOString() } : false; };
-  if (prueba) return ahoraEn(JSON.parse(fs.readFileSync(prueba, 'utf8')).map((e) => [Date.parse(e.inicio), Date.parse(e.fin)]));
+  const ahora = Date.now(), prueba = process.env.OFICINA_AGENDA_PRUEBA, ahoraEn = (L) => { const V = L.filter(([a, b]) => a <= ahora && ahora < b), R = V.filter(([, , s]) => !s), F = R.length ? R : V.filter(([, , s]) => s === V[0][2]); return F.length ? { hasta: new Date(Math.max(...F.map(([, b]) => b))).toISOString(), ...(F[0][2] ? { sala: F[0][2] } : {}) } : false; };
+  if (prueba) return ahoraEn(JSON.parse(fs.readFileSync(prueba, 'utf8')).map((e) => [Date.parse(e.inicio), Date.parse(e.fin), actividadDe(e)]));
   const hoy = fechaLocal(), { events, sinLeer } = await getEventos(medianoche(hoy), medianoche(sumarDias(hoy, 1)));
-  const hay = ahoraEn(events.filter((e) => !e.isAllDay).map((e) => [Date.parse(e.start), Date.parse(e.end)]));
+  const hay = ahoraEn(events.filter((e) => !e.isAllDay).map((e) => [Date.parse(e.start), Date.parse(e.end), actividadDe({ titulo: e.summary, video: e.video })]));
   return hay || !sinLeer.length ? hay : null;   // si no hay nada pero faltó leer una cuenta, no se sabe
 }

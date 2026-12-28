@@ -16,9 +16,9 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe('1 · quién manda: a mano > su agente > lo automático', () => {
   beforeEach(limpia);
-  test('sin nadie que diga nada, sale solo: reunión → Focus; tocó la oficina → Lobby; no la toca hace rato → Patio', async () => {
+  test('sin nadie que diga nada, sale solo: reunión → Reunión; tocó la oficina → Lobby; no la toca hace rato → Patio', async () => {
     E.senal({ pulso: true }); let a = await E.ponAlDia(sinReunion); assert.equal(a.sala, 'lobby'); assert.equal(a.regla, 'libre');
-    a = await E.ponAlDia(enReunion(en(30))); assert.deepEqual([a.sala, a.motivo, a.regla], ['focus', 'En reunión', 'reunion']); assert.equal(L.fuente(a), 'auto');
+    a = await E.ponAlDia(enReunion(en(30))); assert.deepEqual([a.sala, a.motivo, a.regla], ['reunion', 'En reunión', 'reunion']); assert.equal(L.fuente(a), 'auto');
     a = await E.ponAlDia(sinReunion, Date.now() + 31 * MIN); assert.deepEqual([a.sala, a.regla], ['patio', 'quieto']);
   });
   test('lo que pone su agente le gana al calendario', async () => {
@@ -65,7 +65,7 @@ describe('2 · todo vence solo: nada queda pegado', () => {
     E.senal({ pulso: true }); await E.ponAlDia(enReunion(en(30))); const nose = async () => null, falla = async () => { throw new Error('sin red'); };
     let a = await E.ponAlDia(nose, Date.now() + 20 * MIN); assert.equal(a.motivo, 'En reunión');
     a = await E.ponAlDia(falla, Date.now() + 29 * MIN); assert.equal(a.motivo, 'En reunión');
-    a = await E.ponAlDia(nose, Date.now() + 31 * MIN); assert.notEqual(a.motivo, 'En reunión'); assert.notEqual(a.sala, 'focus');
+    a = await E.ponAlDia(nose, Date.now() + 31 * MIN); assert.notEqual(a.motivo, 'En reunión'); assert.notEqual(a.sala, 'reunion');
   });
   test('grabando lo lleva al Studio, y sin la señal de la página se va a los 90 segundos', async () => {
     E.senal({ grabando: true }); let a = await E.ponAlDia(sinReunion); assert.deepEqual([a.sala, a.regla], ['studio', 'grabando']);
@@ -171,8 +171,8 @@ describe('5 · el comando y el servidor', () => {
   test('la reunión del calendario simulado: el cartel dice hasta qué hora y nada más', async () => {
     const fin = en(35); cli('estado', '--agente', 'ventas', '--persona', '--fin'); fs.writeFileSync(agenda, JSON.stringify([{ inicio: en(-5), fin, titulo: 'TITULO-SECRETO', con: 'CLIENTE-SECRETO' }])); await dormir(100);
     let a; for (let i = 0; i < 60; i++) { a = await pide('/api/avatar'); if (a.json.motivo === 'En reunión') break; await dormir(500); }
-    assert.deepEqual([a.json.sala, a.json.motivo, a.json.regla, a.json.fuente], ['focus', 'En reunión', 'reunion', 'auto']); assert.equal(a.json.hasta, fin); assert.ok(!a.texto.includes('SECRETO'));
-    assert.ok(!(await pide('/api/agentes')).texto.includes('SECRETO')); assert.match(cli('estado', '--ver').sale, /Dueña de Prueba: Focus · En reunión hasta las \d\d:\d\d · desde las \d\d:\d\d \(salió solo, por el calendario\)/);
+    assert.deepEqual([a.json.sala, a.json.motivo, a.json.regla, a.json.fuente], ['reunion', 'En reunión', 'reunion', 'auto']); assert.equal(a.json.hasta, fin); assert.ok(!a.texto.includes('SECRETO'));
+    assert.ok(!(await pide('/api/agentes')).texto.includes('SECRETO')); assert.match(cli('estado', '--ver').sale, /Dueña de Prueba: Reunión · En reunión hasta las \d\d:\d\d · desde las \d\d:\d\d \(salió solo, por el calendario\)/);
   });
   test('la llave: apagada, su agente no lo mueve; el servidor no acepta otra cosa en esa ruta', async () => {
     let r = await pide('/api/estados', { metodo: 'POST', cuerpo: { agenteMueve: false } }); assert.equal(r.status, 200); assert.equal(r.json.agenteMueve, false);

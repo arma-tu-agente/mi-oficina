@@ -3,7 +3,8 @@
 //   1. A mano: lo que la persona elige en la página. Vale 60 minutos desde que se movió (o hasta la hora que puso en Focus), o hasta que lo cambie.
 //   2. Su agente: «node chat.mjs estado …». Vence a la hora que dijo (--hasta) o a los 60 minutos. La persona lo puede apagar en la página.
 //   3. Automático, sin que ningún agente gaste nada:
-//        la persona · reunión en el calendario → Focus, «En reunión hasta las HH:MM» (nunca el título ni con quién; solo en la oficina de una persona, que es la que lee un calendario)
+//        la persona · reunión en el calendario → Reunión, «En reunión hasta las HH:MM» (nunca el título ni con quién; solo en la oficina de una persona, que es la que lee un calendario)
+//                   · gym, entrenamiento, pádel o tenis → Gym, solo «En el gym» · piscina → Piscina, solo «En la piscina»
 //                   · grabando en la oficina → Studio · sin tocar la oficina hace 30 minutos → Patio («Fuera») · si no → Lobby («Disponible»)
 //        un agente  · escuchando → Lobby · dejó de escuchar hace menos de 30 minutos (está en lo que le llegó) → Focus, «Trabajando» · si no, en su escritorio, apagado
 // Todo se guarda en un «lugar»: el de la oficina de una persona es LOCAL (archivos en la carpeta de datos); en una oficina de equipo cada persona tiene el suyo (vivo.mjs, lugarDe).
@@ -13,7 +14,7 @@
 //   senales.json  { actividad: ISO, grabando: ISO, auto: { <id>: { clave, desde } } }                        solo el servidor. Modo 600
 import fs from 'node:fs'; import path from 'node:path';
 import { DIR, agentes, esCon, limpio, sello } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs';
-import { leeAvatar, mueve, aMano, venceMano, sinDatos, paraPantalla, ejemploAvatar } from './enlinea.mjs';
+import { EN_REUNION, leeAvatar, mueve, aMano, venceMano, sinDatos, paraPantalla, ejemploAvatar } from './enlinea.mjs';
 import { SALAS, ESTADOS, sala as laSala } from './public/iso-mapa.js';
 export const ESTADOS_F = path.join(DIR, 'estados.json'), SENALES = path.join(DIR, 'senales.json');
 // OFICINA_PRUEBA_QUIETO_MS: solo para las pruebas automáticas, acorta el rato sin tocar la oficina
@@ -51,7 +52,7 @@ export function ponEstado({ quien, persona = false, sala, texto = '', hasta = nu
   if (!L.agentes().some((a) => a.id === quien)) return { error: `No hay un agente «${String(quien).slice(0, 24)}» anotado.` };
   if (!textoOk(texto, max)) return { error: `El texto va en una línea, hasta ${max} caracteres, sin correos, teléfonos ni RUT.` };
   const p = plazo(hasta, ahora); if (p.error) return p;
-  const E = L.leeEstados(), t = limpio(texto), antes = persona ? E.persona.agente : E.agentes[quien];
+  const E = L.leeEstados(), t = s.id === 'reunion' ? EN_REUNION : limpio(texto), antes = persona ? E.persona.agente : E.agentes[quien];
   if (persona && !E.persona.agenteMueve) return { error: `${L.dueno} apagó que su agente mueva su avatar. No se cambió nada.`, apagado: true };
   const c = { sala: s.id, texto: t, desde: viva(antes, ahora) && antes.sala === s.id && antes.texto === t ? antes.desde : sello(), ...p, ...(persona ? { quien } : {}) };
   if (persona) E.persona.agente = c; else E.agentes[quien] = c; L.guardaEstados(E);
@@ -78,8 +79,8 @@ export function aplicaAgente(ahora = Date.now(), L = LOCAL) {
 }
 // lo automático, puro: qué le toca según el calendario, la grabación y la última vez que tocó la oficina. null: dejarlo como está.
 export function automatico({ avatar, reunion, senales, ahora }) {
-  if (reunion?.hasta && Date.parse(reunion.hasta) > ahora) return { sala: 'focus', motivo: 'En reunión', hasta: reunion.hasta, regla: 'reunion' };
-  if (reunion == null && avatar.regla === 'reunion' && avatar.hasta && Date.parse(avatar.hasta) > ahora) return null;   // no se pudo leer el calendario: sigue hasta la hora que tenía, y ahí vence
+  if (reunion?.hasta && Date.parse(reunion.hasta) > ahora) return reunion.sala ? { sala: reunion.sala, motivo: '', hasta: reunion.hasta, regla: 'actividad' } : { sala: 'reunion', motivo: EN_REUNION, hasta: reunion.hasta, regla: 'reunion' };
+  if (reunion == null && ['reunion', 'actividad'].includes(avatar.regla) && avatar.hasta && Date.parse(avatar.hasta) > ahora) return null;   // no se pudo leer el calendario: sigue hasta la hora que tenía, y ahí vence
   if (senales.grabando && ahora - Date.parse(senales.grabando) < GRABA_MS) return { sala: 'studio', motivo: '', hasta: null, regla: 'grabando' };
   if (!senales.actividad || ahora - Date.parse(senales.actividad) >= QUIETO_MS) return { sala: 'patio', motivo: '', hasta: null, regla: 'quieto' };
   return { sala: 'lobby', motivo: '', hasta: null, regla: 'libre' };

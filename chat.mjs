@@ -27,7 +27,7 @@ const escribe = (t) => new Promise((ok, mal) => process.stdout.write(t, (e) => (
 const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
 
 // La oficina en línea (enlinea-cli.mjs): los estados (en qué sala está cada uno y qué hace), el avatar del dueño y el chat común de la sala.
-//   node chat.mjs estado --agente <id> --sala <lobby|focus|studio|soporte|equipo|patio|quincho> [--texto "Editando el video"] [--hasta HH:MM]   tu estado; con --persona, el del dueño
+//   node chat.mjs estado --agente <id> --sala <lobby|focus|studio|soporte|equipo|patio|quincho|reunion|piscina|gym> [--texto "Editando el video"] [--hasta HH:MM]   tu estado; con --persona, el del dueño
 //   node chat.mjs estado --agente <id> [--persona] --fin   ·   node chat.mjs estado --ver   ·   node chat.mjs avatar <sala> [--motivo "texto"]   ·   node chat.mjs avatar --ver
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat de la sala   ·   node chat.mjs esperar --sala [--agente <id>]
 if (orden === 'estado' || orden === 'avatar' || orden === 'personaje' || orden === 'sala' || (orden === 'esperar' && resto.includes('--sala'))) { await (await import('./enlinea-cli.mjs')).corre(orden, resto); process.exit(0); }

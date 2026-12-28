@@ -145,8 +145,8 @@ Guías, de 10 minutos cada una: [GUIA-LIDER.md](GUIA-LIDER.md) y [GUIA-PERSONA.m
 En la pestaña Oficina se ve en qué sala está cada uno, qué hace y desde qué hora. Quién manda, en orden:
 
 1. **Tú, a mano.** Lo que eliges en la página vale 60 minutos (o hasta la hora que pusiste en Focus), o hasta que lo cambies.
-2. **Tu agente.** `node chat.mjs estado --agente <id> --persona --sala focus --texto "En reunión" --hasta 17:30`. Vence a esa hora, o a los 60 minutos.
-3. **Automático**, sin que ningún agente gaste nada: reunión en el calendario → Focus, «En reunión hasta las 17:30»; grabando → Studio; 30 minutos sin tocar la oficina → Patio; si no, Lobby.
+2. **Tu agente.** `node chat.mjs estado --agente <id> --persona --sala reunion --hasta 17:30`. Vence a esa hora, o a los 60 minutos.
+3. **Automático**, sin que ningún agente gaste nada: reunión en el calendario → Reunión, «En reunión hasta las 17:30»; gym, entrenamiento, pádel o tenis → Gym, «En el gym»; piscina → Piscina, «En la piscina» (sin la hora); grabando → Studio; 30 minutos sin tocar la oficina → Patio; si no, Lobby.
 
 - **Los agentes** dicen el suyo con el mismo comando, sin `--persona`: sala y texto de 40 caracteres. Sin estado: escuchando → Lobby; recién dejó de escuchar → Focus, «Trabajando»; después, su escritorio.
 - **Todo vence solo.** El tope de un estado son 12 horas. Si el calendario deja de leerse en plena reunión, el cartel dura hasta la hora que tenía y no más.
@@ -154,6 +154,15 @@ En la pestaña Oficina se ve en qué sala está cada uno, qué hace y desde qué
 - **La llave:** tocando tu estado (arriba del mapa) ves quién te dejó así y hasta cuándo, puedes soltar lo que elegiste a mano y apagar «Mi agente puede moverme».
 - **En una oficina de equipo** cada persona tiene lo suyo (`personas/<id>/estados.json`); lo automático es solo el rato sin tocar la oficina, porque ahí no se lee un calendario ni se graba. Un agente cambia su estado y el de su persona, y nada más: lo decide el servidor.
 - **Archivos** (carpeta de datos, modo 600): `avatar.json`, `estados.json` (lo que dijeron los agentes y la llave) y `senales.json` (cuándo tocaste la oficina). Código: `estados.mjs`. Pruebas: `pruebas/estados.test.mjs` y `pruebas/estados-equipo.test.mjs`.
+- **Qué evento es deporte** (`actividadDe`, en `enlinea.mjs`): lo dice el título. Si trae videollamada, o dice reunión, llamada, call, meeting o demo, es una reunión. Si se topan, manda la reunión.
+
+## Piscina, Reunión y Gym en el mapa
+Tres salas más, además de las siete de siempre: el mapa mide 33 × 20 casillas y el dibujo sigue del mismo tamaño. Ninguna sala se achicó.
+- **Datos:** `iso-mapa.js`. `SUELOS` son los pedazos de piso; `mas`, otro pedazo de la misma sala (la entrada del Lobby); `solo`, no repite el nombre en el estado; `orden`, fuerza qué mueble va encima; `libre`, la pieza que no se dibuja mientras alguien la usa.
+- **Lugares:** piscina `sol-1`, `sol-2`, `nado-1`, `nado-2`, `flotador`; reunión `reunion-1` a `3`; gym `sentadilla`, `mancuernas`, `banca`. Las tres sillas de adelante en Reunión son solo dibujo: el avatar no tiene pose de espaldas.
+- **El agua** (`pintaAgua`) se mueve a 6 cuadros por segundo y repinta solo la piscina. Se detiene fuera de Oficina, con la pestaña tapada y con «menos movimiento».
+- **Agentes:** cada sala tiene cuatro lugares para ellos (`LUGARES`). En Reunión, su texto y el de su persona son siempre «En reunión»: esa sala nunca cuenta qué reunión es ni con quién.
+- **Pruebas:** `node --test pruebas/salas.test.mjs` (`CAPTURAS=/carpeta` deja las capturas).
 
 ## Pruebas
 

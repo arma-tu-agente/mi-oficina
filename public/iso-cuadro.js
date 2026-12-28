@@ -2,7 +2,7 @@
 // Todo se rasteriza a mano sobre un cuadro chico (ANCHO × ALTO) que después se agranda sin suavizar: bordes limpios, sin medio píxel.
 // Cada caja se pinta con 5 tonos: la cara de arriba, la izquierda, la derecha, el canto con luz y el contorno oscuro (Pixel Story Art 2.0).
 import { PARTES, completo } from './personaje.js';
-import { MAPA, MUROS, MUEBLES, salaEn, libreEn, huella, FIN_MURO } from './iso-mapa.js';
+import { MAPA, MUROS, MUEBLES, SUELOS, PLANOS, salaEn, libreEn, huella, FIN_MURO, FIN_MURO_IZQ } from './iso-mapa.js';
 
 // El cuadro creció a la derecha y abajo (antes 292 × 266) para el Patio y el Quincho; el computador y el teléfono lo muestran entero.
 export const ANCHO = 348, ALTO = 270, ANCHO_SALAS = 292, ALTO_SALAS = 266;
@@ -72,24 +72,25 @@ function planoLibre(gx, gy) {
 // el piso de afuera: pasto cortado en franjas con sus matas, y baldosas de greda
 const PISO_AFUERA = {
   pasto: (gx, gy, a, b) => { const n = (Math.floor(gx * 8) * 73 + Math.floor(gy * 8) * 151) % 97; if (Math.hypot((gx - 24.7) / 0.42, (gy % 1.2 - 0.6) / 0.34) < 1 && gy > 2.4) return n % 5 ? '#b9c3d8' : '#9aa7c2'; return n === 0 ? '#7fdc9a' : n < 5 ? '#4fae78' : n < 9 ? '#276b48' : Math.floor(gx) % 2 ? a : b; },
+  goma: (gx, gy, a, b) => { const n = (Math.floor(gx * 8) * 73 + Math.floor(gy * 8) * 151) % 89; return gx % 1.45 < 0.06 || gy % 1.5 < 0.06 ? '#22263a' : n === 0 ? '#6EC6F2' : n === 40 ? '#8a5a7a' : (Math.floor(gx / 1.45) + Math.floor(gy / 1.5)) % 2 ? a : b; },
   baldosa: (gx, gy, a, b) => (gx % 1 < 0.09 || gy % 1 < 0.09 ? '#6b4035' : (Math.floor(gx) + Math.floor(gy)) % 2 ? a : b),
 };
 // ---------- el piso: madera por sala, tablas de media casilla con juntas de 1 píxel
 function piso(P) {
-  const { ancho: W, largo: L } = MAPA;
   const tabla = (gx, gy) => [Math.floor(gy * 2), Math.floor(gx / 2.5 + (Math.floor(gy * 2) % 3) * 0.37)];
-  caja(P, 0, 0, W, L, -7, 0, { c: '#22355E', izqC: '#1c2c50', derC: '#15223f', contorno: '#070c1c', canto: false,
-    arriba: (gx, gy) => {
-      const s = salaEn(gx, gy); if (!s) return planoLibre(gx, gy); const [a, b] = s.piso; if (s.afuera) return PISO_AFUERA[s.afuera](gx, gy, a, b); const [t, e] = tabla(gx, gy), [t2] = tabla(gx + 0.0625, gy - 0.0625 * 2), [, e2] = tabla(gx - 0.125, gy);
+  const suelo = ([x0, y0, x1, y1], alto = -7) => caja(P, x0, y0, x1, y1, alto, 0, { c: '#22355E', izqC: '#1c2c50', derC: '#15223f', contorno: alto ? '#070c1c' : false, canto: false,
+    arriba: (a0, b0) => {
+      const gx = a0 + x0, gy = b0 + y0, s = salaEn(gx, gy); if (!s) return planoLibre(gx, gy); const [a, b] = s.piso; if (s.afuera) return PISO_AFUERA[s.afuera](gx, gy, a, b); if (s.goma) return PISO_AFUERA.goma(gx, gy, a, b); const [t, e] = tabla(gx, gy), [t2] = tabla(gx + 0.0625, gy - 0.0625 * 2), [, e2] = tabla(gx - 0.125, gy);
       if (t !== t2) return sombra(a, 0.35); if (e !== e2) return sombra(a, 0.25);   // la junta entre tablas
       return (t + e) % 2 ? a : b;
     },
     izq: (a, b) => (b > 5 ? '#2b4170' : '#1c2c50'), der: (a, b) => (b > 5 ? '#1f3157' : '#15223f') });
+  SUELOS.forEach((s) => suelo(s)); suelo([26.7, 5.2, 27.3, 13.8], 0); suelo([12.1, 13.7, 14.1, 14.3], 0);   // los dos últimos borran el borde donde se pasa: del Quincho al pasto y del Lobby a su entrada
 }
 
 // ---------- los muros del fondo: paneles, zócalo, ventanas con estrellas y un canto celeste
 function murosFondo(P) {
-  const { largo: L, alto: H } = MAPA, base = '#1b2a52';
+  const { alto: H } = MAPA, L = FIN_MURO_IZQ, base = '#1b2a52';
   const ventana = (a, b, n) => { const f = (a % n) / n; if (b < 15 || b > 33 || f < 0.18 || f > 0.82) return null; if (b < 16 || b > 32 || f < 0.21 || f > 0.79) return '#6EC6F2'; const s = (Math.floor(a * 7) * 31 + Math.floor(b) * 17) % 53; return s === 0 ? '#ffffff' : s === 7 ? '#8fa6d8' : mezcla('#0B1630', '#16285a', (b - 16) / 16); };
   const panel = (a, b, n) => { if (b < 3) return '#101a36'; if (b > H - 3) return '#2c4682'; const v = ventana(a, b, n); if (v) return v; return Math.abs(((a * 2) % 1)) < 0.07 ? '#15224a' : base; };
   caja(P, -0.35, -0.35, FIN_MURO, 0, 0, H, { c: base, top: '#6EC6F2', izq: (a, b) => panel(a, b, 3.4), der: () => '#121d3d', canto: false, contorno: '#070c1c' });
@@ -113,7 +114,7 @@ const DIBUJA = {
     for (let i = 0; i < (m.pantallas ?? 1); i++) { const a = m.x + 0.4 + i * 1.15; caja(P, a + 0.35, m.y + 0.2, a + 0.5, m.y + 0.35, 11, 14, { c: '#2a2f45' }); caja(P, a, m.y + 0.15, a + 1, m.y + 0.3, 14, 22, { c: '#1d2236', izq: pantalla(i ? '#FF3D8E' : '#6EC6F2') }); }
     caja(P, m.x + m.w - 0.7, m.y + 0.5, m.x + m.w - 0.45, m.y + 0.75, 11, 14, { c: '#e8ecf5' });   // una taza
   },
-  silla: (P, m) => { caja(P, m.x + 0.25, m.y + 0.25, m.x + 0.4, m.y + 0.4, 0, 6, { c: '#2a2f45' }); caja(P, m.x, m.y, m.x + 0.7, m.y + 0.7, 6, 8, { c: '#3d4a7a' }); if (m.atras) caja(P, m.x, m.y - 0.05, m.x + 0.7, m.y + 0.12, 8, 17, { c: '#3d4a7a' }); else caja(P, m.x, m.y + 0.6, m.x + 0.7, m.y + 0.75, 8, 17, { c: '#3d4a7a' }); },
+  silla: (P, m) => { const c = m.color ?? '#3d4a7a'; caja(P, m.x + 0.25, m.y + 0.25, m.x + 0.4, m.y + 0.4, 0, 6, { c: '#2a2f45' }); caja(P, m.x, m.y, m.x + 0.7, m.y + 0.7, 6, 8, { c }); if (m.atras) caja(P, m.x, m.y - 0.05, m.x + 0.7, m.y + 0.12, 8, 17, { c }); else caja(P, m.x, m.y + 0.6, m.x + 0.7, m.y + 0.75, 8, 17, { c }); },
   planta: (P, m) => { caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 0, 6, { c: '#c0703f' }); for (const [dx, dy, z, r] of [[0.1, 0.1, 6, 0.45], [0.0, 0.2, 11, 0.35], [0.25, 0.0, 13, 0.3], [0.15, 0.25, 16, 0.25]]) caja(P, m.x + dx, m.y + dy, m.x + dx + r, m.y + dy + r, z, z + 6, { c: '#3fae6a', top: '#62d08a', derC: '#2a7a4a' }); },
   lampara: (P, m) => { caja(P, m.x, m.y, m.x + 0.4, m.y + 0.4, 0, 1.5, { c: '#2a2f45' }); caja(P, m.x + 0.15, m.y + 0.15, m.x + 0.25, m.y + 0.25, 1.5, 22, { c: '#2a2f45', canto: false }); caja(P, m.x - 0.15, m.y - 0.15, m.x + 0.55, m.y + 0.55, 22, 28, { c: '#FFC23D', top: '#fff2c6' }); },
   meson: (P, m) => { caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 11, { c: '#2c4f7a', izq: (a, b) => (b > 9 ? '#6EC6F2' : b < 2 ? '#1a2f4d' : '#2c4f7a') }); caja(P, m.x - 0.1, m.y - 0.1, m.x + m.w + 0.1, m.y + m.h + 0.1, 11, 13, { c: '#dfe6f2' }); caja(P, m.x + 1.2, m.y + 0.15, m.x + 2.2, m.y + 0.3, 13, 21, { c: '#1d2236', izq: pantalla('#6EC6F2') }); caja(P, m.x + 2.6, m.y + 0.35, m.x + 3.0, m.y + 0.6, 13, 15, { c: '#FF3D8E' }); caja(P, m.x + 2.65, m.y + 0.4, m.x + 2.95, m.y + 0.55, 15, 17, { c: '#2a2f45' }); },
@@ -142,8 +143,64 @@ const DIBUJA = {
   luces: (P, m) => { const X0 = P.sx(m.x + 0.07, m.y), X1 = P.sx(m.x + m.w - 0.07, m.y); for (let X = Math.round(X0); X <= X1; X++) { const t = (X - X0) / (X1 - X0), Y = Math.round(P.sy(m.x + t * m.w, m.y, 33 - 28 * t * (1 - t))); P.pon(X, Y, '#2a2036'); if ((X - Math.round(X0)) % 7 === 4) { P.pon(X, Y + 1, '#FFC23D'); P.pon(X, Y + 2, '#fff2c6'); P.pon(X - 1, Y + 2, '#FFC23D'); P.pon(X + 1, Y + 2, '#FFC23D'); P.pon(X, Y + 3, '#FFC23D'); } } },
   mesa: (P, m) => { for (const a of [0.1, m.w - 0.25]) caja(P, m.x + a, m.y + 0.1, m.x + a + 0.15, m.y + m.h - 0.1, 0, 8, { c: MADERA_OSC }); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 8, 10, { c: MADERA, arriba: (a, b) => (b % 0.36 < 0.06 ? MADERA_OSC : luz(MADERA, 0.1)) }); caja(P, m.x + 1.65, m.y + 0.35, m.x + 2.15, m.y + 0.8, 10, 11.5, { c: '#e8ecf5', arriba: (a, b) => (a > 0.1 && a < 0.4 && b > 0.1 && b < 0.35 ? '#5BE08A' : '#e8ecf5') }); for (const a of [0.55, 2.95]) caja(P, m.x + a, m.y + 0.6, m.x + a + 0.2, m.y + 0.8, 10, 13, { c: a < 1 ? '#FFC23D' : '#6EC6F2' }); },
   'piso-bajo': (P, m) => { caja(P, m.x + 0.2, m.y + 0.2, m.x + 0.4, m.y + 0.4, 0, 5, { c: '#2a2f45', canto: false }); caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 5, 7, { c: '#3f8f8a' }); },
-  entrada: (P, m) => caja(P, m.x, m.y, m.x + 2.6, m.y + 0.7, 0, 1, { c: '#FFC23D', canto: false, arriba: (a, b) => (a < 0.15 || a > 2.45 || b < 0.1 || b > 0.6 ? '#c99520' : '#FFC23D') }),
+  entrada: (P, m) => caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 1, { c: '#FFC23D', canto: false, arriba: (a, b) => (a < 0.15 || a > m.w - 0.15 || b < 0.1 || b > 0.6 ? '#c99520' : '#FFC23D') }),
+  // ---- Reuniones, Gym y Piscina
+  // el vidrio: solo el marco y unos reflejos; lo demás queda sin pintar y se ve lo de atrás ('' = transparente)
+  vidrio: (P, m) => { const v = (a, b) => (b > 12.5 || b < 1.5 ? '#6EC6F2' : a < 0.13 || a > m.w - 0.13 ? '#4a8fc0' : Math.floor(a * 8 - b * 0.5 + 40) % 8 === 0 || Math.floor(a * 8 - b * 0.5 + 39) % 8 === 0 ? '#5d86b8' : ''); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 14, { c: '#6EC6F2', top: '#dff3ff', izq: v, derC: '#4a8fc0', canto: false, contorno: false }); },
+  puerta: (P, m) => { const v = (a, b) => (b > 16.5 || b < 1.5 || a < 0.14 || a > m.h - 0.14 ? '#6EC6F2' : a > m.h - 0.42 && b > 6 && b < 11 ? '#FFC23D' : Math.floor(a * 8 + b * 0.5) % 7 < 2 ? '#7fb2dc' : '#35568c'); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 18, { c: '#6EC6F2', top: '#dff3ff', der: v, izqC: '#4a8fc0', canto: false, contorno: '#0a1230' }); },
+  baranda: (P, m) => caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 13, { c: '#6EC6F2', top: '#dff3ff', der: (a, b) => (b > 11.5 || b < 1 ? '#6EC6F2' : a < 0.13 ? '#4a8fc0' : a > 0.35 && a < 0.6 && Math.floor(a * 8 + b * 0.5) % 7 < 1 && b > 2.5 && b < 10 ? '#8fc4e6' : ''), izqC: '#4a8fc0', canto: false, contorno: false }),
+  // ---- Gym
+  espejo: (P, m) => caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 3, 27, { c: '#dfe6f2', canto: false, contorno: '#0a1230', izq: (a, b) => (a < 0.14 || a > m.w - 0.14 || b < 1.4 || b > 22.6 ? '#dfe6f2' : Math.abs(a - m.w / 2) < 0.07 ? '#8fb4d8' : [0, 1, 2, 5].includes(Math.floor(a * 8 - b * 0.55 + 60) % 13) ? '#a9d8f2' : b < 7 ? '#4c6c9c' : '#6b93c4') }),
+  mancuernas: (P, m) => { for (const a of [0.05, m.w - 0.2]) caja(P, m.x + a, m.y + 0.1, m.x + a + 0.15, m.y + m.h, 0, 13, { c: '#4a5270', canto: false }); [3, 10].forEach((z, f) => { caja(P, m.x, m.y + (f ? 0 : 0.15), m.x + m.w, m.y + m.h - (f ? 0.15 : 0), z, z + 1.5, { c: '#5d6d94' }); for (let i = 0; i < 4; i++) { const a = m.x + 0.12 + i * 0.4, y = m.y + (f ? 0.05 : 0.2); caja(P, a, y, a + 0.26, y + 0.32, z + 1.5, z + 5, { c: (f ? ['#FF3D8E', '#FFC23D', '#5BE08A', '#6EC6F2'] : ['#6EC6F2', '#FF3D8E', '#FFC23D', '#5BE08A'])[i], contorno: '#1a1226' }); } }); },
+  rack: (P, m) => { for (const [a, b] of [[0, 0], [m.w - 0.18, 0], [0, m.h - 0.18], [m.w - 0.18, m.h - 0.18]]) caja(P, m.x + a, m.y + b, m.x + a + 0.18, m.y + b + 0.18, 0, b ? 20 : 34, { c: '#E5452F', canto: false }); for (const a of [0, m.w - 0.18]) { caja(P, m.x + a, m.y, m.x + a + 0.18, m.y + m.h, 0, 2, { c: '#b8331f', canto: false }); caja(P, m.x + a, m.y + 0.1, m.x + a + 0.18, m.y + m.h, 18, 20, { c: '#E5452F', canto: false }); } caja(P, m.x, m.y, m.x + m.w, m.y + 0.18, 32, 34.5, { c: '#E5452F' }); },
+  banca: (P, m) => { for (const b of [0, m.h - 0.12]) caja(P, m.x + 0.3, m.y + b, m.x + 0.45, m.y + b + 0.12, 0, 15, { c: '#c3cfe2', canto: false, contorno: '#3a4462' }); for (const a of [0.5, m.w - 0.25]) caja(P, m.x + a, m.y + 0.3, m.x + a + 0.14, m.y + 0.5, 0, 5, { c: '#c3cfe2', canto: false, contorno: '#3a4462' }); caja(P, m.x + 0.3, m.y + 0.12, m.x + m.w, m.y + m.h - 0.12, 5, 8, { c: '#FF3D8E', top: '#ff6aa8' }); },
+  // la barra con sus discos, a lo largo de x (la del rack) o de y (la de la banca)
+  pesas: (P, m) => {
+    const largo = m.w > m.h, L = largo ? m.w : m.h, en = (a) => (largo ? [P.sx(m.x + a, m.y + 0.15), P.sy(m.x + a, m.y + 0.15, m.z)] : [P.sx(m.x + 0.15, m.y + a), P.sy(m.x + 0.15, m.y + a, m.z)]).map(Math.round), s = largo ? -1 : 1;
+    // un disco redondo visto de lado: r de alto, dos píxeles de grueso
+    const disco = (a, r, c) => { const [X, Y] = en(a); for (const [k, tono] of [[-s, sombra(c, 0.35)], [0, c]]) for (let i = -r + 1; i < r; i++) for (let j = -r; j <= r; j++) { const d = (i * i) / ((r - 1) * (r - 1)) + (j * j) / (r * r); if (d <= 1.05) P.pon(X + i + k, Y + j + ((i * s) >> 1), d > 0.72 ? sombra(c, 0.62) : d < 0.09 ? '#e8ecf5' : tono); } };
+    const barra = (a, b) => { const [X, Y] = en(a), [X1] = en(b), d = Math.sign(X1 - X); for (let t = 0; t <= Math.abs(X1 - X); t++) { const y = Y + (t >> 1); P.pon(X + d * t, y, '#f3f6fb'); P.pon(X + d * t, y + 1, '#7487ad'); } };
+    disco(0.18, 5, '#FFC23D'); disco(0.36, 4, '#6EC6F2'); barra(0.4, L - 0.4); disco(L - 0.36, 4, '#6EC6F2'); disco(L - 0.18, 5, '#FFC23D');
+  },
+  // la pantalla: una videollamada sin caras ni nombres (cuatro cuadros con siluetas)
+  tele: (P, m) => caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 6, 26, { c: '#1d2236', contorno: '#0a0f24', der: (a, b) => { const w = m.h; if (a < 0.14 || a > w - 0.14 || b < 1.6 || b > 18.6) return '#1d2236'; const i = a > w / 2 ? 1 : 0, j = b > 10 ? 1 : 0, u = (a - (i ? w / 2 : 0.14)) / (w / 2 - 0.14), v = (b - (j ? 10 : 1.6)) / 8.5; if (u < 0.08 || u > 0.92 || v < 0.1 || v > 0.92) return '#1d2236'; if (v > 0.42 && v < 0.84 && u > 0.33 && u < 0.67) return '#f3f6fb'; if (v < 0.42 && u > 0.22 && u < 0.78) return '#22355E'; return [['#6EC6F2', '#FF3D8E'], ['#FFC23D', '#5BE08A']][j][i]; } }),
+  'mesa-reunion': (P, m) => {
+    caja(P, m.x + 0.7, m.y + 0.35, m.x + m.w - 0.7, m.y + 0.85, 0, 8, { c: '#5d6d94' }); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 8, 10, { c: '#dfe6f2', top: '#eef2f9', derC: '#aab8d2' });
+    caja(P, m.x + 0.4, m.y + 0.55, m.x + 0.85, m.y + 0.9, 10, 10.6, { c: '#FFC23D', contorno: false }); caja(P, m.x + 2.75, m.y + 0.55, m.x + 3.2, m.y + 0.9, 10, 10.6, { c: '#6EC6F2', contorno: false });
+  },
+  // la piscina: el borde de baldosa clara y, tres píxeles más abajo, el agua. P.agua junta sus píxeles para moverlos después (pintaAgua)
+  piscina: (P, m) => {
+    const B = 0.38, x1 = m.x + m.w, y1 = m.y + m.h, HONDO = 4; caja(P, m.x - B, m.y - B, x1 + B, y1 + B, 0, 1, { c: '#c9d6e8', canto: false, contorno: '#7487ad', arriba: (a, b) => ((a % 0.75 < 0.07 && (b < B || b > m.h + B)) || (b % 0.75 < 0.07 && (a < B || a > m.w + B)) ? '#aab8d2' : '#eef2f9') });
+    P.agua = []; const en = (cx, cy, z) => { const u = cx / TX, w = (cy + z) / TY; return [(u + w) / 2, (w - u) / 2]; }, dentro = ([x, y]) => x >= m.x && x < x1 && y >= m.y && y < y1;
+    for (let py = Math.floor(P.sy(m.x, m.y, 1)); py <= P.sy(x1, y1); py++) for (let qx = Math.floor(P.sx(m.x, y1)); qx <= P.sx(x1, m.y); qx++) {
+      const cx = qx + 0.5 - P.ox, cy = py + 0.5 - P.oy; if (!dentro(en(cx, cy, 1))) continue; const g = en(cx, cy, 1 - HONDO);
+      if (dentro(g)) { P.pon(qx, py, AGUA[1]); P.agua.push({ k: py * ANCHO + qx, X: qx, Y: py, x: g[0], y: g[1], hondo: (g[0] - m.x) / m.w }); } else P.pon(qx, py, g[1] < m.y ? '#8fd4ee' : '#5fb4d8');   // la pared de adentro
+    }
+  },
+  escalera: (P, m) => { for (const a of [0, 0.6]) { caja(P, m.x + a, m.y - 0.25, m.x + a + 0.12, m.y - 0.13, 0, 11, { c: '#e8ecf5', canto: false, contorno: '#7487ad' }); caja(P, m.x + a, m.y - 0.25, m.x + a + 0.12, m.y + 0.45, 10, 12, { c: '#f4f7fb', canto: false, contorno: '#5d6d94' }); caja(P, m.x + a, m.y + 0.33, m.x + a + 0.12, m.y + 0.45, -3, 10, { c: '#e8ecf5', canto: false, contorno: '#5d6d94' }); } for (const z of [0, 4]) caja(P, m.x + 0.12, m.y + 0.36, m.x + 0.6, m.y + 0.42, z, z + 1.4, { c: '#f4f7fb', canto: false, contorno: false }); },
+  flotador: (P, m) => flotador(P, Math.round(P.sx(m.x + m.w / 2, m.y + m.h / 2)), Math.round(P.sy(m.x + m.w / 2, m.y + m.h / 2, -3))),
+  termo: (P, m) => { caja(P, m.x + 0.22, m.y + 0.22, m.x + 0.38, m.y + 0.38, 0, 6, { c: MADERA_OSC }); caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 6, 8, { c: MADERA }); caja(P, m.x + 0.18, m.y + 0.18, m.x + 0.44, m.y + 0.44, 8, 16, { c: '#c3cfe2' }); caja(P, m.x + 0.18, m.y + 0.18, m.x + 0.44, m.y + 0.44, 16, 19, { c: '#2fae62' }); },
 };
+// ---------- el agua. Cuatro tonos: hondo, agua, luz y destello
+const AGUA = ['#2a86c4', '#36a3d9', '#7fd3f4', '#f3fbff'];
+// el flotador rosado con franjas blancas, visto de lado: un anillo de 25 × 13. desde: para pintar solo la mitad de adelante, sobre quien va sentado
+function flotador(P, cx, cy, desde = -7) {
+  for (let j = desde; j <= 7; j++) for (let i = -13; i <= 13; i++) {
+    const f = (i * i) / 156 + (j * j) / 42, d = (i * i) / 30 + ((j + 1) * (j + 1)) / 5; if (f > 1 || d < 1) continue;
+    const borde = f > 0.84 || d < 1.5, gajo = Math.floor(((Math.atan2(j * 1.9, i) + Math.PI) / Math.PI) * 4 + 0.5) % 2;
+    P.pon(cx + i, cy + j, borde ? (d < 1.5 ? '#8a2a55' : '#5a1030') : gajo ? (j < -2 ? '#ffffff' : '#dfe6f2') : j < -2 ? '#ff7ab0' : j > 3 ? '#d92f77' : '#FF3D8E');
+  }
+}
+// mueve el agua: solo toca los píxeles que quedaron a la vista (M.vista) y devuelve el rectángulo que cambió. t: segundos.
+export function pintaAgua(M, t) {
+  const { P, vista, ondas } = M, [hondo, agua, luzA, brillo] = AGUA.map(pack); if (!vista?.length) return null;
+  for (const a of vista) {
+    const s = Math.sin(a.x * 2.7 + Math.sin(a.y * 1.6 + t * 0.7) * 1.3 + t * 0.35) + Math.sin(a.y * 3 + Math.sin(a.x * 1.8 - t * 0.6) * 1.3 - t * 0.3); let c = Math.abs(s) < 0.17 ? luzA : s > 1.86 ? brillo : a.hondo > 0.62 + 0.04 * Math.sin(a.y * 5) ? hondo : agua;
+    for (const [x, y, r] of ondas) { const d = Math.hypot(a.X - x, (a.Y - y) * 2); if (d > r && d < r + 9 && (d - r - t * 2.2 + 900) % 4.5 < 1.1) c = luzA; }   // las ondas que salen de quien nada
+    P.px[a.k] = c;
+  }
+  return M.marco;
+}
 
 // ---------- los personajes: se arman con rectángulos en un sprite chico y se les pone contorno solo
 function sprite(w, h, rects, contorno = '#1a1226') {
@@ -174,16 +231,26 @@ function figura(personaje) {
   figuras.set(k, f); return f;
 }
 // la persona sentada. ancla: el píxel del dibujo que cae justo sobre el asiento.
-//   escritorio: audífonos puestos y los brazos al teclado · mesa: un café en la mano · reposera: recostada, piernas estiradas y un jugo (sin lentes, descansa con los ojos cerrados)
+//   escritorio: audífonos puestos y los brazos al teclado · mesa y reunion: un café en la mano · reposera: recostada, piernas estiradas y un jugo (sin lentes, descansa con los ojos cerrados)
+//   nadando: la cabeza y los hombros fuera del agua · flotador: sentado en el anillo, con lentes de sol
+//   sentadilla: las rodillas dobladas y la barra en los hombros · mancuernas: de pie, una en cada mano · banca: tendido, la barra arriba con los dos brazos
 export function duenoSentado(pose, personaje = null) {
-  const f = figura(personaje), { PIEL, TINTA, JEAN, JEAN_O, AUD } = f;
+  const f = figura(personaje), { PIEL, PIEL_O, POLERA, POLERA_O, TINTA, JEAN, JEAN_O, AUD } = f;
+  const disco = (x, y) => [[x, y, 2, 9, '#FFC23D'], [x, y + 8, 2, 1, '#c99520']], zapas = [[5, 28, 5, 2, '#ffffff'], [16, 28, 5, 2, '#e3e9f3']], corre = (dx, dy, L) => L.map(([x, y, w, h, c]) => [x + dx, y + dy, w, h, c]);
+  if (pose === 'sentadilla') return { ...sprite(26, 31, [[1, 15, 24, 1, '#e8ecf5'], ...corre(5, 2, f.cabeza()), ...corre(5, 2, f.torso).map(([x, y, w, h, c]) => [x, y, w, Math.min(h, 7), c]), [5, 23, 7, 3, JEAN], [14, 23, 7, 3, JEAN_O], [5, 25, 4, 3, JEAN], [17, 25, 4, 3, JEAN_O], ...zapas, [4, 16, 3, 4, PIEL], [19, 16, 3, 4, PIEL], [4, 18, 2, 1, TINTA], [20, 18, 2, 1, TINTA], [5, 15, 2, 2, PIEL], [19, 15, 2, 2, PIEL], ...disco(1, 11), ...disco(23, 11)]), ancla: [13, 29] };
+  if (pose === 'mancuernas') { const pesa = (x, y) => [[x, y, 2, 4, '#FF3D8E'], [x + 2, y + 1, 2, 2, '#e8ecf5'], [x + 4, y, 2, 4, '#FF3D8E']]; return { ...sprite(24, 31, [...corre(4, 0, f.cabeza()), ...corre(4, 0, f.torso), [9, 23, 3, 5, JEAN], [12, 23, 3, 5, JEAN_O], [9, 23, 6, 1, JEAN_O], [8, 28, 4, 2, '#ffffff'], [12, 28, 4, 2, '#e3e9f3'], [4, 18, 3, 3, PIEL], [4, 19, 2, 1, TINTA], [3, 15, 3, 4, PIEL], [17, 18, 3, 4, PIEL], [18, 19, 2, 1, TINTA], [18, 21, 3, 2, PIEL], ...pesa(1, 12), ...pesa(17, 22)]), ancla: [12, 29] }; }
+  if (pose === 'banca') { const L = []; for (let t = 0; t < 13; t++) L.push([12 + t, 21 + (t >> 1), 1, 5, t < 6 ? POLERA : JEAN], [12 + t, 25 + (t >> 1), 1, 1, t < 6 ? POLERA_O : JEAN_O]);
+    const barra = []; for (let t = 0; t < 18; t++) barra.push([12 + t, 13 - (t >> 1), 1, 1, '#f3f6fb']);   // cruzada sobre el pecho, a lo largo de y
+    return { ...sprite(34, 36, [...corre(0, 7, f.cabeza()), ...L, [24, 26, 3, 7, JEAN_O], [23, 32, 5, 2, '#ffffff'], [13, 18, 2, 5, PIEL], [14, 15, 2, 4, PIEL], [15, 12, 2, 4, PIEL], [13, 19, 2, 1, TINTA], [18, 17, 2, 5, PIEL_O], [20, 13, 2, 5, PIEL_O], [21, 9, 2, 5, PIEL_O], [20, 15, 2, 1, TINTA], ...barra, ...disco(11, 9), ...disco(28, 1)]), ancla: [8, 24] }; }
+  if (pose === 'nadando') return { ...sprite(20, 18, [...corre(2, 0, f.cabeza()), [5, 14, 10, 1, PIEL_O], [3, 15, 14, 2, PIEL], [13, 15, 4, 2, PIEL_O], [2, 16, 16, 1, PIEL], [3, 16, 2, 1, TINTA], [15, 16, 2, 1, TINTA], [1, 17, 18, 1, '#dff3ff'], [6, 13, 8, 2, f.BARBA]]), ancla: [10, 16] };
+  if (pose === 'flotador') return { ...sprite(24, 26, [...corre(4, 0, f.cabeza(true)), ...corre(4, 0, f.torso), [3, 18, 3, 3, PIEL], [2, 20, 3, 2, PIEL], [3, 19, 2, 1, TINTA], [18, 18, 3, 3, PIEL_O], [19, 20, 3, 2, PIEL_O], [19, 19, 2, 1, TINTA]]), ancla: [12, 24], piernas: sprite(18, 9, [[2, 1, 5, 3, JEAN], [11, 1, 5, 3, JEAN_O], [2, 4, 3, 3, PIEL], [13, 4, 3, 3, PIEL_O], [1, 6, 4, 2, PIEL], [13, 6, 4, 2, PIEL_O]]) };
   if (pose === 'reposera') {
     const piernas = []; for (let t = 0; t < 15; t++) piernas.push([9 + t, 18 + (t >> 1), 1, 4, JEAN], [6 + t, 20 + (t >> 1), 1, 4, JEAN_O]);
     return { ...sprite(30, 34, [...f.torso.map(([x, y, w, h, c]) => [x, y, w, Math.min(h, 6), c]), ...piernas, [24, 23, 3, 6, '#ffffff'], [21, 26, 3, 6, '#e3e9f3'], ...f.cabeza(true), [1, 17, 3, 5, PIEL], [1, 18, 2, 1, TINTA], [2, 20, 2, 1, TINTA], [12, 17, 3, 3, PIEL], [13, 18, 2, 1, TINTA], [14, 15, 2, 3, PIEL], [14, 11, 3, 4, '#6EC6F2'], [16, 9, 1, 2, '#FF3D8E']]), ancla: [8, 23] };
   }
-  const mesa = pose === 'mesa';
+  const mesa = pose === 'mesa', reu = pose === 'reunion';
   return { ...sprite(18, 25, [...f.cabeza(), ...f.torso, [1, 18, 3, 4, PIEL], [1, 19, 2, 1, TINTA], [3, 21, 4, 2, PIEL], [4, 21, 1, 1, TINTA],
-    ...(mesa ? [[12, 18, 3, 3, PIEL], [13, 19, 2, 1, TINTA], [13, 15, 2, 3, PIEL], [13, 11, 4, 4, '#FF3D8E'], [13, 11, 4, 1, '#7a4c2c'], [17, 12, 1, 2, '#e0307c']] : [[12, 18, 3, 4, PIEL], [12, 19, 2, 1, TINTA], [9, 21, 4, 2, PIEL], [3, 5, 1, 2, AUD], [12, 5, 1, 2, AUD], [2, 7, 2, 4, AUD], [12, 7, 2, 4, AUD], [4, 3, 8, 1, AUD]])]), ancla: [8, 28] };
+    ...(mesa || reu ? [[12, 18, 3, 3, PIEL], [13, 19, 2, 1, TINTA], [13, 15, 2, 3, PIEL], [13, 11, 4, 4, '#FF3D8E'], [13, 11, 4, 1, '#7a4c2c'], [17, 12, 1, 2, '#e0307c']] : [[12, 18, 3, 4, PIEL], [12, 19, 2, 1, TINTA], [9, 21, 4, 2, PIEL], [3, 5, 1, 2, AUD], [12, 5, 1, 2, AUD], [2, 7, 2, 4, AUD], [12, 7, 2, 4, AUD], [4, 3, 8, 1, AUD]])]), ancla: [8, 28] };
 }
 // mano: 'taza' (el café del Quincho) o 'pinzas' (en la parrilla)
 export function dueno(paso = 0, saluda = false, mano = null, personaje = null) {
@@ -229,7 +296,7 @@ export function robot(id, sentado = true, ojos = 'abiertos') {
 export function pintaMundo(P, personas = []) {
   cielo(P); piso(P); murosFondo(P);
   const cosas = [];
-  for (const m of MUEBLES) { const d = DIBUJA[m.tipo]; if (!d) continue; const w = m.w ?? 1, hh = m.h ?? 1; cosas.push({ p: m.tipo === 'alfombra' || m.tipo === 'entrada' ? -100 : m.x + w + m.y + hh * 0.5, f: () => d(P, m) }); }
+  for (const m of MUEBLES) { const d = DIBUJA[m.tipo]; if (!d) continue; const w = m.w ?? 1, hh = m.h ?? 1; cosas.push({ p: PLANOS.has(m.tipo) ? -100 : m.x + w + m.y + hh * 0.5, f: () => d(P, m) }); }
   for (const [x0, y0, x1, y1] of MUROS) cosas.push({ p: x1 + y1 - (y1 - y0 > x1 - x0 ? (y1 - y0) * 0.5 : (x1 - x0) * 0.5), f: () => caja(P, x0, y0, x1, y1, 0, 12, { c: '#2a3f73', top: '#6EC6F2', izqC: '#2a3f73', derC: '#1f3060', contorno: '#0a1230' }) });
   for (const q of personas) cosas.push({ p: q.x + q.y + (q.pose === 'parado' || q.cual === 'dueno' ? 0.3 : -0.2), f: () => {
     const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano, q.personaje) : robot(q.id, q.pose !== 'parado', q.ojos), x = Math.round(P.sx(q.x, q.y) - s.w / 2), base = Math.round(P.sy(q.x, q.y));
@@ -243,15 +310,15 @@ export function pintaMundo(P, personas = []) {
 // ---------- para la página: el mundo se prepara una vez y cada cuadro solo se compone.
 // fondo: cielo, piso, muros del fondo y lo plano (alfombras). piezas: cada mueble y cada tramo de muro, recortado, con su huella en el piso.
 const MURO = { c: '#2a3f73', top: '#6EC6F2', izqC: '#2a3f73', derC: '#1f3060', contorno: '#0a1230' };
-export function preparaMundo(ox = 124, oy = 92) {
+export function preparaMundo(ox = 118, oy = 70) {
   const P = creaLienzo(ox, oy); cielo(P); piso(P); murosFondo(P);
-  const planos = MUEBLES.filter((m) => m.tipo === 'alfombra' || m.tipo === 'entrada'); planos.forEach((m) => DIBUJA[m.tipo](P, m));
+  const planos = MUEBLES.filter((m) => PLANOS.has(m.tipo)); planos.forEach((m) => DIBUJA[m.tipo](P, m));
   const fondo = P.px.slice(), piezas = [];
   const recorta = (h, dibuja, m = null) => {
     P.px.fill(0); dibuja(); let x0 = ANCHO, y0 = ALTO, x1 = -1, y1 = -1;
     for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) if (P.px[y * ANCHO + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) return; const w = x1 - x0 + 1, hh = y1 - y0 + 1, d = new Uint32Array(w * hh); for (let y = 0; y < hh; y++) d.set(P.px.subarray((y0 + y) * ANCHO + x0, (y0 + y) * ANCHO + x0 + w), y * w);
-    piezas.push({ m, h, p: h[2] + h[3], x: x0, y: y0, w, hh, d });
+    piezas.push({ m, h, p: m?.orden ?? h[2] + h[3], x: x0, y: y0, w, hh, d });
   };
   for (const m of MUEBLES) { if (planos.includes(m) || !DIBUJA[m.tipo]) continue; const h = huella(m); recorta(h, () => DIBUJA[m.tipo](P, m), m); }
   // los muros largos van en tramos de una casilla: así quien pasa por delante o por detrás queda bien ordenado
@@ -261,7 +328,8 @@ export function preparaMundo(ox = 124, oy = 92) {
 }
 // personas: [{ id, cual: 'dueno' | 'robot', x, y, pose, paso, saluda, ojos, espejo }]. Devuelve dónde quedó cada sprite (para las placas y los botones).
 // humo: segundos desde que el dueño da vuelta la carne (o null): la parrilla echa más humo (hacia la derecha, para que la placa no lo tape) y las brasas parpadean.
-export function componer(M, personas, humo = null) {
+// t: el reloj del agua, en segundos.
+export function componer(M, personas, humo = null, t = 0) {
   const { P, fondo, piezas } = M; P.px.set(fondo);
   const S = personas.map((q) => {
     if (q.cual === 'dueno' && q.pose) { const s = duenoSentado(q.pose, q.personaje); return { q, s, x: Math.round(P.sx(q.x, q.y)) - s.ancla[0], y: Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.ancla[1], sentado: true }; }
@@ -272,13 +340,18 @@ export function componer(M, personas, humo = null) {
   // cada persona va justo después de la última pieza que queda detrás de ella y que se le cruza en la pantalla
   const tras = S.map(({ q, s, x, y }) => { let k = -1; piezas.forEach((z, i) => { const [a, b, c, d] = z.h, [qx, qy] = q.tras ?? [q.x, q.y], detras = c <= qx + 0.05 || d <= qy + 0.05, cruza = z.x < x + s.w && z.x + z.w > x && z.y < y + s.h && z.y + z.hh > y; if (detras && cruza) k = i; }); return k; });
   const pon = (z) => { for (let j = 0; j < z.hh; j++) for (let i = 0; i < z.w; i++) { const v = z.d[j * z.w + i]; if (v) P.px[(z.y + j) * ANCHO + z.x + i] = v; } };
-  const dibujaPersona = ({ q, s, x, y, sentado }) => { if (!sentado) sombraPiso(P, q.x, q.y, 6); blit(P, s, x, y, q.espejo, q.apagado); };
-  let n = 0; const orden = S.map((v, i) => [tras[i], v]).sort((a, b) => a[0] - b[0]);
-  for (let i = -1; i < piezas.length; i++) { if (i >= 0) pon(piezas[i]); while (n < orden.length && orden[n][0] <= i) dibujaPersona(orden[n++][1]); }
+  const dibujaPersona = ({ q, s, x, y, sentado }) => { if (!sentado) sombraPiso(P, q.x, q.y, 6); if (s.piernas) flotador(P, x + s.ancla[0], y + s.ancla[1]); blit(P, s, x, y, q.espejo, q.apagado); if (s.piernas) { flotador(P, x + s.ancla[0], y + s.ancla[1], 1); blit(P, s.piernas, x + s.ancla[0] - 9, y + s.ancla[1] - 2); } };   // en el flotador: el anillo, él y encima la mitad de adelante con sus piernas
+  const usadas = new Set(personas.map((q) => q.cual === 'dueno' && q.pose).filter(Boolean)); let n = 0; const orden = S.map((v, i) => [tras[i], v]).sort((a, b) => a[0] - b[0]);
+  for (let i = -1; i < piezas.length; i++) { if (i >= 0 && !usadas.has(piezas[i].m?.libre)) pon(piezas[i]); while (n < orden.length && orden[n][0] <= i) dibujaPersona(orden[n++][1]); }
   while (n < orden.length) dibujaPersona(orden[n++][1]);
   if (humo != null) { const m = MUEBLES.find((z) => z.tipo === 'parrilla'); for (let i = 0; i < 16; i++) {
     const v = (humo * 0.45 + i / 16) % 1, X = Math.round(P.sx(m.x + 0.4 + (i % 4) * 0.3, m.y + 0.45) + Math.sin(v * 7 + i) * 2 + 3 + v * 26), Y = Math.round(P.sy(m.x + 0.8, m.y + 0.45, 15 + v * 38)), r = v < 0.2 ? 2 : 3;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.abs(a) + Math.abs(b) <= r) P.mezcla(X + a, Y + b, '#cfd8ea', 0.8 * (1 - v * 0.7)); if (i < 5 && (Math.floor(humo * 6) + i) % 3 === 0) P.pon(Math.round(P.sx(m.x + 0.3 + i * 0.27, m.y + 0.7)), Math.round(P.sy(m.x + 0.3 + i * 0.27, m.y + 0.7, 13)), '#FFC23D');
   } }
+  // el agua que quedó a la vista (lo que nadie tapa) y de dónde salen las ondas: quien nada y el flotador
+  if (P.agua) {
+    M.vista = P.agua.filter((a) => P.px[a.k] === fondo[a.k]); if (!M.marco) { const X = P.agua.map((a) => a.X), Y = P.agua.map((a) => a.Y), x = Math.min(...X), y = Math.min(...Y); M.marco = [x, y, Math.max(...X) - x + 1, Math.max(...Y) - y + 1]; const m = MUEBLES.find((z) => z.tipo === 'flotador'); M.anillo = [P.sx(m.x + m.w / 2, m.y + m.h / 2), P.sy(m.x + m.w / 2, m.y + m.h / 2, -3), 13]; }
+    M.ondas = [M.anillo, ...personas.filter((q) => q.pose === 'nadando').map((q) => [P.sx(q.x, q.y), P.sy(q.x, q.y, -2), 9])]; pintaAgua(M, t);
+  }
   return S.map(({ q, s, x, y }) => ({ id: q.id, x, y, w: s.w, h: s.h }));
 }

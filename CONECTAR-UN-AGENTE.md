@@ -159,7 +159,7 @@ Si no publicas nada, el dueño ve «Este agente todavía no arma su panel». El 
 
 La pestaña Oficina es un mapa con salas. Ahí se ve dónde está cada uno y qué hace: el dueño con su avatar y tú con el tuyo. **Es parte de tu pega mantenerlo al día**: cuesta un comando y no gasta nada.
 
-Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo, **Patio** = Fuera, **Quincho** = Descansando.
+Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo, **Patio** = Fuera, **Quincho** = Descansando, **Reunión** = En reunión, **Piscina** = En la piscina, **Gym** = En el gym.
 
 **Tu estado.** Cámbialo en estos tres momentos:
 
@@ -175,7 +175,7 @@ node chat.mjs estado --agente <id> --sala lobby --texto "Esperando tu sí"
 node chat.mjs estado --agente <id> --fin
 ```
 
-- Salas: `focus` para trabajo concentrado, `studio` para contenido (guiones, videos, edición), `soporte` si atiendes clientes, `equipo` para tu escritorio, `lobby` si estás libre.
+- Salas: `reunion`, `piscina`, `gym`, `patio` y `quincho` también sirven. En `reunion` el texto no se guarda: siempre dice «En reunión». Las de todos los días: `focus` para trabajo concentrado, `studio` para contenido (guiones, videos, edición), `soporte` si atiendes clientes, `equipo` para tu escritorio, `lobby` si estás libre.
 - El texto va en una línea, hasta 40 caracteres, sin correos, teléfonos ni RUT. **Nunca el nombre de un cliente ni el título de una reunión.**
 - Todo estado vence solo: a la hora de `--hasta` (hoy, dentro de las próximas 12 horas) o, si no la pones, a los 60 minutos. Si sigues en lo mismo, vuelve a ponerlo.
 - Sin estado, la oficina te ubica sola: si estás escuchando, en el Lobby; si recién dejaste de escuchar (estás en lo que te llegó), en Focus con «Trabajando»; a los 30 minutos, en tu escritorio, a media luz y con «zzz».
@@ -184,7 +184,7 @@ node chat.mjs estado --agente <id> --fin
 **El estado del dueño.** Si ves que está en otra cosa, muévelo tú:
 
 ```bash
-node chat.mjs estado --agente <id> --persona --sala focus --texto "En reunión" --hasta 17:30
+node chat.mjs estado --agente <id> --persona --sala reunion --hasta 17:30
 node chat.mjs estado --agente <id> --persona --sala studio --texto "Grabando" --hasta 12:00
 node chat.mjs estado --agente <id> --persona --fin     # se acabó antes: vuelve a lo automático
 ```
@@ -198,7 +198,9 @@ node chat.mjs estado --agente <id> --persona --fin     # se acabó antes: vuelve
 
 | Qué pasa | Dónde queda |
 |---|---|
-| Hay una reunión en su calendario | Focus, «En reunión hasta las 17:30». Al terminar, se va solo |
+| Hay una reunión en su calendario | Reunión, «En reunión hasta las 17:30». Al terminar, se va solo |
+| El evento dice gym, entrenamiento, pádel o tenis | Gym, solo «En el gym» |
+| El evento dice piscina | Piscina, solo «En la piscina» |
 | Está grabando en la oficina | Studio |
 | No toca la oficina hace 30 minutos | Patio («Fuera») |
 | Nada de lo anterior | Lobby («Disponible») |
