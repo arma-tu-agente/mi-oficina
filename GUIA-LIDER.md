@@ -12,6 +12,7 @@ flowchart LR
 ## Lo que necesitas
 
 - Un computador que quede siempre prendido (o un servidor), con Node 22 o más nuevo.
+- Opcional: `ffmpeg`, para que el equipo pueda mandar audios y videos en su chat (sin él, entran imágenes y PDF). Los archivos de cada chat quedan en ese computador, en la carpeta de cada persona.
 - Esta carpeta, y una carpeta aparte para los datos: ahí queda todo lo de la oficina.
 - Para que el equipo entre desde su casa: un dominio con HTTPS que llegue a este computador (un túnel o un proxy).
 
@@ -54,7 +55,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 | Invitar, mandar un enlace nuevo, quitar el acceso y decidir quién más lidera | Sí |
 | Entrar a la cuenta de otra persona con un enlace nuevo y leer lo suyo | **No**: sin su clave anterior o su código, esa cuenta parte de cero y queda marcada |
 | Cambiar el nombre, las salas, las metas y lo común de la empresa | Sí |
-| Leer el chat de otra persona con su agente, sus cards o sus respuestas | **No** |
+| Leer el chat de otra persona con su agente, sus archivos, sus cards o sus respuestas | **No** |
 | Cambiar el personaje o mover el avatar de otra persona | No |
 
 **Dilo claro a tu equipo:** desde la oficina, nadie lee el chat privado de otra persona; tú tampoco. Pero quien administra el computador donde corre la oficina puede abrir sus archivos, porque los chats se guardan como texto, sin cifrar. Si ese computador es tuyo, esa persona eres tú.
