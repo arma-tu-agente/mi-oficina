@@ -12,7 +12,7 @@ flowchart LR
 |---|---|---|
 | Necesitas | Un dominio cuyo DNS lo maneje Cloudflare | Tailscale instalado en cada computador y teléfono del equipo |
 | Quién llega a la página de entrada | Cualquiera en internet que tenga la dirección | Solo los aparatos de tu red privada |
-| Costo del servicio | USD 0 (plan gratis, hasta 50 personas) | USD 8 por persona al mes en una empresa. Gratis hasta 6 personas solo para uso no comercial |
+| Costo del servicio | USD 0 (plan sin costo, hasta 50 personas) | USD 8 por persona al mes en una empresa. Sin costo hasta 6 personas solo para uso no comercial |
 | Costo del dominio | El que ya tienes, o uno nuevo (un `.cl` en NIC Chile: $9.990 al año) | No usa dominio |
 | En el teléfono | Abre la dirección y listo | Hay que instalar Tailscale y tenerlo prendido |
 | Quién ve pasar los datos | Cloudflare abre el HTTPS en sus servidores: técnicamente puede leerlos | Viajan cifrados de aparato a aparato; Tailscale no los ve |
@@ -40,7 +40,7 @@ Por eso el paso «Comprueba» no es opcional: hazlo antes de invitar a nadie.
 
 ## Camino A · Cloudflare Tunnel, con dominio propio
 
-**Qué necesitas:** una cuenta de Cloudflare (gratis) y un dominio agregado a esa cuenta, con sus servidores de nombre apuntando a Cloudflare.
+**Qué necesitas:** una cuenta de Cloudflare (sin costo) y un dominio agregado a esa cuenta, con sus servidores de nombre apuntando a Cloudflare.
 
 **Ojo con el dominio de la empresa:** pasar los servidores de nombre a Cloudflare mueve todo el DNS de ese dominio, también el sitio web y el correo. Si no quieres tocar eso, compra un dominio aparte solo para la oficina.
 
@@ -126,7 +126,7 @@ Si el problema es una sola persona, no cierres todo: quítale el acceso en la pe
 
 Tailscale arma una red privada entre los aparatos de tu equipo. La oficina toma un nombre como `https://oficina.tu-red.ts.net`, que **solo existe dentro de esa red**. Nada queda en internet.
 
-**Costo:** el plan gratis (Personal, hasta 6 personas) es, según su página, solo para uso no comercial. Para una empresa corresponde Standard: USD 8 por persona al mes (3 personas: USD 24 al mes). Si creas la cuenta con un correo de dominio propio, parte con 14 días de prueba.
+**Costo:** el plan sin costo (Personal, hasta 6 personas) es, según su página, solo para uso no comercial. Para una empresa corresponde Standard: USD 8 por persona al mes (3 personas: USD 24 al mes). Si creas la cuenta con un correo de dominio propio, parte con 14 días de prueba.
 
 **1 · Instala Tailscale en el computador de la oficina** ([tailscale.com/download](https://tailscale.com/download)) e inicia sesión. Ponle al computador un nombre neutro, como `oficina`.
 
