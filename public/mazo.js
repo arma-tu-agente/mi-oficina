@@ -3,7 +3,7 @@
 // Un Dale puede terminar publicando algo, así que ninguna respuesta sale al tiro: espera 5 segundos con «Deshacer» a la vista. Sale antes solo si pasan otras dos cards o si él sale del turno.
 // Si la oficina se cae en esos segundos, la respuesta no se mandó y la card vuelve a aparecer. El recorrido (t) y cómo se manda son los de turno.js y panel.js.
 //   abreMazo({ h, ico, cara, caja, con, t, cards, manda, marcaDe, engancha, avisa, guarda(), alCerrar(), nombre })
-import { enGrande } from './adjuntos.js'; import { creaAudios } from './audio-card.js'; import { mmss } from './graba.js';
+import { enGrande } from './adjuntos.js'; import { creaAudios } from './audio-card.js'; import { mmss } from './graba.js'; import { fichas, siDale, tieneMas, mas as masDe } from './ficha-card.js';
 export const ESPERA = 5000, PASO = 1 / 3; const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' }, COMENTARIO = 200, CAMBIO = 600, MOVIDO = 12;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export function abreMazo(o) {
@@ -35,11 +35,11 @@ export function abreMazo(o) {
 
   // ---------- la card
   function creaCard({ a, c }, viva) {
-    const det = c.detalle && h('p', { class: 'mz-det' }, c.detalle), mas = det && h('button', { type: 'button', class: 'mz-mas', hidden: true, 'aria-expanded': 'false', onclick: () => { const si = !det.classList.contains('todo'); det.classList.toggle('todo', si); mas.textContent = si ? 'Ver menos' : 'Ver más'; mas.setAttribute('aria-expanded', String(si)); } }, 'Ver más'), m = c.opciones && o.marcaDe(c);
+    const det = c.detalle && h('p', { class: 'mz-det' }, c.detalle), masInfo = tieneMas(c); let abierta = null; const mas = (det || masInfo) && h('button', { type: 'button', class: 'mz-mas', hidden: !masInfo, 'aria-expanded': 'false', onclick: () => { const si = mas.getAttribute('aria-expanded') !== 'true'; det?.classList.toggle('todo', si); if (masInfo) { if (si) mas.before(abierta = masDe(h, c)); else abierta?.remove(); } mas.textContent = si ? 'Ver menos' : 'Ver más'; mas.setAttribute('aria-expanded', String(si)); } }, 'Ver más'), m = c.opciones && o.marcaDe(c);
     const L = c.opciones && h('div', { class: `opciones${c.modo === 'varias' ? '' : ' una'}` }, c.opciones.map((op, i) => h('button', { type: 'button', 'aria-pressed': String(m.has(i)), onclick: () => { eligio.add(c.id); if (c.modo !== 'varias') { const y = m.has(i); m.clear(); if (!y) m.add(i); } else if (!m.delete(i)) m.add(i); dice.textContent = ''; pie.querySelector('.mz-si')?.classList.toggle('falta', !m.size); [...L.children].forEach((b, k) => { b.setAttribute('aria-pressed', String(m.has(k))); b.firstChild.replaceWith(caja(m.has(k) ? 'si' : '')); }); } }, caja(m.has(i) ? 'si' : ''), h('span', null, op))));
-    const com = t.coment[c.id]?.trim(), son = audios.hay(c.id), dentro = h('div', { class: 'mz-dentro' }, h('p', { class: 'tu-area' }, a.titulo), h('h2', { tabindex: '-1' }, c.titulo), det, mas, c.pregunta && h('p', { class: 'mz-preg' }, c.pregunta), L, c.pidio && h('p', { class: 'mz-nota' }, `Pediste más info${c.pidio.hora ? ` a las ${c.pidio.hora}` : ''}. Te responde en el chat.`), (com || son) && h('p', { class: 'mz-nota mz-com' }, h('b', null, 'Tu comentario: '), [com, son && `un audio${son.segundos ? ` de ${mmss(son.segundos)}` : ''}`].filter(Boolean).join(' · ')));
+    const com = t.coment[c.id]?.trim(), son = audios.hay(c.id), dentro = h('div', { class: 'mz-dentro' }, h('p', { class: 'tu-area' }, a.titulo), h('h2', { tabindex: '-1' }, c.titulo), fichas(h, c), det, mas, siDale(h, c), c.pregunta && h('p', { class: 'mz-preg' }, c.pregunta), L, c.pidio && h('p', { class: 'mz-nota' }, `Pediste más info${c.pidio.hora ? ` a las ${c.pidio.hora}` : ''}. Te responde en el chat.`), (com || son) && h('p', { class: 'mz-nota mz-com' }, h('b', null, 'Tu comentario: '), [com, son && `un audio${son.segundos ? ` de ${mmss(son.segundos)}` : ''}`].filter(Boolean).join(' · ')));
     const art = h('article', { class: 'mz-card' }, dentro, h('span', { class: 'mz-rot si', 'aria-hidden': 'true' }, 'Dale'), h('span', { class: 'mz-rot no', 'aria-hidden': 'true' }, 'Después')); art.inert = !viva; if (viva) { o.engancha?.(dentro, con, c); arrastra(art, c); }
-    requestAnimationFrame(() => { if (mas) mas.hidden = det.scrollHeight <= det.clientHeight + 1; }); return art;
+    requestAnimationFrame(() => { if (mas && !masInfo) mas.hidden = det.scrollHeight <= det.clientHeight + 1; }); return art;
   }
   // el arrastre. Lo vertical es del desplazamiento (touch-action: pan-y); solo cuenta si parte claramente de lado, con un dedo, y se suelta pasado un tercio del ancho
   function arrastra(art, c) {
@@ -77,7 +77,7 @@ export function abreMazo(o) {
   function pintaEditor(c) {
     const cambia = editor === 'cambia', K = cambia ? t.cambia : t.coment, max = cambia ? CAMBIO : COMENTARIO, n = h('span', { class: 'tu-n' }), a = h('textarea', { id: 'mz-texto', maxlength: max, 'aria-label': cambia ? '¿Qué cambiamos?' : `Comentario: ${c.titulo}`, placeholder: cambia ? 'Tipo: «más corto» o «mejor el jueves»' : 'Tu comentario va con la respuesta que elijas', autocapitalize: 'sentences' }), pon = () => { n.textContent = `${a.value.length} de ${max}`; }, sale = () => { editor = null; pinta(); }, conAudio = (f) => async () => { await audios.termina(c.id); audios.sube(c.id).catch(() => {}); f(); };
     a.value = K[c.id] ?? ''; pon(); a.addEventListener('input', () => { if (a.value) K[c.id] = a.value; else delete K[c.id]; pon(); o.guarda(); });
-    pie.replaceChildren(h('div', { class: 'mz-dos' }, cambia ? B('boton suave', 'Volver', conAudio(() => { delete t.cambia[c.id]; o.guarda(); sale(); })) : B('boton suave', 'Borrar', () => { delete t.coment[c.id]; audios.quita(c.id); o.guarda(); sale(); }), B('boton', cambia ? 'Enviar cambio' : 'Listo', conAudio(() => { if (!cambia) return sale(); if (a.value.trim() || audios.hay(c.id)) return responde('cambiar', a.value); dice.textContent = 'Cuéntame qué cambiamos, por escrito o en un audio.'; a.focus(); }))));
+    pie.replaceChildren(h('div', { class: 'mz-dos' }, cambia ? B('boton suave', 'Volver', conAudio(() => { delete t.cambia[c.id]; o.guarda(); sale(); })) : B('boton suave', 'Borrar todo', () => { delete t.coment[c.id]; audios.quita(c.id); o.guarda(); sale(); }), B('boton', cambia ? 'Enviar cambio' : 'Listo', conAudio(() => { if (!cambia) return sale(); if (a.value.trim() || audios.hay(c.id)) return responde('cambiar', a.value); dice.textContent = 'Cuéntame qué cambiamos, por escrito o en un audio.'; a.focus(); }))));
     return h('div', { class: 'mz-editor' }, h('p', { class: 'mz-de' }, c.titulo), h('label', { for: 'mz-texto' }, cambia ? '¿Qué cambiamos?' : 'Tu comentario'), a, n, audios.nodo(c.id));
   }
   function resumen() {
@@ -90,6 +90,6 @@ export function abreMazo(o) {
   const seVa = () => { if (document.visibilityState === 'hidden') mandaTodo(); }, termina = () => { if (!saliendo.size) o.alCerrar(); };
   document.addEventListener('visibilitychange', seVa); addEventListener('pagehide', mandaTodo);
   d.addEventListener('close', () => { cerrado = true; audios.deja(); mandaTodo(); document.removeEventListener('visibilitychange', seVa); removeEventListener('pagehide', mandaTodo); o.guarda(); o.alCerrar(); });
-  d.addEventListener('click', (e) => { if (e.target.closest?.('.pz-abre')) d.close(); }); d.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+  d.addEventListener('click', (e) => { if (e.target.closest?.('.pz-abre')) d.close(); }, true); d.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
   pinta(); try { if (!localStorage.getItem('mi-oficina-mazo-visto')) { dice.textContent = 'Derecha: Dale · Izquierda: Después'; localStorage.setItem('mi-oficina-mazo-visto', '1'); } } catch {}
 }

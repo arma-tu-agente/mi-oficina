@@ -65,6 +65,7 @@ Las pantallas leen archivos que dejan tus agentes. La oficina **nunca los escrib
 | Interesados | `interesados.md`, últimos 3 días, cruzado con `rutina.log` |
 | Anuncios | `anuncios.json`, el último día cerrado |
 | Ideas y guiones | `ideas.md` (sección «Ideas de piezas») y `guiones.md` |
+| Las fichas de cada card del turno | `cards-del-turno.json` (opcional; otra ruta con `OFICINA_CARDS`) |
 | Para grabar | `para-grabar.json` |
 | Publicaciones | `publicaciones.json` y la última `resultados/semana-*.md` |
 | Tendencias | `ideas/tendencias-AAAA-MM-DD.md` |
@@ -109,7 +110,7 @@ Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualq
 - **Grabar video:** se elige «Vertical» u «Horizontal» antes de grabar (sin elegir: vertical en el teléfono, horizontal en el computador). El archivo sale de 1080×1920 o 1920×1080, recortando el centro de la cámara sin estirar. En el computador, si hay más de una cámara o micrófono, se eligen en Ajustes. Todo queda guardado en ese aparato (`oficina.camara` en localStorage) y vale también para el lector con cámara de Studio.
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 - **Varias decisiones:** `node chat.mjs decisiones --agente <id> < decisiones.json`, todas en una card con botones y comentarios (`decisiones.mjs`; ejemplo en CONECTAR-UN-AGENTE.md). El agente manda solo los textos: el HTML lo arma la oficina.
-- **El turno:** «Empezar el turno» (pestaña Agente) recorre las cards pendientes de a una en un modal grande (`public/turno.js`), con un comentario opcional en cada una; lo que quedó a medias se guarda en ese aparato 12 horas. En el teléfono es un mazo (`public/mazo.js`): derecha Dale, izquierda Después, y cada respuesta sale a los 5 segundos, con «Deshacer» mientras tanto (antes, si pasan otras dos o si sales del turno). **Pruebas:** `node --test pruebas/mazo.test.mjs`.
+- **El turno:** «Empezar el turno» (pestaña Agente) recorre las cards pendientes de a una en un modal grande (`public/turno.js`), con un comentario opcional en cada una; lo que quedó a medias se guarda en ese aparato 12 horas. En el teléfono es un mazo (`public/mazo.js`): derecha Dale, izquierda Después, y cada respuesta sale a los 5 segundos, con «Deshacer» mientras tanto (antes, si pasan otras dos o si sales del turno). **Pruebas:** `node --test pruebas/mazo.test.mjs`. Cada card puede decir su formato, qué haces tú, cuándo sale y qué pasa con el Dale (`cards-info.mjs`; para el panel que se arma solo, lo escrito en `cards-del-turno.json` manda sobre lo deducido). **Pruebas:** `node --test pruebas/fichas.test.mjs`.
 - **Agente en el teléfono** (`public/celular.js`, `celular.css`): metas en una línea, una fila (turno, agente, llamar) y la conversación; aviso, tema, Grabar, orden y colores van tras «⋯» en la lista de agentes. **Pruebas:** `node --test pruebas/celular.test.mjs`.
 
 ## Llamada (opcional)

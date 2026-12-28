@@ -27,3 +27,4 @@ dialog.grande { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-wid
 /* el audio de una respuesta del turno (audio-card.js): la misma bandeja, con el micrófono como botón entero */
 .audio-card { flex: none; width: 100%; margin-top: 10px; } .audio-card [hidden] { display: none; } .audio-card .adjunta.micro { width: 100%; height: 48px; display: flex; align-items: center; justify-content: center; gap: 10px; background: none; border: 2px solid var(--celeste); color: var(--blanco); font-size: 16px; font-weight: 800; } .audio-card .adjunta.micro .ico { color: var(--celeste); }
 .audio-card .bandeja ul { overflow: visible; padding: 0; } .audio-card .bandeja li { flex: 1; min-width: 0; padding: 0 40px 0 0; } .audio-card .bandeja .adj-audio { width: 100%; } .audio-card .bandeja .quita { top: 8px; width: 32px; height: 32px; }
+@media (max-width: 420px) { .audio-card .grabando-audio .que { font-size: 14px; } }

@@ -170,9 +170,10 @@ export function creaPieza({ h, ico, cara, cab, avisa, manda, trae, estado, alCam
   const de = (id) => estado()?.piezas?.items?.[id], ROTULO = { ganchos: 'Ver los ganchos', liberar: 'Ver el video', listo: 'Ver el video', interesado: 'Ver quién es y su audio', idea: 'Ver la idea', sin: 'Sin pieza enlazada' };
   const rotulo = (p) => ROTULO[p.vista] ?? (p.vista === 'grabar' ? (p.graba === 'video' ? 'Ver qué grabar' : p.guion ? 'Ver el guion y grabar' : 'Grabar') : p.video ? 'Ver el video' : 'Ver la pieza');
   // una tarjeta del mazo: toda la parte de arriba se toca, y un botón dice qué abre
-  function engancha(art, c) {
+  // soloBoton: en el turno, tocar la card no abre nada (se arrastra y la pieza quedaría detrás del modal); la abre el botón
+  function engancha(art, c, soloBoton) {
     const p = de(c.id); if (!p) return; const b = h('button', { class: `pz-abre${p.enlazada ? '' : ' sin'}`, type: 'button', onclick: (e) => { e.stopPropagation(); abre(c.id, null, c.titulo); } }, h('span', null, rotulo(p)), ico('flecha'));
-    (art.querySelector('.preg') ?? art.querySelector('.botonera, .escribe'))?.before(b); art.classList.add('toca');
+    (art.querySelector('.preg, .mz-preg') ?? art.querySelector('.botonera, .escribe'))?.before(b); if (soloBoton) return; art.classList.add('toca');
     art.addEventListener('click', (e) => { if (!e.target.closest('button, a, textarea, input, label, .opciones, .escribe, .botonera')) abre(c.id, null, c.titulo); });
   }
   // cualquier otro nodo que representa una pieza (un espacio de la semana, una persona de la lista)

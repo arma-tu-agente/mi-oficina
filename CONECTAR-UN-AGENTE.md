@@ -116,6 +116,15 @@ JSON
 - Topes: 12 áreas, 30 cards por área, 6 opciones por card. Título del área hasta 60 caracteres; título de la card, pregunta y cada opción hasta 300; detalle hasta 600.
 - Sin correos, teléfonos, RUT ni enlaces (la pantalla se puede mostrar o grabar). En vez de «gratis», «sin costo».
 - `opciones` es opcional: el dueño elige una (o varias, si agregas `"modo": "varias"`). Sin opciones, la card tiene **Dale / Cambiar / Más info / Después**; con opciones, **Dale** (con lo elegido) / **Cambiar / Más info / Después**.
+- **Que la card se explique sola.** Cinco campos opcionales, que se ven como fichas chicas en el panel y en el turno. Ponlos siempre que la card sea una pieza o algo que sale:
+  - `formato` (hasta 80): `Cómico animado`, `Animado con tu voz`, `Tu voz en off`, `Tú a cámara`, `Carrusel`, `Correo`, `Página`, `Mensaje` o `Sistema`.
+  - `tuParte` (120): qué hace el dueño. `Nada, solo tu sí`, `Grabas tu voz, 25 s`, `Grabas a cámara, 30 s`.
+  - `cuando` (120): cuándo sale. `Mié 30, 21:00`.
+  - `siDale` (220): qué pasa **de verdad** si dice Dale. Se lee «Si dices Dale: …»: `sale hoy a las 15:00, firmado por ti.`
+  - `resumen` (600): la historia en 2 o 3 frases. Va tras «Ver más».
+  - Si usas alguno y falta otro, la ficha dice «por definir». No inventes: si no lo sabes, no lo pongas. Y que la `pregunta` calce con lo que pasa: «¿La pasamos a guion?», «¿La enciendo?».
+  - Si cambias uno de estos campos en una card ya contestada, vuelve a quedar pendiente: lo que el dueño aprobó es lo que leyó.
+- El panel que se arma solo (el del agente de la marca, sin panel publicado) los deduce de las fuentes. Para corregirlo, escribe `cards-del-turno.json` en la carpeta de fuentes, por título o por id: `{ "¿Cuánto cuesta una torta?": { "formato": "Tú a cámara", "tuParte": "Grabas a cámara, 30 s", "pregunta": "¿La pasamos a guion?" } }`. Si no pones `pregunta`, puedes poner `etapa` (`Idea`, `Guion`, `Para grabar`, `Producción`) y la pregunta sale de ahí. Eso manda sobre lo deducido.
 - `node chat.mjs panel --agente <id> --ver` muestra lo que tienes publicado y qué cards ya contestó el dueño, con su respuesta.
 
 **Cuando el dueño contesta una card**, te llega en tu escucha como un mensaje suyo más, por ejemplo:

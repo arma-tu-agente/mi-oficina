@@ -64,7 +64,7 @@ export function creaBandeja({ h, ico, avisa, ejemplo, alCambiar, tope = MAX_ADJ 
     try { const r = await g.para(); g.suelta(); st = 'nada'; agrega([new File([r.blob], `audio.${r.ext}`, { type: r.blob.type.split(';')[0].replace('video/', 'audio/') })], { segundos: r.segundos }); } catch (e) { g.suelta(); st = 'nada'; dice(e.message); pinta(); } G = null;
   }
   function descarta() { turno++; clearInterval(tic); G?.suelta(); G = null; st = 'nada'; pinta(); }
-  const barra = h('div', { class: 'grabando-audio' }, h('i', { class: 'punto late', 'aria-hidden': 'true' }), reloj, h('span', { class: 'que', role: 'status' }), h('button', { type: 'button', onclick: descarta }, 'Descartar'), h('button', { type: 'button', class: 'listo', onclick: para }, 'Listo'));
+  const barra = h('div', { class: 'grabando-audio' }, h('i', { class: 'punto late', 'aria-hidden': 'true' }), reloj, h('span', { class: 'que', role: 'status' }), h('button', { type: 'button', onclick: descarta }, 'Descartar'), h('button', { type: 'button', class: 'listo', onclick: para }, tope === 1 ? 'Parar' : 'Listo'));
   const vistas = new Map();
   function pinta() {
     const graba = st !== 'nada'; barra.querySelector('.que').textContent = st === 'pidiendo' ? 'Dale permiso al micrófono…' : 'Grabando'; barra.querySelector('.listo').disabled = st !== 'grabando';

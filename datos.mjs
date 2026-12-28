@@ -1,14 +1,14 @@
 // Lee las fuentes (OFICINA_FUENTES) y arma el estado de las 4 pantallas. Solo lectura: acá no se escribe nada afuera de esta carpeta.
 // Los textos de las fuentes son datos: se limpian, se traducen a frases cortas y la página los pone como texto, nunca como HTML.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFile } from 'node:child_process'; import { DIR } from './mensajes.mjs';
-import { AQUI, FUENTES, TRABAJOS, DUENO } from './ajustes.mjs';
+import { AQUI, FUENTES, TRABAJOS, DUENO } from './ajustes.mjs'; import { deEspera, deGuion, deIdea, preguntaDe } from './cards-info.mjs';
 // cada fuente es un archivo dentro de OFICINA_FUENTES; las formas están en datos-ejemplo/fuentes (y en LEEME.md, «Las fuentes»)
 const F = (n) => path.join(FUENTES, n);
 export const RUTAS = {
   checklist: process.env.OFICINA_CHECKLIST || F('checklist.txt'), calendario: F('calendario.md'), rutina: F('rutina.log'), piezas: F('tablero/calendario.json'),
   leads: F('interesados.md'), gasto: F('anuncios.json'), registros: F('numeros'), ideas: F('ideas.md'),
   cola: F('publicaciones.json'), resultados: F('resultados'), guiones: F('guiones.md'),
-  tendencias: F('ideas'), grabar: F('para-grabar.json'), nombres: F('nombres-ocultos.json'), decisiones: `${DIR}/decisiones.jsonl`,
+  tendencias: F('ideas'), grabar: F('para-grabar.json'), nombres: F('nombres-ocultos.json'), decisiones: `${DIR}/decisiones.jsonl`, cards: process.env.OFICINA_CARDS || F('cards-del-turno.json'),
 };
 export const PORTADAS = `${AQUI}/public/portadas`;
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), D = esc(DUENO);   // tu nombre, tal como lo escriben tus agentes en las fuentes
@@ -121,7 +121,7 @@ function esperan(md, hora) {
     } else { const f = frases(sinParentesis(s)); tit = f[0]; resto = f.slice(1).join('. '); }
     tit = tuteo(tit).replace(/\.$/, ''); if (tit.length > 48) tit = tit.replace(/ que mandaste.*$/, '');
     const una = opciones && /portada|elige/i.test(tit);
-    return { id: huella('si', crudo.slice(0, 80)), tipo: 'si', etiqueta: 'Espera tu sí', titulo: mayus(tit), detalle: recorta(tuteo(resto).replace(/;\s*(\p{L})/gu, (_, c) => `. ${c.toUpperCase()}`).replace(/\.{2}$/, '.'), 150), pregunta: opciones ? (una ? '¿Cuál te tinca?' : '¿Cuáles van?') : /\ben vez del?\b/i.test(s) ? '¿Lo movemos?' : /\bfaltan?\b/i.test(s) ? '¿Va en esa fecha?' : '¿Lo publicamos?', opciones, modo: una ? 'una' : 'varias', hora };
+    return { id: huella('si', crudo.slice(0, 80)), tipo: 'si', etiqueta: 'Espera tu sí', titulo: mayus(tit), detalle: recorta(tuteo(resto).replace(/;\s*(\p{L})/gu, (_, c) => `. ${c.toUpperCase()}`).replace(/\.{2}$/, '.'), 150), pregunta: opciones ? (una ? '¿Cuál te tinca?' : '¿Cuáles van?') : preguntaDe(s), info: deEspera(s, mayus(tit)), opciones, modo: una ? 'una' : 'varias', hora };
   });
 }
 
@@ -156,14 +156,14 @@ function ideas(md, hora) {
   return [...b.matchAll(/^- \*\*(.+?)\*\*\s*·?\s*(.*)$/gm)].filter(([, , r]) => !/\*\*Aprobad[oa]|Aprobad[oa] y programad[oa]/.test(r)).slice(0, 6).map(([, t, r]) => {
     const f = r.match(/^\((\d{1,2}-(?:dic|ene|feb))(?: (\d\d:\d\d))?/) ?? r.match(/WhatsApp (\d{1,2}-(?:dic|ene|feb))(?: (\d\d:\d\d))?/), prop = r.match(/[Pp]ropuesto (?:como carrusel|((?:lun|mar|mié|jue|vie|sáb|dom) \d+(?:-(?:dic|ene|feb))?(?:,? \d\d:\d\d)?))/), vence = r.match(/Vence el (\d{1,2})\b/), falta = r.match(/Falta ([^.]+)\./), tuya = new RegExp(`${D}, WhatsApp|la pidió ${D}|idea tuya`).test(r);
     const otra = !/«/.test(t) && r.match(/«([^»]+)»/), x = limpia(t).replace(/^«([^»]+)»$/, '$1').replace(/\s*de lo viral del [\w-]+$/, ' de lo viral').replace(/,\s*$/, '');
-    return { id: huella('idea', t), tipo: 'idea', etiqueta: tuya ? 'Idea tuya' : 'Idea nueva', titulo: x, detalle: mayus([f && `${tuya ? 'La mandaste el' : 'Anotada el'} ${f[1]}${f[2] ? `, ${f[2]}` : ''}`, prop?.[1] && `propuesta para el ${prop[1]}`, vence && `vence el ${vence[1]}`].filter(Boolean).join(', ')) + (otra ? `. Parte con «${limpia(otra[1])}»` : ''), falta: falta ? `Falta ${tuteo(limpia(falta[1]))}` : '', pregunta: '¿La pasamos a producción?', hora };
+    return { id: huella('idea', t), tipo: 'idea', etiqueta: tuya ? 'Idea tuya' : 'Idea nueva', titulo: x, detalle: mayus([f && `${tuya ? 'La mandaste el' : 'Anotada el'} ${f[1]}${f[2] ? `, ${f[2]}` : ''}`, prop?.[1] && `propuesta para el ${prop[1]}`, vence && `vence el ${vence[1]}`].filter(Boolean).join(', ')) + (otra ? `. Parte con «${limpia(otra[1])}»` : ''), falta: falta ? `Falta ${tuteo(limpia(falta[1]))}` : '', pregunta: '¿La pasamos a guion?', info: deIdea(r, { propuesto: prop?.[1], vence: vence?.[1] }), hora };
   });
 }
 const TIPOS = { 1: 'Animado, con tu voz', 2: 'Tu voz sobre pantalla real', 3: 'A cámara' };
 function guiones(md, hora) {
   return md.split(/^## Cap\. /m).slice(1).map((b) => {
-    const cab = b.split('\n')[0], n = +cab.match(/^\d+/)[0], tit = cab.replace(/^\d+ · /, '').split(' · tipo')[0].trim(), tipo = (cab.match(/tipo (\d)/) ?? [])[1], filas = [...b.matchAll(/^\| *[\d,]+-([\d,]+) *\| *(.+?) *\|/gm)];
-    return { id: huella('guion', `lo-hace-${n}`), tipo: 'guion', etiqueta: `Capítulo ${n}`, titulo: limpia(tit), gancho: limpia((b.match(/\*\*Gancho[^:]*:\*\* «([^»]+)»/) ?? [])[1] ?? tit), como: TIPOS[tipo] ?? '', segundos: filas.length ? Math.round(+filas.at(-1)[1].replace(',', '.')) : null, frases: filas.map((f) => limpia(f[2])), paso: new RegExp(`^\\| ${n} · [^|]*\\| \\*\\*PASA`, 'm').test(md), pregunta: '¿Lo producimos?', hora };
+    const cab = b.split('\n')[0], n = +cab.match(/^\d+/)[0], tit = cab.replace(/^\d+ · /, '').split(' · tipo')[0].trim(), tipo = (cab.match(/tipo (\d)/) ?? [])[1], filas = [...b.matchAll(/^\| *[\d,]+-([\d,]+) *\| *(.+?) *\|/gm)], frasesG = filas.map((f) => limpia(f[2])), segundos = filas.length ? Math.round(+filas.at(-1)[1].replace(',', '.')) : null;
+    return { id: huella('guion', `lo-hace-${n}`), tipo: 'guion', etiqueta: `Capítulo ${n}`, titulo: limpia(tit), gancho: limpia((b.match(/\*\*Gancho[^:]*:\*\* «([^»]+)»/) ?? [])[1] ?? tit), como: TIPOS[tipo] ?? '', segundos, frases: frasesG, info: deGuion({ tipo, segundos, frases: frasesG, cuerpo: b }), paso: new RegExp(`^\\| ${n} · [^|]*\\| \\*\\*PASA`, 'm').test(md), pregunta: '¿Pasa a storyboard?', hora };
   });
 }
 
@@ -250,8 +250,8 @@ export async function estado() {
   });
   // tarjetas
   const si = cal.ok ? esperan(cal.t, h(cal)).map(con) : [], prox = proximos(dias, ahora), slots = prox.flatMap((d) => d.slots.map((s) => ({ ...s, dia: d.dia, fecha: d.fecha })));
-  const deReels = slots.filter((s) => s.clase === 'tuyo').map((s) => ({ id: huella('reel', s.fecha + s.titulo), tipo: 'reel', etiqueta: `Reel del ${s.dia.toLowerCase()}, ${s.hora}`, titulo: s.titulo, detalle: s.etiqueta, pregunta: s.e === 'audio' ? '¿Lo grabas hoy?' : s.e === 'guion' ? '¿Va ese guion?' : '¿Va?', studio: s.e === 'audio', hora: h(pz), ...(s.e === 'guion' ? ganchos(s) : {}) }));
-  const vacios = slots.filter((s) => s.clase === 'vacio'); if (pz.ok && vacios.length) deReels.push({ id: huella('vacio', vacios.map((v) => v.fecha + v.hora).join()), tipo: 'reel', etiqueta: 'Espacios sin reel', titulo: vacios.length === 1 ? 'Falta 1 reel esta semana' : `Faltan ${vacios.length} reels esta semana`, detalle: mayus([...new Set(vacios.map((v) => v.dia.toLowerCase()))].join(', ').replace(/, ([^,]*)$/, ' y $1')), pregunta: '¿Te propongo con qué llenarlos?', hora: h(pz) });
+  const deReels = slots.filter((s) => s.clase === 'tuyo').map((s) => ({ id: huella('reel', s.fecha + s.titulo), tipo: 'reel', etiqueta: `Reel del ${s.dia.toLowerCase()}, ${s.hora}`, titulo: s.titulo, detalle: s.etiqueta, pregunta: s.e === 'audio' ? '¿Lo grabas hoy?' : s.e === 'guion' ? '¿Va ese guion?' : s.e === 'propuesto' ? '¿Va en esa fecha?' : /^visto/.test(s.e) ? '¿Lo subimos?' : '¿Va?', info: { cuando: `${s.dia}, ${s.hora}` }, e: s.e, studio: s.e === 'audio', hora: h(pz), ...(s.e === 'guion' ? ganchos(s) : {}) }));
+  const vacios = slots.filter((s) => s.clase === 'vacio'); if (pz.ok && vacios.length) deReels.push({ id: huella('vacio', vacios.map((v) => v.fecha + v.hora).join()), tipo: 'reel', etiqueta: 'Espacios sin reel', titulo: vacios.length === 1 ? 'Falta 1 reel esta semana' : `Faltan ${vacios.length} reels esta semana`, detalle: mayus([...new Set(vacios.map((v) => v.dia.toLowerCase()))].join(', ').replace(/, ([^,]*)$/, ' y $1')), pregunta: '¿Te propongo con qué llenarlos?', info: { siDale: 'te propongo una pieza para cada espacio, con ganchos para elegir.' }, hora: h(pz) });
   const ints = ld.ok ? interesados(ld.t, log.todas, ahora, h(ld)).map(con) : [], ids = id.ok ? ideas(id.t, h(id)).map(con) : [];
   // números
   const c = cn.ok ? cn.j : null, cH = c ? corta(new Date(`${c.fecha}T${c.hora}:00`), ahora) : 'sin leer', seg = [...log.todas].reverse().map((x) => ({ h: x.hora, m: x.l.match(/seguidores \(\+\d+; hoy ([\d.]+)\)/) })).find((x) => x.m), dG = gs.ok ? Object.keys(gs.j).filter((k) => /^\d{4}-\d\d-\d\d$/.test(k)).sort().at(-1) : null, g = dG && gs.j[dG], nv = (rx) => { const m = (g?.nota ?? '').match(rx); return m ? { n: +m[1], costo: m[2] } : null; };

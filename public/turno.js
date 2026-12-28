@@ -4,7 +4,7 @@
 // Si se cierra a la mitad, lo contestado ya quedó y el recorrido espera en este aparato: al volver sigue donde iba. En modo Grabar no se guarda.
 //   creaTurno({ h, ico, cara, caja, ejemplo, cajon?, cards(con) → [{ a, c }], nombreDe(con), manda(con, a, c, decision, comentario, elige, adjuntos) → promesa, marcaDe(c) → Set, alCerrar(con), engancha?(art, con, c), avisa, celular() })
 //   devuelve { abre(con), va(con) → { hechas, total } | null }
-import { enGrande } from './adjuntos.js'; import { abreMazo } from './mazo.js'; import { creaAudios } from './audio-card.js';
+import { enGrande } from './adjuntos.js'; import { abreMazo } from './mazo.js'; import { creaAudios } from './audio-card.js'; import { fichas, siDale, tieneMas, boton as botonMas } from './ficha-card.js';
 const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' }, COMENTARIO = 200, CAMBIO = 600, VENCE = 12 * 36e5;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export function creaTurno(o) {
@@ -52,7 +52,7 @@ export function creaTurno(o) {
     const area = (id, valor, max, rotulo, ejemplo, alCambiar) => { const n = h('span', { class: 'tu-n' }, `${valor.length} de ${max}`), a = h('textarea', { id, maxlength: max, rows: 2, 'aria-label': rotulo, placeholder: ejemplo, autocapitalize: 'sentences' }); a.value = valor; a.addEventListener('input', () => { n.textContent = `${a.value.length} de ${max}`; alCambiar(a.value); guarda(con); }); return h('div', { class: 'tu-campo' }, a, n); };
     function arma({ a, c }) {
       const id = c.id, r = c.respuesta, ya = c.estado !== 'pendiente' && !t.otra?.has(id), cambia = !ya && id in t.cambia, B = (clase, texto, f, mas) => h('button', { type: 'button', class: `boton ${clase}`, onclick: f, ...mas }, texto);
-      const art = h('article', { class: 'tu-card' }, h('p', { class: 'tu-area' }, a.titulo), h('h2', { tabindex: '-1' }, c.titulo), c.detalle && h('p', { class: 'det' }, c.detalle), c.pregunta && h('p', { class: 'preg' }, c.pregunta)); let P;
+      const art = h('article', { class: 'tu-card' }, h('p', { class: 'tu-area' }, a.titulo), h('h2', { tabindex: '-1' }, c.titulo), fichas(h, c), c.detalle && h('p', { class: 'det' }, c.detalle), tieneMas(c) && botonMas(h, c), !ya && siDale(h, c), c.pregunta && h('p', { class: 'preg' }, c.pregunta)); let P;
       if (ya) {
         const s = t.dicho[id]?.texto ?? [DICHO[r?.decision] ?? 'Listo', r?.comentario].filter(Boolean).join(': '); art.append(h('p', { class: 'ya' }, `Dijiste: ${s}${r?.hora ? ` · ${r.hora}` : ''}`));
         P = [B('', 'Siguiente', () => ve(t.i + 1, 1)), !c.suelta && B('suave', 'Contestar de nuevo', () => { (t.otra ??= new Set()).add(id); pinta(0); })];

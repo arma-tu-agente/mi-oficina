@@ -1,10 +1,10 @@
 // El panel de cada agente: la columna izquierda de la pestaña Agente. Lo arma la sesión del agente, no la oficina.
 //   paneles/<id>.json         lo que publicó el agente con «node chat.mjs panel --agente <id>» (modo 600; solo el agente lo reescribe)
 //   paneles/respuestas.jsonl  lo que el dueño contestó en cada card: una línea por respuesta, solo se agregan (la oficina nunca toca el panel del agente)
-// Forma: { areas: [{ id, titulo, cards: [{ id, titulo, detalle?, pregunta?, opciones?: ["…"], modo?: 'una' | 'varias' }] }] }
+// Forma: { areas: [{ id, titulo, cards: [{ id, titulo, detalle?, pregunta?, opciones?: ["…"], modo?: 'una' | 'varias', formato?, tuParte?, cuando?, siDale?, resumen? }] }] }   (los cinco últimos: cards-info.mjs)
 // El agente de la marca, si no publicó el suyo, tiene uno armado solo desde lo que espera su sí (delEstado).
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { DIR, CON, limpio, sello } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+import { DIR, CON, limpio, sello } from './mensajes.mjs'; import { filtra, RUTAS } from './datos.mjs'; import { CAMPOS, escritas, busca as escrita } from './cards-info.mjs';
 export const PANELES = path.join(DIR, 'paneles'), RESPUESTAS = path.join(PANELES, 'respuestas.jsonl');
 export const TOPE = { areas: 12, cards: 30, opciones: 6, area: 60, titulo: 300, detalle: 600, pregunta: 300, opcion: 300, bytes: 262144 };
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/, DESPUES = 3 * 36e5;
@@ -35,10 +35,10 @@ export function valida(crudo, con) {
     const cards = [];
     for (const [j, c] of a.cards.entries()) {
       const dc = `${da} (${a.id}), card ${j + 1}`; if (!c || typeof c !== 'object' || Array.isArray(c)) return mal(`${dc}: tiene que ser un objeto.`);
-      const s2 = Object.keys(c).find((k) => !['id', 'titulo', 'detalle', 'pregunta', 'opciones', 'modo'].includes(k)); if (s2) return mal(`${dc}: no conozco el campo «${s2}».`);
+      const s2 = Object.keys(c).find((k) => !['id', 'titulo', 'detalle', 'pregunta', 'opciones', 'modo', ...Object.keys(CAMPOS)].includes(k)); if (s2) return mal(`${dc}: no conozco el campo «${s2}».`);
       if (typeof c.id !== 'string' || !ID.test(c.id)) return mal(`${dc}: el id va en minúsculas, números o guiones (hasta 40).`); if (ids.has(c.id)) return mal(`${dc}: el id «${c.id}» está repetido (tiene que ser único en todo el panel).`); ids.add(c.id);
       const x = { id: c.id };
-      for (const [k, tope, opc] of [['titulo', TOPE.titulo, false], ['detalle', TOPE.detalle, true], ['pregunta', TOPE.pregunta, true]]) { const r = texto(c[k], tope, `${dc} (${c.id}), ${k}`, opc); if (r.e) return mal(r.e); if (r.v) x[k] = r.v; }
+      for (const [k, tope, opc] of [['titulo', TOPE.titulo, false], ['detalle', TOPE.detalle, true], ['pregunta', TOPE.pregunta, true], ...Object.entries(CAMPOS).map(([k, n]) => [k, n, true])]) { const r = texto(c[k], tope, `${dc} (${c.id}), ${k}`, opc); if (r.e) return mal(r.e); if (r.v) x[k] = r.v; }
       if (c.opciones != null) {
         if (!Array.isArray(c.opciones) || c.opciones.length > TOPE.opciones) return mal(`${dc} (${c.id}): «opciones» es una lista de hasta ${TOPE.opciones} textos.`);
         const o = []; for (const [k, v] of c.opciones.entries()) { const r = texto(v, TOPE.opcion, `${dc} (${c.id}), opción ${k + 1}`); if (r.e) return mal(r.e); o.push(r.v); } if (o.length) x.opciones = o;
@@ -62,7 +62,8 @@ export function publicado(con, dir = PANELES) {
 }
 
 // ---------- las respuestas: la última de cada card manda, y solo si la card no cambió de texto desde entonces
-export const huella = (c) => crypto.createHash('sha1').update(JSON.stringify([c.titulo, c.detalle ?? '', c.pregunta ?? '', c.opciones ?? []])).digest('hex').slice(0, 12);
+const extras = (c) => Object.keys(CAMPOS).filter((k) => c[k]).map((k) => [k, c[k]]);   // sin estos campos, la huella es la de siempre: lo ya contestado sigue contestado
+export const huella = (c) => crypto.createHash('sha1').update(JSON.stringify([c.titulo, c.detalle ?? '', c.pregunta ?? '', c.opciones ?? [], ...extras(c)])).digest('hex').slice(0, 12);
 export function respuestas(con, dir = PANELES) {
   const m = new Map(); let t = ''; try { t = fs.readFileSync(path.join(dir, 'respuestas.jsonl'), 'utf8'); } catch {}
   for (const l of t.split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; } if (o?.con === con && typeof o.card === 'string') m.set(o.card, o); }
@@ -84,9 +85,12 @@ export function conEstado(p, R) {
 
 // ---------- el del agente de la marca, armado desde lo que ya espera su sí (las mismas tarjetas de Hoy y Operaciones, con sus decisiones de decisiones.jsonl)
 export function delEstado(E) {
+  const L = escritas(RUTAS.cards, (t) => filtra(t) !== t);   // lo que se escribió a mano para el turno manda sobre lo deducido
   const card = (x) => {
     const c = { id: x.id, titulo: x.titulo, origen: x.etiqueta }; const det = [x.detalle ?? x.gancho, x.falta].filter(Boolean).join(' · '); if (det) c.detalle = det.slice(0, TOPE.detalle);
     if (x.pregunta) c.pregunta = x.pregunta; if (x.opciones?.length) { c.opciones = x.opciones.map((o) => (typeof o === 'string' ? o : o.t)); c.modo = x.modo === 'una' ? 'una' : 'varias'; }
+    for (const [k, n] of Object.entries(CAMPOS)) if (x.info?.[k] && filtra(x.info[k]) === x.info[k]) c[k] = x.info[k].slice(0, n); const mano = { ...escrita(L, c) }; if (c.opciones) delete mano.pregunta; Object.assign(c, mano); c.fichas = true; if (c.cuando && /^(?:Propuesta para el|Vence el) [^·.]*$/.test(c.detalle ?? '')) delete c.detalle;   // ya lo dice la ficha
+    if (E.piezas?.items?.[x.id]?.portada) c.portada = true;
     if (x.cerrado || x.listo) return { ...c, estado: 'respondida', respuesta: { decision: 'dale', comentario: '', hora: '' } };
     if (x.decidido) return { ...c, estado: x.decidido.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: x.decidido.decision, comentario: x.decidido.comentario ?? '', hora: (x.decidido.hora ?? '').replace(/^hoy /, '') } };
     return { ...c, estado: 'pendiente' };
@@ -107,11 +111,11 @@ export function ejemplo(nombre = 'Tu agente') {
   const ahora = sello();
   return { publicado: ahora, ejemplo: true, nombre, areas: [
     { id: 'ventas', titulo: 'Ventas', cards: [
-      { id: 'e1', titulo: 'Seguimiento a la propuesta del colegio', detalle: 'Pasaron 5 días sin respuesta. Tengo listo un mensaje corto que abre con un resultado.', pregunta: '¿Lo mando hoy?', estado: 'pendiente' },
+      { id: 'e1', titulo: 'Seguimiento a la propuesta del colegio', detalle: 'Pasaron 5 días sin respuesta. Tengo listo un mensaje corto que abre con un resultado.', pregunta: '¿Lo mando hoy?', formato: 'Mensaje', tuParte: 'Nada, solo tu sí', cuando: 'Hoy, 15:00', siDale: 'sale hoy, firmado por ti.', estado: 'pendiente' },
       { id: 'e2', titulo: 'Precio del taller de enero', pregunta: '¿Con cuál partimos?', opciones: ['Precio de lanzamiento', 'Precio normal'], modo: 'una', estado: 'pendiente' },
       { id: 'e3', titulo: 'Reunión del jueves', detalle: 'Confirmada a las 10:00.', estado: 'respondida', respuesta: { decision: 'dale', comentario: '', cuando: ahora, hora: ahora.slice(11, 16) } } ] },
     { id: 'contenido', titulo: 'Contenido', cards: [
-      { id: 'e4', titulo: 'Reel del martes: la IA con peras y manzanas', detalle: 'Guion listo, 38 segundos.', pregunta: '¿Va ese guion?', estado: 'pendiente' },
+      { id: 'e4', titulo: 'Reel del martes: la IA con peras y manzanas', detalle: 'Guion listo, 38 segundos.', pregunta: '¿Va ese guion?', formato: 'Animado con tu voz', tuParte: 'Grabas tu voz, 38 s', cuando: 'Mar 5, 09:00', siDale: 'paso al storyboard y te lo muestro.', resumen: 'Una abuela le pide a la IA la receta de siempre. La IA inventa un ingrediente. Ahí se entiende por qué hay que darle los datos.', estado: 'pendiente' },
       { id: 'e5', titulo: 'Carrusel de las 3 preguntas', pregunta: '¿Lo dejamos para la otra semana?', estado: 'pendiente' } ] },
     { id: 'operacion', titulo: 'Operación', cards: [
       { id: 'e6', titulo: 'Factura de diciembre', detalle: 'Lista para revisar.', pregunta: '¿La emito?', estado: 'pendiente' } ] },

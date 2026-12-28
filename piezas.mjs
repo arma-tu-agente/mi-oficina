@@ -4,7 +4,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { RUTAS, filtra, tuteo, limpia, huella } from './datos.mjs';
 import { PUBLICO, TRABAJOS, FUENTES } from './ajustes.mjs';
-import { DIR as SUBIDAS } from './subidas.mjs';
+import { DIR as SUBIDAS } from './subidas.mjs'; import { deReel } from './cards-info.mjs';
 const KANBAN = path.join(path.dirname(RUTAS.piezas), 'kanban.json');
 const CONVERSA = path.join(FUENTES, 'conversaciones.md'), AUDIOS = path.join(FUENTES, 'audios-para-interesados.md');
 const ID = /^[a-z]+-[0-9a-f]{10}$/, MIME = { '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' }, PESADO = 60 * 1024 * 1024;
@@ -85,7 +85,7 @@ function reel(id, d, s, crudo, tarjeta, F, K) {
   const vista = opciones ? 'ganchos' : !en.dir ? 'sin' : g.voz || g.video ? 'grabar' : prueba && s.e === 'programado' ? 'liberar' : s.clase === 'tuyo' ? 'ver' : 'listo';
   return { tipo: 'reel', id, vista, etiqueta: `Reel del ${d.dia.toLowerCase()}, ${s.hora}`, titulo: s.titulo, estado: s.etiqueta, e: s.e, dir: en.dir ?? null, j: en.j ?? null, por: en.por ?? '', motivo: en.motivo ?? '', m, opciones, graba: g, prueba, frases: frasesDe(en.j, en.dir), lugar: en.dir ? corta(en.dir) : id };
 }
-const resumen = (o) => ({ vista: o.vista, enlazada: o.tipo !== 'reel' || !!o.dir, video: !!o.m?.video, guion: o.frases?.length ?? 0, graba: [o.graba?.voz && 'voz', o.graba?.video && 'video'].filter(Boolean).join(' y ') });
+const resumen = (o) => ({ vista: o.vista, enlazada: o.tipo !== 'reel' || !!o.dir, video: !!o.m?.video, portada: !!o.m?.portada, guion: o.frases?.length ?? 0, graba: [o.graba?.voz && 'voz', o.graba?.video && 'video'].filter(Boolean).join(' y ') });
 
 // ---------- interesados: quién es (conversaciones.md) y el guion de su audio, si ya está escrito (conversaciones-para-conocerlos.md)
 function persona(cuenta) {
@@ -102,7 +102,7 @@ export function conPiezas(e) {
     const cal = json(RUTAS.piezas), dias = new Map((cal?.dias ?? []).map((d) => [d.fecha, d])), F = fichas(), K = tablero(), tarjetas = new Map((e.tarjetasReel ?? []).map((c) => [c.id, c])); ok = F.ok && !!cal;
     for (const d of e.reels?.dias ?? []) d.slots.forEach((s, i) => {
       const crudo = dias.get(d.fecha)?.[i ? 'tarde' : 'manana']; if (s.clase === 'vacio' || typeof crudo?.t !== 'string') return;
-      const id = huella('reel', d.fecha + s.titulo), o = reel(id, d, s, crudo, tarjetas.get(id), F, K); idx.set(id, o); items[id] = resumen(o); porSlot[`${d.fecha} ${s.hora}`] = id;
+      const id = huella('reel', d.fecha + s.titulo), o = reel(id, d, s, crudo, tarjetas.get(id), F, K); idx.set(id, o); items[id] = resumen(o); const tj = tarjetas.get(id); if (tj) tj.info = { ...tj.info, ...deReel({ e: s.e, ficha: o.j, graba: o.graba, video: !!o.m?.video, frases: o.frases, cuando: tj.info?.cuando }) }; porSlot[`${d.fecha} ${s.hora}`] = id;
       if (o.vista === 'grabar') hoy.push({ id, etiqueta: o.etiqueta, titulo: o.titulo, que: items[id].graba, frases: o.frases.length, primera: o.frases[0] ?? '' });
       else if (o.vista === 'sin' && /voz|grab/i.test(s.etiqueta ?? '')) hoy.push({ id, etiqueta: o.etiqueta, titulo: o.titulo, que: '', frases: 0, primera: '', sin: true });   // espera tu voz, pero sin carpeta cierta no hay guion que mostrar: se dice, no se esconde
     });

@@ -1,0 +1,33 @@
+// Lo que cada card dice de sí misma (cards-info.mjs): qué se deduce, qué no se inventa y qué manda. No lee nada de la marca de verdad ni prende la oficina.
+//   node --test pruebas/fichas.test.mjs
+import { test, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), 'oficina-fichas-')), F = path.join(tmp, 'cards.json'); process.env.OFICINA_CARDS = F; process.env.OFICINA_DATOS = path.join(tmp, 'datos'); after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+const { deGuion, deIdea, deEspera, deReel, preguntaDe, escritas, busca } = await import('../cards-info.mjs'), P = await import('../paneles.mjs');
+test('un guion dice su tipo, sus segundos y si además hay una toma a cámara', () => {
+  const g = deGuion({ tipo: '1', segundos: 27, frases: ['Uno.', 'Dos.', 'Tres.', 'Cuatro.', '¿Cinco?'] }); assert.equal(g.formato, 'Animado con tu voz'); assert.equal(g.tuParte, 'Grabas tu voz, 27 s'); assert.equal(g.resumen, 'Uno. Dos. Tres. […] ¿Cinco?');
+  assert.equal(deGuion({ tipo: '2', segundos: 25, cuerpo: '| 22-25 | ¿Qué? | Él a cámara |' }).tuParte, 'Grabas tu voz, 25 s, y una toma a cámara'); assert.equal(deGuion({ tipo: '3', segundos: 26 }).tuParte, 'Grabas a cámara, 26 s'); const s = deGuion({}); assert.equal(s.formato, undefined); assert.equal(s.tuParte, undefined);
+});
+test('una idea: un solo formato nombrado vale; dos, o solo «reel», quedan por definir', () => {
+  assert.deepEqual([deIdea('cómico sin voz, 14 s', { propuesto: 'mié 6-ene 21:00' })].map((x) => [x.formato, x.tuParte, x.cuando])[0], ['Cómico animado', 'Nada, solo tu sí', 'Propuesto: mié 6-ene 21:00']); assert.equal(deIdea('un reel o un carrusel').formato, undefined); assert.equal(deIdea('podemos hacer un reel así').formato, undefined); const c = deIdea('carrusel de cierre', { vence: '31' }); assert.equal(c.formato, 'Carrusel'); assert.equal(c.tuParte, undefined, 'no dice qué hace él: no se inventa'); assert.equal(c.cuando, 'Antes del 31');
+});
+test('lo que espera su sí: la fecha vale solo si dice cuándo sale', () => {
+  const c = 'Correo de confirmación para los inscritos al taller del mié 6-ene: encenderlo'; assert.deepEqual(deEspera(c, c), { formato: 'Correo' }, 'el 6-ene es el taller, no el correo'); const a = 'Artículo del blog «X»: publicarlo el mar 29'; assert.deepEqual(deEspera(a, a), { formato: 'Página', cuando: 'Mar 29' }); const r = 'Reel del tren: fecha confirmada por él, mié 30 a las 21:00, y graba su voz el lun 28'; assert.deepEqual(deEspera(r, r), { tuParte: 'Grabas tu voz el lun 28', cuando: 'Mié 30, 21:00' });
+  for (const [t, q] of [['encenderlo', '¿Lo enciendo?'], ['publicarlo el mar 29', '¿Lo publico?'], ['Repetir tu reel, de prueba', '¿Lo repetimos?'], ['va en vez del otro', '¿Lo movemos?'], ['crear la app y pasarme su App ID', '¿Te encargas tú?'], ['que partan solos', '¿Le damos?']]) assert.equal(preguntaDe(t), q);
+});
+test('un reel del tablero: lo dice su ficha; sin ficha no se sabe', () => {
+  const de = (tipo, g, mas = {}) => { const x = deReel({ e: 'visto', ficha: { tipo, graba_dueno: g }, ...mas }); return [x.formato, x.tuParte]; }; assert.deepEqual(de('1 animado', 'nada: va sin voz'), ['Cómico animado', 'Nada, solo tu sí']); assert.deepEqual(de('1 animado', 'Solo la voz', { graba: { voz: true }, frases: ['una dos tres cuatro cinco'] }), ['Animado con tu voz', 'Grabas tu voz, unos 2 s']); assert.deepEqual(de('3 video hablado', 'Ya grabado: sí'), ['Tú a cámara', 'Ya grabaste: solo tu sí']); assert.deepEqual(de('3 video hablado', '6 tomas', { graba: { video: true } }), ['Tú a cámara', 'Grabas a cámara']);
+  const s = deReel({ e: 'propuesto' }); assert.equal(s.formato, undefined); assert.equal(s.tuParte, undefined);
+});
+const E = (t) => ({ espera: { items: [{ id: 'si-0123456789', titulo: t, etiqueta: 'Espera tu sí', pregunta: '¿Le damos?', info: { formato: 'Correo' } }] }, tarjetasReel: [], interesados: { items: [] }, ideas: { items: [] }, studio: { guiones: { items: [] } } }), card = (t) => P.delEstado(E(t)).areas[0].cards[0];
+test('el archivo escrito a mano manda, por id o por título; un campo malo se salta y un archivo roto no bota nada', () => {
+  const err = console.error; console.error = () => {}; try {
+    assert.equal(card('Algo').formato, 'Correo'); assert.equal(card('Algo').fichas, true, 'las de la marca siempre muestran las fichas');
+    fs.writeFileSync(F, JSON.stringify({ 'si-0123456789': { formato: 'Sistema', siDale: 'lo dejo andando.', pregunta: '¿La enciendo?', otra: 'x' } })); let c = card('Algo'); assert.equal(c.formato, 'Sistema'); assert.equal(c.pregunta, '¿La enciendo?'); assert.equal(c.otra, undefined);
+    fs.writeFileSync(F, JSON.stringify([{ titulo: '¿Cómo parten tus lunes?', formato: 'Tú a cámara', tuParte: 'escríbeme a a@b.cl', cuando: 'x'.repeat(121), etapa: 'Producción' }])); c = card('Reel «¿Cómo parten tus lunes?» de prueba, mar 29'); assert.equal(c.formato, 'Tú a cámara'); assert.equal(c.pregunta, '¿Lo produzco?', 'la pregunta calza con la etapa'); assert.equal(c.tuParte, undefined); assert.equal(c.cuando, undefined); assert.equal(card('Otra cosa distinta').formato, 'Correo');
+    fs.writeFileSync(F, '{ a medias'); assert.equal(card('Reel «¿Cómo parten tus lunes?» de prueba, mar 29').formato, 'Tú a cámara', 'mientras se escribe, vale lo último bueno'); assert.equal(busca([{ id: '', t: 'a', citas: ['la misma pregunta'], c: 1 }, { id: '', t: 'b', citas: ['la misma pregunta'], c: 2 }], { id: 'x', titulo: 'Reel «La misma pregunta»' }), null, 'si calzan dos, ninguna');
+  } finally { console.error = err; }
+});
+test('el panel de un agente acepta los campos nuevos, y la huella de una card sin ellos no cambia', () => {
+  const v = (c) => P.valida(JSON.stringify({ areas: [{ id: 'a', titulo: 'A', cards: [{ id: 'c', titulo: 'T', ...c }] }] }), 'x'); const r = v({ formato: 'Carrusel', tuParte: 'Nada, solo tu sí', cuando: 'Hoy', siDale: 'sale hoy.', resumen: 'Una. Dos.' }); assert.equal(r.error, undefined); assert.equal(r.panel.areas[0].cards[0].siDale, 'sale hoy.'); assert.match(v({ formato: 'x'.repeat(81) }).error, /formato.*tope/); assert.match(v({ siDale: 'llama al +56912345678' }).error, /siDale/); assert.match(v({ dueno: 'x' }).error, /no conozco/);
+  assert.equal(P.huella({ titulo: 'T', detalle: 'D', pregunta: 'P' }), '4c37428e4ae2', 'lo ya contestado sigue contestado'); assert.notEqual(P.huella({ titulo: 'T', siDale: 'uno' }), P.huella({ titulo: 'T', siDale: 'otro' }), 'si cambia lo que pasa al decir Dale, hay que verla de nuevo');
+});
