@@ -1,5 +1,5 @@
 // La oficina de equipo en vivo: quién está, dónde está su avatar, el chat común y los avisos que el servidor empuja (SSE). Sin librerías.
-//   GET /api/vivo   un flujo por pestaña abierta. Llega «hola» (todo lo que se ve), después «persona», «fuera», «sala», «metas», «oficina» y «equipo».
+//   GET /api/vivo   un flujo por pestaña abierta. Llega «hola» (todo lo que se ve), después «persona», «fuera», «sala», «metas», «oficina», «empresa» y «equipo».
 //                   «mio» (hay algo nuevo en tu chat o en tu panel) va solo a las conexiones de esa persona: el filtro está acá, no en la página.
 // El avatar de cada persona se guarda en su carpeta (personas/<id>/avatar.json). Un asiento lo ocupa una sola persona a la vez: lo valida mueveA.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
@@ -49,11 +49,12 @@ export function ficha(p) {
 export const todos = () => personas().filter((p) => p.estado === 'activa').map(ficha);
 
 // ---------- los flujos (SSE)
-const TOPES = { porPersona: 6, total: 300 };
-function escribe(f, tipo, datos) { try { f.res.write(`event: ${tipo}\ndata: ${JSON.stringify(datos)}\n\n`); } catch {} }
+// pendiente: lo que una conexión puede tener sin recibir. Si del otro lado nadie lee, se corta (la página, si existe, se reconecta sola) en vez de juntar memoria acá.
+export const TOPES = { porPersona: 6, total: 300, pendiente: 256 * 1024 };
+function escribe(f, tipo, datos) { try { f.res.write(`event: ${tipo}\ndata: ${JSON.stringify(datos)}\n\n`); } catch {} if (f.res.writableLength > TOPES.pendiente) suelta(f, null, true); }
 export function emite(tipo, datos, { solo = null } = {}) { for (const f of flujos) if (!solo || f.persona === solo) escribe(f, tipo, datos); }
 export function avisaPersona(pid) { const p = activa(pid); if (p) emite('persona', ficha(p)); else emite('fuera', { id: pid }); }
-function suelta(f, aviso = null) { if (!flujos.delete(f)) return; if (aviso) escribe(f, aviso, {}); try { f.res.end(); } catch {} salio.set(f.persona, Date.now()); setTimeout(() => { if (!enLinea(f.persona)) avisaPersona(f.persona); }, GRACIA + 200).unref(); }
+function suelta(f, aviso = null, yaMismo = false) { if (!flujos.delete(f)) return; if (aviso) escribe(f, aviso, {}); try { if (yaMismo) f.res.destroy(); else f.res.end(); } catch {} salio.set(f.persona, Date.now()); setTimeout(() => { if (!enLinea(f.persona)) avisaPersona(f.persona); }, GRACIA + 200).unref(); }
 export function abre(req, res, { persona, h }, cabeceras, hola) {
   const suyos = [...flujos].filter((f) => f.persona === persona.id); if (suyos.length >= TOPES.porPersona) suelta(suyos[0]);
   if (flujos.size >= TOPES.total) { res.writeHead(503, cabeceras); return res.end(); }
@@ -67,23 +68,24 @@ export function abre(req, res, { persona, h }, cabeceras, hola) {
 export function corta(pid, h = null) { for (const f of [...flujos]) if (f.persona === pid && (!h || f.h === h)) suelta(f, 'adios'); }
 // cada 2 segundos: quien ya no tiene sesión o ya no está en la oficina, se va (también si lo quitaron con el comando); y un latido para que el túnel no cierre el flujo
 let latido = 0;
-setInterval(() => { for (const f of [...flujos]) { if (!sesionVive(f.h)) { suelta(f, 'adios'); continue; } if (latido % 10 === 0) { try { f.res.write(': sigue\n\n'); } catch {} } } latido++; }, 2000).unref();
+setInterval(() => { for (const f of [...flujos]) { if (!sesionVive(f.h)) { suelta(f, 'adios'); continue; } if (f.res.writableLength > TOPES.pendiente) { suelta(f, null, true); continue; } if (latido % 10 === 0) { try { f.res.write(': sigue\n\n'); } catch {} } } latido++; }, 2000).unref();
 
-// ---------- el chat común. sala.jsonl es el mismo archivo de siempre: lo que había antes de ser equipo se conserva y se muestra a nombre de quien lidera.
+// ---------- el chat común (sala.jsonl). Parte vacío: lo que había antes de ser equipo era de una sola persona y «iniciar» lo deja en su archivo privado.
+// Cada mensaje sale con quién lo escribió por separado (autor, y si es un agente, de quién es): así nadie tiene que adivinarlo leyendo el texto.
 let cacheSala = { k: null, v: null };
 export function sala() { let s; try { s = fs.statSync(SALA); } catch { return { total: 0, mensajes: [] }; } const k = `${s.ino}:${s.size}:${s.mtimeMs}`; if (cacheSala.k !== k) cacheSala = { k, v: leeSala() }; return cacheSala.v; }
 const nombreDe = (pid) => personas().find((p) => p.id === pid)?.nombre ?? 'Alguien';
 function paraFuera(m) {
-  if (m.de === 'dueno') { const l = personas().find((p) => p.rol === 'lider'); return { id: m.id, cuando: m.cuando, de: 'persona', persona: l?.id ?? null, quien: null, firma: l?.nombre ?? m.firma, texto: m.texto }; }
-  if (!m.persona) return { id: m.id, cuando: m.cuando, de: 'agente', persona: null, quien: m.quien, firma: m.firma || 'Un agente', texto: m.texto };   // un agente de antes de ser equipo
-  return { id: m.id, cuando: m.cuando, de: m.de, persona: m.persona, quien: m.quien ?? null, firma: m.firma, texto: m.texto };
+  if (m.de === 'dueno') { const l = personas().find((p) => p.rol === 'lider'); return { id: m.id, cuando: m.cuando, de: 'persona', persona: l?.id ?? null, quien: null, firma: l?.nombre ?? m.firma, autor: l?.nombre ?? m.firma, agente_de: null, texto: m.texto }; }
+  if (!m.persona) return { id: m.id, cuando: m.cuando, de: 'agente', persona: null, quien: m.quien, firma: m.firma || 'Un agente', autor: m.firma || 'Un agente', agente_de: null, texto: m.texto };   // un agente de antes de ser equipo
+  const deQuien = nombreDe(m.persona); return { id: m.id, cuando: m.cuando, de: m.de, persona: m.persona, quien: m.quien ?? null, firma: m.firma, autor: m.de === 'agente' ? m.agente ?? m.firma.split(' · de ')[0] : deQuien, agente_de: m.de === 'agente' ? deQuien : null, texto: m.texto };
 }
 // quién escribe sale de la identidad (sesión o credencial), nunca del pedido
 export function escribeEnSala({ persona, agente = null }, { id = crypto.randomUUID(), texto }) {
   const t = typeof texto === 'string' ? limpio(texto) : ''; if (!t) return { error: 'No llegó texto.' }; if (t.length > MAX_SALA) return { error: `Muy largo: el tope es ${MAX_SALA} caracteres.` };
   if (!sinDatos(t)) return { error: 'Trae un correo, un teléfono o un RUT, y esos no van en el chat común.' }; if (!esId(id)) return { error: 'Datos no válidos.' };
   const ya = sala().mensajes.find((m) => m.id === id); if (ya) return ya.texto === t && ya.persona === persona.id && (ya.quien ?? null) === (agente?.id ?? null) ? { mensaje: paraFuera(ya), repetido: true } : { error: 'Ese mensaje ya existe con otro texto.', choque: true };
-  const m = { id, cuando: sello(), de: agente ? 'agente' : 'persona', persona: persona.id, ...(agente ? { quien: agente.id } : {}), firma: agente ? `${agente.nombre} · de ${persona.nombre}` : persona.nombre, texto: t };
+  const m = { id, cuando: sello(), de: agente ? 'agente' : 'persona', persona: persona.id, ...(agente ? { quien: agente.id, agente: agente.nombre } : {}), firma: agente ? `${agente.nombre} · de ${persona.nombre}` : persona.nombre, texto: t };
   agregaSala(m); const f = paraFuera(m); emite('sala', { mensaje: f }); return { mensaje: f };
 }
 // los mensajes después de la línea «desde» (los últimos 200). menos: no traer los de este autor ({ persona, agente }).

@@ -58,14 +58,27 @@ export async function aplicaRegla(reunionAhora) {
 }
 
 // ---------- el chat de la sala
+// El número de cada línea (n) es el marcador de quien escucha, y nunca retrocede: cuando el archivo se recorta, su primera línea pasa a ser { "base": N }
+// (las líneas que ya no están) y la cuenta sigue desde ahí.
+const cabecera = (l) => { try { const c = JSON.parse(l); return c && typeof c === 'object' && c.id === undefined && Number.isSafeInteger(c.base) && c.base >= 0 ? c.base : null; } catch { return null; } };
 export function leeSala() {
   let t; try { t = fs.readFileSync(SALA, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { total: 0, mensajes: [] }; throw e; }
-  const L = t.split('\n'); L.pop(); const vistos = new Set(), mensajes = [];
-  L.forEach((l, i) => { let o; try { o = JSON.parse(l); } catch { return; } if (!o || !esId(o.id) || vistos.has(o.id) || !['dueno', 'agente', 'persona'].includes(o.de) || typeof o.texto !== 'string') return; vistos.add(o.id); mensajes.push({ n: i + 1, id: o.id, cuando: String(o.cuando), de: o.de, quien: o.quien ?? null, firma: String(o.firma ?? ''), texto: o.texto, ...(typeof o.persona === 'string' ? { persona: o.persona } : {}) }); });
-  return { total: L.length, mensajes };
+  const L = t.split('\n'); L.pop(); const vistos = new Set(), mensajes = [], b = L.length ? cabecera(L[0]) : null, base = b ?? 0, salta = b == null ? 0 : 1;
+  L.forEach((l, i) => { if (i < salta) return; let o; try { o = JSON.parse(l); } catch { return; } if (!o || !esId(o.id) || vistos.has(o.id) || !['dueno', 'agente', 'persona'].includes(o.de) || typeof o.texto !== 'string') return; vistos.add(o.id); mensajes.push({ n: base + i + 1 - salta, id: o.id, cuando: String(o.cuando), de: o.de, quien: o.quien ?? null, firma: String(o.firma ?? ''), texto: o.texto, ...(typeof o.persona === 'string' ? { persona: o.persona } : {}), ...(typeof o.agente === 'string' ? { agente: o.agente } : {}) }); });
+  return { total: base + L.length - salta, mensajes };
+}
+// El archivo no crece sin tope: al pasar 1 MB, lo viejo se guarda en sala-archivo/ (ninguna página lo muestra) y quedan a la vista las últimas 200 líneas.
+export const TOPE_SALA = 1024 * 1024, QUEDAN_SALA = 200, ARCHIVO_SALA = path.join(DIR, 'sala-archivo');
+function recortaSala() {
+  const L = fs.readFileSync(SALA, 'utf8').split('\n'); if (L.at(-1) === '') L.pop(); const b = L.length ? cabecera(L[0]) : null, base = b ?? 0, lineas = b == null ? L : L.slice(1);
+  const quedan = lineas.slice(-QUEDAN_SALA), van = lineas.slice(0, lineas.length - quedan.length); if (!van.length) return;
+  fs.mkdirSync(ARCHIVO_SALA, { recursive: true, mode: 0o700 }); const f = path.join(ARCHIVO_SALA, `sala-${new Date().toISOString().replace(/[:.]/g, '-')}-${base + 1}-a-${base + van.length}.jsonl`);
+  fs.writeFileSync(f, `${JSON.stringify({ base })}\n${van.join('\n')}\n`, { mode: 0o600 });
+  const tmp = `${SALA}.${process.pid}.tmp`; fs.writeFileSync(tmp, `${JSON.stringify({ base: base + van.length })}\n${quedan.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(tmp, SALA);
 }
 export function agregaSala(o) {
-  fs.mkdirSync(DIR, { recursive: true }); const fd = fs.openSync(SALA, 'a+', 0o600);
+  fs.mkdirSync(DIR, { recursive: true }); try { if (fs.statSync(SALA).size > TOPE_SALA) recortaSala(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const fd = fs.openSync(SALA, 'a+', 0o600);
   try { const { size, mode } = fs.fstatSync(fd); if (mode & 0o077) fs.fchmodSync(fd, 0o600); let antes = ''; if (size) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 10) antes = '\n'; } fs.writeSync(fd, `${antes}${JSON.stringify(o)}\n`); } finally { fs.closeSync(fd); }
 }
 // valida y guarda. quien: id de un agente anotado, o null si escribe el dueño. Devuelve { error } o { mensaje, repetido? }.
