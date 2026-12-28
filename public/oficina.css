@@ -168,13 +168,22 @@ body.en-chat { overflow: hidden; } .chat { position: fixed; z-index: 10; left: 0
 .punto { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: currentColor; } .boton .punto { background: var(--noche); } .punto.late { background: var(--rosa); animation: late 1s steps(2) infinite; } @keyframes late { 50% { opacity: .25; } }
 .gb-rec { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; } .gb-rec .reloj { font: 400 22px/1 var(--px); color: var(--blanco); }
 .boton.para { background: var(--blanco); border-color: var(--blanco); }
-.gb-pantalla { position: relative; overflow: hidden; border-radius: 8px; background: #000; aspect-ratio: 9 / 16; max-height: 56dvh; justify-self: center; width: 100%; max-width: calc(56dvh * 9 / 16); }
-.gb-vivo, .gb-ver { width: 100%; height: 100%; object-fit: cover; display: block; } .gb-pantalla.espejo .gb-vivo { transform: scaleX(-1); }
+.gb-pantalla { position: relative; overflow: hidden; border-radius: 8px; background: #000; aspect-ratio: 9 / 16; justify-self: center; width: min(100%, calc(var(--alto) * 9 / 16)); } .gb.fh .gb-pantalla { aspect-ratio: 16 / 9; width: min(100%, calc(var(--alto) * 16 / 9)); }
+.gb-vivo, .gb-ver { width: 100%; height: 100%; object-fit: cover; display: block; } .gb-pantalla.espejo .gb-vivo { transform: scaleX(-1); } .gb-ver, .gb-pantalla.tal-cual .gb-vivo { object-fit: contain; }
+/* la cámara abierta: --alto es lo más alto que puede ser la imagen para que los botones queden a la vista; si aun así falta alto, los botones se pegan abajo */
+.gb { --alto: calc(96dvh - 236px); } .gb.con-ajustes { --alto: max(240px, calc(96dvh - 466px)); } .mod:has(.en-camara) { max-height: 96dvh; }
+.gb-lado { display: grid; gap: 12px; align-content: start; min-width: 0; } .gb-lado > .gb-par, .gb-lado > .para { position: sticky; bottom: 0; z-index: 1; } .gb-lado > .gb-par { background: var(--noche); }
+.gb-forma { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--linea); border-radius: 5px; overflow: hidden; } .gb-forma button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; background: none; border: 0; font-weight: 800; font-size: 16px; } .gb-forma button:focus-visible { outline-offset: -3px; } .gb-forma button:disabled { opacity: .5; }
+.gb-forma i { width: 11px; height: 18px; border: 2px solid currentColor; border-radius: 2px; } .gb-forma [data-forma=horizontal] i { width: 18px; height: 11px; } .gb-forma button[aria-pressed=true] { background: var(--celeste); color: var(--noche); font-weight: 900; }
+.gb-gira { display: none; margin: 0; text-align: center; font-size: 14.5px; font-weight: 700; color: var(--amarillo); } @media (pointer: coarse) and (orientation: portrait) { .gb.fh .gb-gira { display: block; } }
 /* ajustes de la cámara (graba.js): botón chico sobre la imagen y un panel debajo */
 .gb-aj-btn { position: absolute; right: 10px; top: 10px; min-height: 40px; padding: 0 12px; background: #0b1630cc; color: var(--blanco); border: 2px solid var(--celeste); border-radius: 5px; font-weight: 900; font-size: 14.5px; } .gb-aj-btn[aria-expanded=true] { border-color: var(--amarillo); color: var(--amarillo); } .gb-aj-btn:disabled { opacity: .4; }
-.gb.con-ajustes .gb-pantalla { max-height: 40dvh; max-width: calc(40dvh * 9 / 16); } .gb.con-ajustes .gb-rec { gap: 6px; padding: 3px 7px; font-size: 14px; } .gb.con-ajustes .gb-rec .reloj { font-size: 15px; } .gb.con-ajustes .gb-rec .punto { width: 10px; height: 10px; } .gb.con-ajustes .gb-aj-btn { min-height: 36px; padding: 0 9px; font-size: 13.5px; }   /* con el panel abierto la imagen se achica: todo cabe sin scroll */
+.gb.con-ajustes .gb-rec { gap: 6px; padding: 3px 7px; font-size: 14px; } .gb.con-ajustes .gb-rec .reloj { font-size: 15px; } .gb.con-ajustes .gb-rec .punto { width: 10px; height: 10px; } .gb.con-ajustes .gb-aj-btn { min-height: 36px; padding: 0 9px; font-size: 13.5px; }   /* con el panel abierto la imagen se achica: todo cabe sin scroll */
 .gb-aj { display: grid; gap: 10px; padding: 12px; background: var(--consola2); border: 2px solid var(--celeste); border-radius: 6px; }
 .gb-aj-fila { display: grid; grid-template-columns: 82px minmax(0, 1fr) 52px; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; } .gb-aj-fila input { width: 100%; height: 32px; accent-color: var(--amarillo); } .gb-aj-fila output { text-align: right; font-weight: 900; color: var(--amarillo); font-variant-numeric: tabular-nums; }
+.gb-aj-luz { display: grid; gap: 10px; } .gb-aj-par.una { grid-template-columns: 1fr; }
+.gb-aj-equipos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; } .gb-aj-equipos[hidden], .gb-aj-elige[hidden] { display: none; }
+.gb-aj-elige { display: grid; gap: 4px; min-width: 0; font-weight: 800; font-size: 14px; color: var(--gris); } .gb-aj-elige select { width: 100%; min-width: 0; min-height: 42px; padding: 0 8px; font: inherit; font-size: 15px; color: var(--blanco); background: var(--noche); border: 2px solid var(--linea); border-radius: 5px; text-overflow: ellipsis; } .gb-aj-elige select:disabled { opacity: .5; }
 .gb-aj-par { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
 .gb-aj-seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--linea); border-radius: 5px; overflow: hidden; }
 .gb-aj-seg button, .gb-aj-espejo { min-height: 44px; background: none; color: var(--blanco); border: 0; font-weight: 800; font-size: 15px; } .gb-aj-seg button[aria-pressed=true] { background: var(--celeste); color: var(--noche); font-weight: 900; }
@@ -185,6 +194,16 @@ body.en-chat { overflow: hidden; } .chat { position: fixed; z-index: 10; left: 0
 .gb audio { width: 100%; } .gb-ok { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--celeste); } .gb-ok b { font-weight: 900; font-size: 18px; } .gb-ok span { color: var(--gris); font-weight: 700; } .gb-ok .ico { width: 20px; height: 20px; }
 .gb .mal, .gb-lista .mal { color: var(--amarillo); font-weight: 800; } .gb progress, .gb-lista progress { width: 100%; height: 10px; accent-color: var(--rosa); }
 .gb-lista { display: grid; gap: 6px; margin-top: 10px; } .gb-lista:empty { display: none; } .gb-lista li { display: grid; gap: 3px; padding: 9px 12px; background: var(--consola2); border-radius: 5px; } .gb-lista b { overflow-wrap: anywhere; font-size: 14.5px; } .gb-lista span { font-size: 13.5px; font-weight: 700; color: var(--gris); } .gb-lista .bien { color: var(--celeste); }
+/* la cámara en el computador (y en el teléfono acostado): vertical, la imagen a la izquierda y los controles al lado; horizontal, la imagen a todo el ancho */
+@media (min-width: 900px) {
+  .gb.fh { --alto: calc(100dvh - 268px); } .gb.fh.con-ajustes { --alto: max(180px, calc(100dvh - 540px)); } .gb.fv { --alto: min(calc(100dvh - 170px), 720px); }
+  #modulo .mod:has(.en-camara.fh) { width: min(900px, 100%); max-height: calc(100dvh - 48px); } #modulo .mod:has(.en-camara.fv) { width: min(780px, 100%); max-height: calc(100dvh - 48px); }
+  .gb.en-camara.fv { grid-template-columns: auto minmax(0, 1fr); gap: 18px; } .gb.en-camara.fv .gb-pantalla { width: calc(var(--alto) * 9 / 16); }
+  .gb.fh .gb-aj-luz { grid-template-columns: 1fr 1fr; gap: 20px; }
+}
+@media (max-width: 899px) and (max-height: 500px) and (orientation: landscape) {
+  .gb.en-camara, .gb.en-camara.con-ajustes { --alto: calc(96dvh - 112px); grid-template-columns: auto minmax(0, 1fr); } .gb.en-camara .gb-pantalla { width: calc(var(--alto) * 9 / 16); align-self: start; } .gb.en-camara.fh .gb-pantalla { width: min(56vw, calc(var(--alto) * 16 / 9)); }
+}
 /* avisos en vivo */
 #vivos { position: fixed; z-index: 45; top: calc(var(--barra) + 10px); right: 12px; left: 12px; display: grid; justify-items: end; gap: 8px; pointer-events: none; }
 .vivo { pointer-events: auto; display: grid; gap: 2px; max-width: 360px; padding: 9px 14px 10px; text-align: left; background: var(--blanco); color: var(--noche); border: 0; border-left: 6px solid var(--rosa); border-radius: 5px; box-shadow: 0 6px 18px #0007; font-weight: 800; line-height: 1.25; animation: brota .3s ease-out; } .vivo .px { font-size: 11.5px; color: var(--rosa-claro); } .vivo.se-va { opacity: 0; transform: translateY(-8px); transition: opacity .35s, transform .35s; }
@@ -257,7 +276,8 @@ body.en-chat { overflow: hidden; } .chat { position: fixed; z-index: 10; left: 0
 .boton.ancho { width: 100%; margin-top: 10px; } .det2 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ed-gancho { font-size: 22px; } .ed-frases { display: grid; gap: 8px; counter-reset: f; } .ed-frases li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: start; } .ed-frases .n { font: 400 15px/2.4 var(--px); color: var(--celeste); text-align: center; }
 .ed-frases textarea, .mod textarea { width: 100%; padding: 10px 12px; background: var(--consola); border: 2px solid var(--linea); border-radius: 5px; font-size: 16px; font-weight: 600; line-height: 1.35; resize: vertical; } .ed-frases li.cambio textarea { border-color: var(--amarillo); } .ed-frases li.cambio .n { color: var(--amarillo); } .ed-rot { font-weight: 800; }
-/* el lector con la cámara de fondo */
+/* el lector con la cámara de fondo. Si el video va en otra forma que la pantalla, se ve el cuadro entero */
+@media (orientation: landscape) { .lc-vivo.vertical { object-fit: contain !important; } } @media (orientation: portrait) { .lc-vivo.horizontal { object-fit: contain !important; } }
 #lector.con-camara { background: #000; } .lc-vivo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: .55; z-index: 0; pointer-events: none; } #lector.con-camara > :not(.lc-vivo) { position: relative; z-index: 1; } #lector.con-camara .frase strong { text-shadow: 0 2px 12px #000c; }
 .lc-rec { display: inline-flex; align-items: center; gap: 8px; color: var(--blanco); font: 400 18px/1 var(--px); } .lc-est { color: var(--amarillo) !important; }
 .lc-revisa { gap: 12px !important; } .lc-ver { max-height: 52dvh; max-width: 100%; border-radius: 8px; background: #000; } .lc-revisa progress { width: min(420px, 90%); height: 12px; accent-color: var(--rosa); }

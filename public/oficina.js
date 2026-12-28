@@ -1,5 +1,5 @@
 // Mi oficina · las 5 pantallas. Todo texto que viene del servidor entra con textContent: nunca como HTML. El chat vive en chat.js; la llamada en vivo, en llamada.js.
-import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, subida, nombreDe, mb, mmss } from './graba.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { poneTema } from './snippet.js';
+import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, subida, nombreDe, mb, mmss, formaDe } from './graba.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { poneTema } from './snippet.js';
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), GRABAR = Q.get('grabar') === '1';
 const h = (tag, p, ...hijos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p ?? {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'estilo') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); } e.append(...hijos.flat(3).filter((x) => x != null && x !== false && x !== '')); return e; };
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`, quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 1101px)');
@@ -280,7 +280,7 @@ let leyendo = null;
 function lector(g, conCamara) {
   if (conCamara && GRABAR) { avisa('Modo Grabar: acá no se abre la cámara'); conCamara = false; }
   if (conCamara && !puedeGrabar()) { avisa('Este navegador no deja grabar acá: te abro el guion para leerlo'); conCamara = false; }
-  leyendo = { g, i: -1, t0: 0, seg: 0, cam: conCamara ? { G: grabacion('video'), st: 'abriendo', vivo: h('video', { class: 'lc-vivo', muted: true, playsinline: true, autoplay: true }) } : null }; document.body.style.overflow = 'hidden';
+  leyendo = { g, i: -1, t0: 0, seg: 0, cam: conCamara ? { G: grabacion('video'), st: 'abriendo', vivo: h('video', { class: `lc-vivo ${formaDe()}`, muted: true, playsinline: true, autoplay: true }) } : null }; document.body.style.overflow = 'hidden';
   navigator.wakeLock?.request('screen').then((w) => { if (leyendo) leyendo.luz = w; else w.release(); }).catch(() => {});
   const c = leyendo.cam; if (c) { c.vivo.muted = true; c.G.abre().then((s) => { if (leyendo?.cam !== c) return c.G.suelta(); c.vivo.srcObject = s; c.st = 'lista'; pintaLector(); }).catch((e) => { if (leyendo?.cam !== c) return; c.st = 'falla'; c.error = e.message; pintaLector(); }); }
   pintaLector();

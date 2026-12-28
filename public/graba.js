@@ -25,10 +25,18 @@ export function subida(cuerpo, nombre, extra, alAvance, ruta = '/api/subir') {
 
 // Ajustes de la cámara: brillo, contraste,
 // cámara frontal o trasera y espejo de la vista previa. Se guardan en este navegador (localStorage) y valen también para el lector con cámara.
-const CLAVE = 'oficina.camara', BASE = { brillo: 100, contraste: 100, camara: 'user', espejo: true };
-export const ajustesCamara = () => { try { return { ...BASE, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; } catch { return { ...BASE }; } };
-const guardaAjustes = (A) => { try { localStorage.setItem(CLAVE, JSON.stringify({ brillo: A.brillo, contraste: A.contraste, camara: A.camara, espejo: A.espejo })); } catch {} };
-const pideVideo = (camara) => ({ facingMode: camara, width: { ideal: 1080 }, height: { ideal: 1920 } });
+// Forma: vertical u horizontal, y en el computador qué cámara (lente) y qué micrófono (mic).
+// Sin elegir: vertical en el teléfono, horizontal en el computador. El archivo sale siempre de 1080×1920 o 1920×1080: se recorta el centro de lo que entregue la cámara, sin estirar.
+const CLAVE = 'oficina.camara', BASE = { brillo: 100, contraste: 100, camara: 'user', espejo: true, forma: null, lente: '', mic: '' }; let memoria = null;
+export const ajustesCamara = () => { try { return { ...BASE, ...memoria, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; } catch { return { ...BASE, ...memoria }; } };
+const guardaAjustes = (A) => { memoria = Object.fromEntries(Object.keys(BASE).map((k) => [k, A[k]])); try { localStorage.setItem(CLAVE, JSON.stringify(memoria)); } catch {} };
+export const esTelefono = () => matchMedia('(pointer: coarse)').matches;   // el puntero principal es el dedo
+export const formaDe = (A = ajustesCamara()) => (['vertical', 'horizontal'].includes(A.forma) ? A.forma : esTelefono() ? 'vertical' : 'horizontal');
+const MEDIDA = { vertical: [1080, 1920], horizontal: [1920, 1080] };
+// La webcam siempre entrega horizontal: se le pide así en las dos formas y el lienzo recorta. Al teléfono se le pide la forma elegida.
+const tamano = (A) => { const [w, a] = MEDIDA[esTelefono() ? formaDe(A) : 'horizontal']; return { width: { ideal: w }, height: { ideal: a } }; };
+const pideVideo = (A, modo = 'ideal') => ({ ...tamano(A), ...(esTelefono() ? { facingMode: { [modo]: A.camara } } : A.lente ? { deviceId: { [modo]: A.lente } } : {}) });
+const pideVoz = (A, modo = 'ideal') => ({ echoCancellation: true, ...(!esTelefono() && A.mic ? { deviceId: { [modo]: A.mic } } : {}) });
 
 // El lienzo: la cámara se dibuja con el brillo y el contraste y se graba el lienzo (captureStream) junto con el micrófono, así el archivo sale con el ajuste.
 // Pinta con el filtro del canvas 2D; donde no existe (Safari viejo), con WebGL. Si la cámara ofrece brillo de verdad (exposureCompensation o brightness), el brillo va por ahí.
@@ -52,7 +60,7 @@ function pintorGL(c) {
 function lienzoDeCamara(cam, A) {
   if (!HTMLCanvasElement.prototype.captureStream) return null;
   const fuente = document.createElement('video'); fuente.muted = true; fuente.playsInline = true; fuente.setAttribute('playsinline', '');
-  const c = document.createElement('canvas'); let pinta = null, raf = 0, hw = null, vt = cam.getVideoTracks()[0], salida = null;
+  const c = document.createElement('canvas'); let suelto = false, pinta = null, raf = 0, hw = null, vt = cam.getVideoTracks()[0], salida = null;
   // el brillo de la cámara misma, si lo ofrece (Chrome en Android a veces; Safari en iPhone casi nunca)
   function miraHW() { hw = null; let k = {}; try { k = vt.getCapabilities?.() ?? {}; } catch {} for (const n of ['exposureCompensation', 'brightness']) { const r = k[n]; if (r && typeof r.min === 'number' && r.max > r.min) { const base = vt.getSettings?.()[n]; hw = { n, r, base: typeof base === 'number' ? base : (r.min + r.max) / 2 }; break; } } }
   async function aplicaHW() {
@@ -62,25 +70,30 @@ function lienzoDeCamara(cam, A) {
   }
   function corta(v) { const W = c.width, H = c.height, vw = v.videoWidth, vh = v.videoHeight, e = Math.max(W / vw, H / vh), sw = W / e, sh = H / e; return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh }; }
   const dibuja = () => { raf = requestAnimationFrame(dibuja); if (fuente.readyState >= 2 && fuente.videoWidth) pinta(fuente, hw ? 1 : A.brillo / 100, A.contraste / 100, corta(fuente)); };
+  const mide = () => { [c.width, c.height] = MEDIDA[formaDe(A)]; };
+  async function pon(s) {   // la cámara nueva entra al mismo lienzo
+    if (suelto) return s.getTracks().forEach((t) => t.stop());
+    cam.removeTrack(vt); vt = s.getVideoTracks()[0]; cam.addTrack(vt); fuente.srcObject = new MediaStream([vt]); await fuente.play().catch(() => {}); miraHW(); await aplicaHW();
+  }
   const L = {
     async arranca() {
       fuente.srcObject = new MediaStream([vt]); await fuente.play().catch(() => {});
       if (!fuente.videoWidth) await new Promise((ok) => { fuente.onloadedmetadata = ok; setTimeout(ok, 3000); });
-      const vw = fuente.videoWidth || 720, vh = fuente.videoHeight || 1280, e = Math.min(1, 1920 / Math.max(vw, vh));
-      c.width = Math.round(vw * e / 2) * 2; c.height = Math.round(vh * e / 2) * 2;   // el tamaño queda fijo: cambiarlo a media grabación rompe el archivo
+      mide();   // el tamaño queda fijo al grabar: cambiarlo a media grabación rompe el archivo
       const forzarGL = (() => { try { return localStorage.getItem('oficina.camara.gl') === '1'; } catch { return false; } })();
       pinta = !forzarGL && filtro2d() ? pintor2d(c) : pintorGL(c); if (!pinta) return false;
       miraHW(); await aplicaHW(); dibuja();
       salida = new MediaStream([...c.captureStream(30).getVideoTracks(), ...cam.getAudioTracks()]); return true;
     },
-    salida: () => salida, hw: () => hw?.n ?? null, aplica: aplicaHW,
-    async camara(cual) {   // frontal o trasera sin cortar la grabación: el lienzo sigue y solo cambia lo que se dibuja
-      const vieja = vt; vieja.stop();
-      let s; try { s = await navigator.mediaDevices.getUserMedia({ video: { ...pideVideo(cual), facingMode: { exact: cual } } }); }
-      catch { s = await navigator.mediaDevices.getUserMedia({ video: pideVideo(vieja.getSettings?.().facingMode || (cual === 'user' ? 'environment' : 'user')) }).catch(() => null); if (s) { cam.removeTrack(vieja); vt = s.getVideoTracks()[0]; cam.addTrack(vt); fuente.srcObject = new MediaStream([vt]); fuente.play().catch(() => {}); miraHW(); await aplicaHW(); } throw new Error('Este equipo no tiene esa cámara.'); }
-      cam.removeTrack(vieja); vt = s.getVideoTracks()[0]; cam.addTrack(vt); fuente.srcObject = new MediaStream([vt]); await fuente.play().catch(() => {}); miraHW(); await aplicaHW();
+    salida: () => salida, hw: () => hw?.n ?? null, aplica: aplicaHW, lente: () => vt.getSettings?.().deviceId ?? '',
+    async forma() { mide(); if (esTelefono()) { await vt.applyConstraints(tamano(A)).catch(() => {}); await aplicaHW(); } },
+    async camara(antes) {   // otra cámara sin cortar la grabación: el lienzo sigue y solo cambia lo que se dibuja. Si no abre, vuelve la de antes
+      vt.stop(); let s;
+      try { s = await navigator.mediaDevices.getUserMedia({ video: pideVideo(A, 'exact') }); }
+      catch { s = await navigator.mediaDevices.getUserMedia({ video: pideVideo(antes) }).catch(() => null); if (s) await pon(s); throw new Error(esTelefono() ? 'Este equipo no tiene esa cámara.' : 'No pude abrir esa cámara.'); }
+      await pon(s);
     },
-    suelta() { cancelAnimationFrame(raf); salida?.getVideoTracks().forEach((t) => t.stop()); fuente.srcObject = null; },
+    suelta() { suelto = true; cancelAnimationFrame(raf); salida?.getVideoTracks().forEach((t) => t.stop()); fuente.srcObject = null; },
   };
   return L;
 }
@@ -93,10 +106,10 @@ export function grabacion(tipo) {
   let stream = null, cam = null, lz = null, rec = null, trozos = [], t0 = 0, luz = null, fin = null; const A = ajustesCamara();
   const g = {
     stream: () => stream, segundos: () => (t0 ? Math.round((Date.now() - t0) / 1000) : 0), grabando: () => rec?.state === 'recording',
-    ajustes: () => A, soloVista: () => tipo === 'video' && !!stream && !lz, brilloDeCamara: () => lz?.hw() ?? null,
+    ajustes: () => A, soloVista: () => tipo === 'video' && !!stream && !lz, brilloDeCamara: () => lz?.hw() ?? null, lente: () => lz?.lente() ?? cam?.getVideoTracks()[0]?.getSettings?.().deviceId ?? '',
     async abre() {   // pide permiso; devuelve el stream (para mostrar la cámara antes de grabar)
       if (stream) return stream;
-      const pide = tipo === 'video' ? { audio: { echoCancellation: true }, video: pideVideo(A.camara) } : { audio: { echoCancellation: false, noiseSuppression: false } };
+      const pide = tipo === 'video' ? { audio: pideVoz(A), video: pideVideo(A) } : { audio: { echoCancellation: false, noiseSuppression: false } };
       try { cam = await navigator.mediaDevices.getUserMedia(pide); } catch (e) { throw new Error(e?.name === 'NotAllowedError' ? `El navegador no tiene permiso para ${tipo === 'video' ? 'la cámara' : 'el micrófono'}. Toca de nuevo y elige Permitir.` : `No pude abrir ${tipo === 'video' ? 'la cámara' : 'el micrófono'}.`); }
       stream = cam;
       if (tipo === 'video') { lz = lienzoDeCamara(cam, A); try { if (lz && await lz.arranca()) stream = lz.salida(); else { lz?.suelta(); lz = null; } } catch { lz?.suelta(); lz = null; } }
@@ -104,8 +117,16 @@ export function grabacion(tipo) {
     },
     // un ajuste cambió: brillo y contraste se ven al tiro (y se graban); la cámara se cambia sin cortar si graba el lienzo
     async ajusta(cambio) {
-      const antes = A.camara; Object.assign(A, cambio); guardaAjustes(A); if (!cam) return;
-      if (A.camara !== antes) { if (!lz) { A.camara = antes; guardaAjustes(A); throw new Error('En este navegador la cámara se cambia antes de grabar.'); } try { await lz.camara(A.camara); } catch (e) { A.camara = antes; guardaAjustes(A); throw e; } }
+      const antes = { ...A }, vuelve = (e) => { Object.assign(A, Object.fromEntries(Object.keys(cambio).map((k) => [k, antes[k]]))); guardaAjustes(A); throw e; }, andando = () => rec && rec.state !== 'inactive';
+      if (('forma' in cambio || 'mic' in cambio) && andando()) throw new Error('Eso se cambia antes de grabar.');
+      Object.assign(A, cambio); guardaAjustes(A); if (!cam) return;
+      if (A.camara !== antes.camara || A.lente !== antes.lente) { if (!lz) vuelve(new Error('En este navegador la cámara se cambia antes de grabar.')); try { await lz.camara(antes); } catch (e) { vuelve(e); } }
+      else if ('forma' in cambio) await lz?.forma();
+      else if ('mic' in cambio) {
+        let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: pideVoz(A, 'exact') }); } catch { vuelve(new Error('No pude abrir ese micrófono.')); }
+        const n = s.getAudioTracks()[0]; if (!cam) return n.stop(); if (andando()) { n.stop(); vuelve(new Error('Eso se cambia antes de grabar.')); }
+        for (const x of new Set([cam, stream])) { x.getAudioTracks().forEach((t) => { t.stop(); x.removeTrack(t); }); x.addTrack(n); }
+      }
       else if ('brillo' in cambio) await lz?.aplica();
     },
     async empieza() {
@@ -129,7 +150,13 @@ export function creaGrabadora(o) {
   const falla = (t) => { clearInterval(tic); G?.suelta(); G = null; error = t; st = 'falla'; pinta(); };
   // ---------- ajustes de la cámara: un panel que se arma una vez (moverlo no corta el deslizador que se está usando)
   const pantalla = video && h('div', { class: 'gb-pantalla' }), btnAj = video && h('button', { type: 'button', class: 'gb-aj-btn', 'aria-expanded': 'false', onclick: () => { abiertos = !abiertos; pinta(); } }, 'Ajustes');
+  // ---------- vertical u horizontal: a la vista antes de abrir la cámara y en la vista previa; mientras graba, no
+  const forma = video && h('div', { class: 'gb-forma', role: 'group', 'aria-label': 'Forma del video' }, [['vertical', 'Vertical'], ['horizontal', 'Horizontal']].map(([f, rot]) => h('button', { type: 'button', 'data-forma': f, onclick: () => ponForma(f) }, h('i', { 'aria-hidden': 'true' }), rot)));
+  const gira = video && h('p', { class: 'gb-gira' }, 'Gira el teléfono: acostado entra más imagen.');
+  function reflejaForma() { const f = formaDe(G?.ajustes()); caja.classList.toggle('fh', f === 'horizontal'); caja.classList.toggle('fv', f === 'vertical'); forma.querySelectorAll('button').forEach((x) => { x.setAttribute('aria-pressed', String(x.dataset.forma === f)); x.disabled = st === 'pidiendo'; }); }
+  async function ponForma(f) { try { if (G) { const p = G.ajusta({ forma: f }); reflejaForma(); await p; } else guardaAjustes({ ...ajustesCamara(), forma: f }); } catch (e) { o.avisa?.(e.message); } reflejaForma(); }
   const panel = video && creaAjustes();
+  if (video) navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (G) panel.equipos(); });
   function creaAjustes() {
     const A = ajustesCamara(), nota = h('p', { class: 'gb-aj-nota' });
     const cambia = async (c) => { try { await G?.ajusta(c); } catch (e) { o.avisa?.(e.message); } refleja(); };
@@ -141,19 +168,29 @@ export function creaGrabadora(o) {
     const br = desliza('brillo', 'Brillo'), co = desliza('contraste', 'Contraste');
     const cam = (cual, rot) => h('button', { type: 'button', 'data-cam': cual, onclick: () => { if (A.camara !== cual) { A.camara = cual; cambia({ camara: cual }); } } }, rot);
     const camaras = h('div', { class: 'gb-aj-seg', role: 'group', 'aria-label': 'Cámara' }, cam('user', 'Frontal'), cam('environment', 'Trasera'));
+    // en el computador: qué cámara y qué micrófono, solo si hay más de uno (los nombres llegan después del permiso)
+    const elige = (rot, k) => { const s = h('select', { onchange: () => cambia({ [k]: s.value }) }), nodo = h('label', { class: 'gb-aj-elige', hidden: true }, h('span', null, rot), s); return { s, nodo }; }, lente = elige('Cámara', 'lente'), mic = elige('Micrófono', 'mic');
+    const equiposFila = h('div', { class: 'gb-aj-equipos', hidden: true }, lente.nodo, mic.nodo);
+    async function equipos() {
+      if (esTelefono()) return; let D = []; try { D = await navigator.mediaDevices.enumerateDevices(); } catch {} if (!G) return;
+      const pon = (x, clase, rot, primera) => { const L = D.filter((d) => d.kind === clase && d.deviceId && !['default', 'communications'].includes(d.deviceId)); x.s.replaceChildren(...[primera && h('option', { value: '' }, primera), ...L.map((d, i) => h('option', { value: d.deviceId }, d.label || `${rot} ${i + 1}`))].filter(Boolean)); x.nodo.hidden = L.length < 2; };
+      pon(lente, 'videoinput', 'Cámara'); pon(mic, 'audioinput', 'Micrófono', 'El predeterminado'); equiposFila.hidden = lente.nodo.hidden && mic.nodo.hidden; refleja();
+    }
     const espejo = h('button', { type: 'button', class: 'gb-aj-espejo', onclick: () => { A.espejo = !A.espejo; cambia({ espejo: A.espejo }); } }, 'Espejo');
     const vuelve = h('button', { type: 'button', class: 'gb-aj-vuelve', onclick: () => { A.brillo = 100; A.contraste = 100; br.pon(100); co.pon(100); cambia({ brillo: 100, contraste: 100 }); } }, 'Restablecer');
     function refleja() {
       const B = G?.ajustes() ?? A; Object.assign(A, B);
+      if (G) { lente.s.value = G.lente(); mic.s.value = A.mic; if (mic.s.selectedIndex < 0) mic.s.value = ''; mic.s.disabled = st === 'grabando'; }
       camaras.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === A.camara))); espejo.setAttribute('aria-pressed', String(A.espejo));
       pantalla.classList.toggle('espejo', A.espejo);
       vivo.style.filter = G?.soloVista() && (A.brillo !== 100 || A.contraste !== 100) ? `brightness(${A.brillo / 100}) contrast(${A.contraste / 100})` : '';
       nota.textContent = G?.soloVista() ? 'Este navegador graba la cámara tal cual: el brillo y el contraste se ven acá, pero no quedan en el video.' : G?.brilloDeCamara() ? 'El brillo lo ajusta la cámara misma; el contraste, la grabación.' : 'Lo que ves es lo que se graba.';
+      pantalla.classList.toggle('tal-cual', !!G?.soloVista()); if (G?.soloVista()) nota.textContent += ' La forma también es la de la cámara.';
     }
-    const nodo = h('div', { class: 'gb-aj', role: 'group', 'aria-label': 'Ajustes de la cámara' }, br.nodo, co.nodo, h('div', { class: 'gb-aj-par' }, camaras, espejo), h('div', { class: 'gb-aj-pie' }, nota, vuelve));
-    refleja(); return { nodo, refleja };
+    const nodo = h('div', { class: 'gb-aj', role: 'group', 'aria-label': 'Ajustes de la cámara' }, equiposFila, h('div', { class: 'gb-aj-luz' }, br.nodo, co.nodo), h('div', { class: `gb-aj-par${esTelefono() ? '' : ' una'}` }, esTelefono() && camaras, espejo), h('div', { class: 'gb-aj-pie' }, nota, vuelve));
+    refleja(); return { nodo, refleja, equipos };
   }
-  async function abreCamara() { G = grabacion(tipo); const s = await G.abre(); if (video) { vivo.srcObject = s; vivo.play?.().catch(() => {}); panel.refleja(); } }
+  async function abreCamara() { G = grabacion(tipo); const s = await G.abre(); if (video) { vivo.srcObject = s; vivo.play?.().catch(() => {}); panel.refleja(); panel.equipos(); } }
   async function mira() {   // abrir la cámara sin grabar, para dejarla a gusto antes
     if (ejemplo) return o.avisa?.('Modo Grabar: es un ejemplo, acá no se abre la cámara');
     bota(); error = ''; if (!puedeGrabar()) { st = 'sin'; return pinta(); }
@@ -175,13 +212,13 @@ export function creaGrabadora(o) {
   }
   const b = (clase, texto, f) => h('button', { class: `boton ${clase}`, type: 'button', onclick: f }, texto), nombre = video ? 'Grabar video' : 'Grabar audio';
   function pinta() {
-    caja.classList.toggle('grabando', st === 'grabando'); caja.classList.toggle('con-ajustes', video && abiertos && ['mirando', 'grabando'].includes(st)); const L = [];
+    caja.classList.toggle('grabando', st === 'grabando'); caja.classList.toggle('con-ajustes', video && abiertos && ['mirando', 'grabando'].includes(st)); caja.classList.toggle('en-camara', video && ['pidiendo', 'mirando', 'grabando'].includes(st)); if (video) reflejaForma(); const L = [];
     if (video && ['pidiendo', 'mirando', 'grabando'].includes(st)) {
       btnAj.setAttribute('aria-expanded', String(abiertos)); btnAj.disabled = st === 'pidiendo';
       pantalla.replaceChildren(...[vivo, st === 'grabando' && h('p', { class: 'gb-rec', role: 'status' }, h('i', { class: 'punto late' }), h('span', { class: 'reloj' }, mmss(G?.segundos() ?? 0))), btnAj].filter(Boolean));
-      L.push(pantalla); if (abiertos && st !== 'pidiendo') { panel.refleja(); L.push(panel.nodo); }
+      if (st !== 'grabando') L.push(forma, gira); if (abiertos && st !== 'pidiendo') { panel.refleja(); L.push(panel.nodo); }
     }
-    if (st === 'lista') L.push(b('', [h('i', { class: 'punto' }), nombre], parte), video && h('button', { type: 'button', class: 'gb-aj-abre', onclick: mira }, 'Ajustes de cámara: brillo, contraste, frontal o trasera'), h('p', { class: 'nota' }, ejemplo ? 'Modo Grabar: es un ejemplo.' : 'Se graba acá en el navegador y, al enviar, se sube al Mac.'));
+    if (st === 'lista') L.push(video && forma, b('', [h('i', { class: 'punto' }), nombre], parte), video && h('button', { type: 'button', class: 'gb-aj-abre', onclick: mira }, esTelefono() ? 'Ajustes de cámara: brillo, contraste, frontal o trasera' : 'Ver la cámara antes de grabar: brillo, cámara y micrófono'), h('p', { class: 'nota' }, ejemplo ? 'Modo Grabar: es un ejemplo.' : 'Se graba acá en el navegador y, al enviar, se sube al Mac.'));
     else if (st === 'pidiendo') L.push(h('p', { class: 'gb-msj' }, `Dale permiso ${video ? 'a la cámara' : 'al micrófono'}…`));
     else if (st === 'mirando') L.push(h('div', { class: 'gb-par' }, b('', [h('i', { class: 'punto' }), 'Grabar'], parte), b('suave', 'Cerrar cámara', cierraCamara)));
     else if (st === 'grabando') L.push(!video && h('p', { class: 'gb-rec', role: 'status' }, h('i', { class: 'punto late' }), h('span', { class: 'reloj' }, mmss(G?.segundos() ?? 0)), 'Grabando'), b('para', 'Parar', corta));
@@ -191,7 +228,7 @@ export function creaGrabadora(o) {
     else if (st === 'recibido') L.push(h('p', { class: 'gb-ok', role: 'status' }, ico('visto'), h('b', null, 'Recibido'), h('span', null, [hecho.hora, hecho.seg ? mmss(hecho.seg) : null, mb(hecho.bytes)].filter(Boolean).join(' · '))), h('p', { class: 'nota' }, 'Llegó al Mac. Todavía nadie lo procesa: te aviso cuando esté.'), b('suave', 'Grabar otra', parte));
     else if (st === 'sin') L.push(h('p', { class: 'mal' }, 'Este navegador no deja grabar acá. Usa «Subir archivo».'));
     else L.push(h('p', { class: 'mal', role: 'alert' }, error), b('', [h('i', { class: 'punto' }), nombre], parte));
-    caja.replaceChildren(...L.filter(Boolean)); if (vivo.srcObject && vivo.isConnected) vivo.play?.().catch(() => {});   // moverlo en la página lo pausa
+    const N = L.filter(Boolean); caja.replaceChildren(...(caja.classList.contains('en-camara') ? [pantalla, h('div', { class: 'gb-lado' }, N)] : N)); if (vivo.srcObject && vivo.isConnected) vivo.play?.().catch(() => {});   // moverlo en la página lo pausa
   }
   pinta();
   return { nodo: caja, ocupada: () => ['grabando', 'pidiendo', 'subiendo'].includes(st), deja: () => { clearInterval(tic); G?.suelta(); G = null; vivo.srcObject = null; if (st !== 'subiendo') { bota(); st = 'lista'; pinta(); } } };
