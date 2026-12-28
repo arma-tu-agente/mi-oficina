@@ -8,7 +8,7 @@
 // Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { red } from './candado.mjs';
+import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { ipDe } from './candado.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
 import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs'; import * as DE from './decisiones.mjs';
 import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import * as ES from './estados.mjs'; import { MAX_MOTIVO } from './enlinea.mjs';
@@ -32,7 +32,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
   if (publico && req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
   // de qué red viene: una IPv6 cuenta por su /64 (red, en candado.mjs), así rotar direcciones dentro de la misma red no multiplica los intentos
-  const ip = publico ? red(String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() ?? 'sin')) : 'local';
+  const ip = publico ? ipDe(req) : 'local';
   const origenOk = (hace) => { const o = req.headers.origin, mio = publico ? o === `https://${PUBLICO}` : LOCALES.has(o); if (hace === 'agente') return !o || mio; const s = req.headers['sec-fetch-site']; return mio && (!s || s === 'same-origin'); };
   const no = (codigo, error, extra) => manda(res, codigo, { error }, undefined, extra), irse = (a, galleta) => manda(res, 303, '', HTML, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM });
   if (!V.pasa(`ip:${ip}`, publico ? 600 : 6000, 60000)) return no(429, 'Muchos pedidos. Espera un momento.', { 'Retry-After': '30' });

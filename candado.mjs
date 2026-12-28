@@ -1,6 +1,6 @@
 // El candado de «Mi oficina» para la dirección pública (OFICINA_PUBLICO). Sin clave creada, la dirección pública no muestra nada.
 // La clave la crea el dueño con un enlace de un solo uso (OFICINA_PUBLICO=tu.dominio node candado.mjs enlace). Acá solo se guarda su huella (scrypt), nunca la clave.
-import crypto from 'node:crypto'; import fs from 'node:fs'; import net from 'node:net'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { PUBLICO, CANDADO, DUENO } from './ajustes.mjs';
+import crypto from 'node:crypto'; import fs from 'node:fs'; import net from 'node:net'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { PUBLICO, CANDADO, DUENO, TUNEL } from './ajustes.mjs';
 export { PUBLICO };
 const DIR = CANDADO, F = (n) => path.join(DIR, `${n}.json`), DIA = 864e5, GALLETA = '__Host-oficina';
 const lee = (n) => { try { return JSON.parse(fs.readFileSync(F(n), 'utf8')); } catch { return null; } };
@@ -15,6 +15,9 @@ export function red(ip) {
   const grupos = (t) => (t ? t.split(':').flatMap((g) => (g.includes('.') ? ['0', '0'] : [g])) : []), [a, b = null] = s.split('::'), A = grupos(a), B = grupos(b), H = b === null ? A : [...A, ...Array(Math.max(0, 8 - A.length - B.length)).fill('0'), ...B];
   return `${H.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
 }
+// De qué dirección viene lo que llega por el túnel. Cloudflare la pone en cf-connecting-ip y pisa la que mande el visitante. Cualquier otro túnel o proxy (Tailscale, Caddy, nginx)
+// deja pasar esa cabecera tal como la mandó quien llama: con ellos vale solo la última dirección de x-forwarded-for, la que anota el túnel. Si no, rotando una cabecera inventada se saltaría el tope de intentos.
+export const ipDe = (req) => { const x = String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim(); return red((TUNEL === 'cloudflare' ? req.headers['cf-connecting-ip'] : null) ?? x); };
 // scrypt cuesta memoria y tiempo: a lo más 2 a la vez y 30 esperando. Si se llena, se rechaza al tiro con { lleno } (y no cuenta como intento). Lo usa también equipo.mjs.
 // primero: quien viene de un aparato o una dirección que ya entró bien pasa adelante, con su propia fila de 10: un montón de intentos ajenos no lo deja sin turno.
 const turnos = { andando: 0, cola: [], antes: [] };

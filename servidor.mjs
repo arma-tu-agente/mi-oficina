@@ -7,7 +7,7 @@ import { estado, tapado, RUTAS } from './datos.mjs';
 import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
 import { subir } from './subidas.mjs'; import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
 import { conPiezas, rutaPiezas, destino } from './piezas.mjs';
-import { sesion, entra, crea, cierra, frenado, red, aparatoDe, pEntrar, pCrear } from './candado.mjs';
+import { sesion, entra, crea, cierra, frenado, ipDe, aparatoDe, pEntrar, pCrear } from './candado.mjs';
 import { llamada, transcribe as oye } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
@@ -115,7 +115,7 @@ const FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].repl
 const LIBRES = new Set(['/candado.css', '/candado.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
 // Lo que llega de internet. Devuelve true si ya respondió; false si hay sesión y puede seguir.
 async function puerta(req, res, ruta) {
-  const ip = red(req.headers['cf-connecting-ip'] ?? 'sin'), ap = aparatoDe(req), html = 'text/html; charset=utf-8', irse = (a, galleta) => { manda(res, 303, '', html, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM }); return true; };
+  const ip = ipDe(req), ap = aparatoDe(req), html = 'text/html; charset=utf-8', irse = (a, galleta) => { manda(res, 303, '', html, { Location: a, ...(galleta ? { 'Set-Cookie': galleta } : {}), ...FORM }); return true; };
   if (LIBRES.has(ruta) && req.method === 'GET') return false;
   const s = sesion(req);
   if (req.method === 'POST' && ['/entrar', '/crear-clave', '/salir'].includes(ruta)) {
@@ -159,7 +159,7 @@ http.createServer(async (req, res) => {
     // la oficina de equipo tiene su propia puerta y su propia lista de rutas: nadie entra sin identificarse, tampoco desde este computador
     if (modo() === 'roto') return manda(res, 503, { error: ROTO }, undefined, { 'Retry-After': '60' });   // sin cuentas legibles, la oficina de equipo no se abre como si fuera de una sola persona
     if (esEquipo()) { if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); } return await rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta, transcribe }); }
-    if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); if (await puerta(req, res, ruta)) return; }
+    if (req.publico) { res.setHeader('Strict-Transport-Security', 'max-age=31536000'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); if (req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' }); if (await puerta(req, res, ruta)) return; }
     if (ruta === '/api/estado' && req.method === 'GET') { const e = await lee(); return manda(res, 200, u.searchParams.get('grabar') === '1' ? tapado(e) : e); }
     if (ruta === '/api/decidir') return req.method === 'POST' ? await decidir(req, res) : manda(res, 405, { error: 'Solo POST' });
     if (ruta === '/api/mensajes') return await mensajes(req, res, u);

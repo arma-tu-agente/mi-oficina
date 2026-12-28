@@ -4,7 +4,8 @@
 //   OFICINA_DATOS      la carpeta donde la oficina guarda lo suyo: chat, decisiones, metas, paneles, llamadas (por defecto ./datos-ejemplo/oficina)
 //   OFICINA_FUENTES    la carpeta que leen las pantallas: calendario, registro del día, tablero de reels, ideas… (por defecto ./datos-ejemplo/fuentes)
 //   OFICINA_PUERTO     el puerto local (3064)
-//   OFICINA_PUBLICO    el dominio por el que llega desde internet, si la expones con un túnel (vacío: solo este computador)
+//   OFICINA_PUBLICO    el nombre por el que llega desde internet, si la expones con un túnel: oficina.tuempresa.cl, sin https:// (vacío: solo este computador). Paso a paso en TUNEL.md
+//   OFICINA_TUNEL      qué hay delante cuando sale a internet: «cloudflare» (por defecto) u «otro» (Tailscale, Caddy, nginx…). Un nombre .ts.net ya cuenta como «otro». De eso depende qué cabecera dice de dónde viene cada pedido, para el tope de intentos
 //   OFICINA_DOMINIO_UI el dominio donde viven las pantallas propias de tus agentes (vacío: no se aceptan)
 //   OFICINA_CANDADO    dónde se guarda la huella de la clave y las sesiones (por defecto <OFICINA_DATOS>/candado)
 //   OFICINA_SUBIDAS    dónde quedan los archivos que subes (por defecto <OFICINA_DATOS>/subidas)
@@ -19,7 +20,8 @@ export const EJEMPLO = path.join(AQUI, 'datos-ejemplo');
 export const DATOS = ruta(process.env.OFICINA_DATOS, path.join(EJEMPLO, 'oficina'));
 export const FUENTES = ruta(process.env.OFICINA_FUENTES, path.join(EJEMPLO, 'fuentes'));
 export const PUERTO = Number(process.env.OFICINA_PUERTO ?? process.env.PORT ?? 3064);
-export const PUBLICO = (process.env.OFICINA_PUBLICO || '').trim().toLowerCase();
+export const PUBLICO = (process.env.OFICINA_PUBLICO || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');   // va solo el nombre; si alguien pega la dirección entera, se le saca el https:// y lo que siga
+export const TUNEL = (process.env.OFICINA_TUNEL || '').trim().toLowerCase() === 'otro' || PUBLICO.endsWith('.ts.net') ? 'otro' : 'cloudflare';
 export const DOMINIO_UI = (process.env.OFICINA_DOMINIO_UI || '').trim().toLowerCase();
 export const CANDADO = ruta(process.env.OFICINA_CANDADO, path.join(DATOS, 'candado'));
 export const SUBIDAS = ruta(process.env.OFICINA_SUBIDAS, path.join(DATOS, 'subidas'));
