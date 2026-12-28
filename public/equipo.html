@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1630">
+<meta name="robots" content="noindex">
+<title>Mi oficina</title>
+<link rel="icon" type="image/png" href="/arte/retrato-agente.png">
+<link rel="preload" href="/fuentes/Nunito.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/oficina.css">
+<link rel="stylesheet" href="/panel.css">
+<link rel="stylesheet" href="/movil.css">
+<link rel="stylesheet" href="/metas.css">
+<link rel="stylesheet" href="/iso.css">
+<link rel="stylesheet" href="/equipo.css">
+</head>
+<body class="de-equipo">
+<header id="barra">
+  <a class="marca" href="#oficina" aria-label="Mi oficina, ir a la Oficina">MI <b>OFICINA</b></a>
+  <nav id="nav" aria-label="Pantallas"></nav>
+  <div class="mandos"><button type="button" id="btn-yo" aria-haspopup="dialog"></button></div>
+</header>
+<main id="pantalla" tabindex="-1"><p class="cargando">Abriendo la oficina…</p></main>
+<div id="modulo" hidden></div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script type="module" src="/equipo.js"></script>
+</body>
+</html>

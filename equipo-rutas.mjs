@@ -2,13 +2,13 @@
 // Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
-//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/panel… · /api/personaje · /api/salir
+//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/panel… · /api/salir
 //   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · panel · sala · agentes        (alta: con el código, sin credencial)
-//   Los dos:             /api/sala · /api/avatar · /api/metas · /api/empresa
+//   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs';
 import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
-import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
+import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import { ASIENTOS, LLEGADA } from './public/iso-mapa.js';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
 const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json');
@@ -114,6 +114,14 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     const r = E.ponEmpresa(d.texto); if (r.error) return no(400, r.error); E.registra('empresa', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true });
   }
 
+  // su personaje en el mapa: cada quien cambia solo el suyo (la persona desde la página, o su agente). No hay forma de nombrar a otra persona.
+  if (ruta === '/api/personaje') {
+    const ver = () => ({ de: yo.persona.nombre, personaje: completo(E.publica(E.activa(pid)).personaje), partes: Object.entries(PARTES).map(([id, x]) => ({ id, nombre: x.nombre, opciones: opciones(id), ...(x.cuando ? { cuando: x.cuando } : {}) })) });
+    if (metodo === 'GET') return manda(res, 200, ver());
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['cambios'], 2048); if (!d || !ritmo('admin', 30, 60000)) return;
+    const r = E.ponPersonaje(pid, d.cambios); if (r.error) return no(400, r.error); E.registra('personaje', { quien: pid, ...(aid ? { agente: aid } : {}) }); V.avisaPersona(pid); return manda(res, 200, { ok: true, cambios: r.cambios, ...ver() });
+  }
+
   // ---------- los agentes
   if (ruta.startsWith('/api/agente/')) {
     if (!esAgente) return no(403, 'Esto es para un agente, con su credencial.');
@@ -169,7 +177,6 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, hola());
   if (ruta === '/api/vivo' && metodo === 'GET') return V.abre(req, res, { persona: yo.persona, h: yo.h }, { ...SEGURO }, hola);
   if (ruta === '/api/salir' && metodo === 'POST') { const d = await recibe([]); if (!d) return; const g = E.cierra(yo.h, publico); V.corta(pid, yo.h); return manda(res, 200, { ok: true }, undefined, { 'Set-Cookie': g }); }
-  if (ruta === '/api/personaje' && metodo === 'POST') { const d = await recibe(['personaje']); if (!d || !ritmo('admin', 30, 60000)) return; const r = E.ponPersonaje(pid, d.personaje); if (r.error) return no(400, r.error); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
 
   // el equipo: todos ven quiénes son; solo quien lidera invita, quita y cambia roles
   if (ruta === '/api/equipo' && metodo === 'GET') return manda(res, 200, { personas: E.lista().map((p) => (lider ? p : { ...p, invitacion: undefined })) });

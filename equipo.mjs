@@ -9,11 +9,11 @@
 // Mientras no exista personas.json, la oficina es de una sola persona y nada de esto se usa.
 // Comandos del líder, en el computador de la oficina:   node equipo.mjs   (sin argumentos muestra el uso)
 import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { DATOS, PUBLICO, PUERTO } from './ajustes.mjs'; import { SALAS, ESTADOS } from './public/iso-mapa.js';
+import { DATOS, PUBLICO, PUERTO } from './ajustes.mjs'; import { revisa, limpia, DE_PARTIDA } from './public/personaje.js'; import { SALAS, ESTADOS } from './public/iso-mapa.js';
 
 export const DIR = path.join(DATOS, 'equipo'), PERSONAS = path.join(DATOS, 'personas');
 const F = (n) => path.join(DIR, n), DIA = 864e5, HORA = 36e5;
-export const ROLES = ['lider', 'equipo'], PERSONAJES = 8, TOPE = { personas: 40, agentes: 6, nombre: 40, oficina: 40, sala: 16, estado: 24, empresa: 32768 };
+export const ROLES = ['lider', 'equipo'], TOPE = { personas: 40, agentes: 6, nombre: 40, oficina: 40, sala: 16, estado: 24, empresa: 32768 };
 export const esUsuario = (x) => typeof x === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(x);
 const RESERVADOS = new Set(['dueno', 'agente', 'local', 'todos', 'sin', 'equipo', 'oficina', 'admin', 'lider']);
 const sello = () => new Date().toISOString();
@@ -50,7 +50,8 @@ export const personas = () => base()?.personas ?? [];
 export const persona = (id) => personas().find((p) => p.id === id) ?? null;
 export const activa = (id) => { const p = persona(id); return p?.estado === 'activa' ? p : null; };
 // lo que los demás pueden saber de alguien
-export const publica = (p) => ({ id: p.id, nombre: p.nombre, rol: p.rol, personaje: p.personaje ?? 0 });
+const personajeDe = (p) => limpia(Number.isInteger(p.personaje) ? DE_PARTIDA[p.personaje] : p.personaje);
+export const publica = (p) => ({ id: p.id, nombre: p.nombre, rol: p.rol, personaje: personajeDe(p) });
 const lideres = (L) => L.filter((p) => p.rol === 'lider' && p.estado !== 'quitada');
 function usuarioPara(nombre, L) {
   const s = limpio(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(' ').map((x) => x.replace(/[^a-z0-9]/g, '')).filter(Boolean);
@@ -104,7 +105,7 @@ export function invitar({ nombre, usuario = null, rol = 'equipo', horas = 72, po
     if (b.personas.filter((p) => p.estado !== 'quitada').length >= TOPE.personas) return { error: `La oficina llega hasta ${TOPE.personas} personas.` };
     id = usuario ?? usuarioPara(n, b.personas); if (!esUsuario(id) || RESERVADOS.has(id)) return { error: 'El usuario va en minúsculas, sin espacios: 2 a 24 letras, números o guiones.' };
     if (b.personas.some((p) => p.id === id)) return { error: `Ya hay alguien con el usuario «${id}».` };   // tampoco se reusa el de alguien que se fue: su carpeta sigue ahí
-    const usados = new Set(b.personas.filter((p) => p.estado !== 'quitada').map((p) => p.personaje)); let pj = 0; while (usados.has(pj) && pj < PERSONAJES - 1) pj++;
+    const pj = DE_PARTIDA[b.personas.length % DE_PARTIDA.length];   // cada persona parte con un personaje distinto; después lo cambia a su gusto
     b.personas.push({ id, nombre: n, rol, estado: 'invitada', clave: null, personaje: pj, creada: sello() });
   });
   if (r.error) return r; registra('invitar', { por, sobre: id, rol }); return { persona: publica(persona(id)), ...invitacion(id, horas) };
@@ -181,7 +182,8 @@ export function cambiaRol(id, rol, por = 'líder') {
   });
   if (!r.error) registra('rol', { por, sobre: id, rol }); return r.error ? r : { ok: true };
 }
-export function ponPersonaje(id, n) { if (!Number.isInteger(n) || n < 0 || n >= PERSONAJES) return { error: 'Ese personaje no existe.' }; return cambia((b) => { const p = b.personas.find((x) => x.id === id); if (!p) return { error: 'No está.' }; p.personaje = n; }); }
+// cómo se ve en el mapa: cada persona cambia solo el suyo (ella desde la página, o su agente). textos: ['polera=verde', …]
+export function ponPersonaje(id, textos) { const r = revisa(textos); if (r.error) return r; let nuevo = null; const x = cambia((b) => { const p = b.personas.find((y) => y.id === id); if (!p) return { error: 'No está.' }; p.personaje = nuevo = limpia({ ...personajeDe(p), ...r.cambios }); }); return x?.error ? x : { personaje: nuevo, cambios: r.cambios }; }
 // lo que ve quien lidera: además, si la invitación sigue viva
 export function lista() { const I = lee('invitaciones.json', []) ?? []; return personas().filter((p) => p.estado !== 'quitada').map((p) => ({ ...publica(p), estado: p.estado, invitacion: I.find((i) => i.persona === p.id && i.vence > Date.now())?.vence ?? null })); }
 
@@ -234,10 +236,11 @@ export function iniciar({ nombre, lider, usuario = null, horas = 72 }) {
   const po = path.join(DATOS, 'paneles'), pd = path.join(mia, 'paneles'); if (fs.existsSync(po) && !fs.existsSync(pd)) { fs.cpSync(po, pd, { recursive: true }); trajo.push('paneles'); }
   // los agentes que ya estaban anotados quedan como suyos, sin credencial: se conectan de nuevo con un código y su conversación sigue
   let viejos = []; try { viejos = JSON.parse(fs.readFileSync(path.join(DATOS, 'agentes.json'), 'utf8')).agentes ?? []; } catch {}
+  let suyo = {}; try { suyo = limpia(JSON.parse(fs.readFileSync(path.join(DATOS, 'personaje.json'), 'utf8'))); } catch {}   // su personaje de antes se conserva
   const A = viejos.filter((a) => a && esAgenteId(a.id) && typeof a.nombre === 'string').slice(0, TOPE.agentes - 1).map((a) => ({ persona: id, id: a.id, nombre: limpio(a.nombre).slice(0, 24), de: limpio(a.de ?? '').slice(0, 40), h: null, creada: sello() }));
   if (trajo.includes('mensajes.jsonl') && !A.some((a) => a.id === 'marca')) A.unshift({ persona: id, id: 'marca', nombre: 'Tu agente', de: 'El de siempre', h: null, creada: sello() });
   guarda('agentes.json', A); guarda('sesiones.json', []); guarda('invitaciones.json', []);
-  guarda('personas.json', { version: 1, oficina: { nombre: n, salas: {} }, personas: [{ id, nombre: l, rol: 'lider', estado: 'invitada', clave: null, personaje: 0, creada: sello() }] });
+  guarda('personas.json', { version: 1, oficina: { nombre: n, salas: {} }, personas: [{ id, nombre: l, rol: 'lider', estado: 'invitada', clave: null, personaje: suyo, creada: sello() }] });
   visto = { t: 0, si: false }; registra('iniciar', { quien: id });
   return { usuario: id, trajo, agentes: A.map((a) => a.id), ...invitacion(id, horas) };
 }

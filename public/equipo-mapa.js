@@ -1,10 +1,11 @@
 // Oficina de equipo · el mapa con todas las personas y sus agentes, y el chat común. Es la versión de varias personas de iso.js:
 // el mismo dibujo (iso-cuadro.js) y los mismos datos (iso-mapa.js), pero quién está, dónde y qué se escribió lo dice el servidor en vivo (GET /api/vivo, en equipo.js).
 // Tu avatar lo mueves tú (flechas, WASD, tocar una casilla, una sala o un asiento) y se guarda con POST /api/avatar; los demás caminan cuando el servidor avisa.
-// Cada agente conectado va al lado del avatar de su persona. Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
+// Cada agente conectado va al lado del avatar de su persona; si ella no está en línea y él sigue escuchando, trabaja sentado en su escritorio del Equipo.
+// Un asiento lo ocupa una sola persona: lo valida el servidor (409) y acá se avisa.
 // Todo texto que viene del servidor entra con textContent.
 import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js'; import { colorDe } from './personaje.js';
-import { SALAS, LIBRES, ESTADOS, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
+import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, ASIENTOS, ASIENTO_DE, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
 const OX = 124, OY = 92, VEL = 3.2, TRAJES = ['marca', 'sesion', 'conector', 'archivero', 'productor', 'contador'], AL_LADO = [[1, 0.5], [-0.5, 1], [1, -0.5], [-1, 0.5], [0.5, 1.5], [-1, -0.5], [0, 1.5], [1.5, 0], [-1.5, 0], [0, -1.5]];
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };
@@ -40,7 +41,8 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function gente() {
     const L = [];
     for (const a of G.values()) if (seVe(a)) L.push(a.asiento ? { ...a.asiento, id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje } : { id: `p:${a.id}`, cual: 'dueno', personaje: a.f.personaje, x: a.x, y: a.y, paso: a.ruta.length ? a.paso : 0, espejo: a.espejo, saluda: !a.ruta.length && !a.mano && salaEn(a.x, a.y)?.id === 'lobby' && a.id === yo.id, mano: a.mano });
-    for (const r of R.values()) if (r.ve) L.push({ id: `a:${r.k}`, cual: 'robot', traje: r.traje, x: r.x, y: r.y, pose: 'parado', ojos: r.escucha ? 'abiertos' : 'dormido' });
+    for (const r of R.values()) { if (!r.ve) continue; const p = { id: `a:${r.k}`, cual: 'robot', traje: r.traje, ojos: r.escucha ? 'abiertos' : 'dormido', apagado: !r.escucha };
+      if (r.solo) { const d = PUESTOS[r.n] ?? null, [x, y] = SITIOS[Math.max(0, r.n - PUESTOS.length) % SITIOS.length]; L.push(d ? { ...p, ...d } : { ...p, x, y, pose: 'parado' }); } else L.push({ ...p, x: r.x, y: r.y, pose: 'parado' }); }
     return L;
   }
   function cuadro() {
@@ -55,7 +57,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   function rehace() {
     for (const el of [...placas.values(), ...botones.values()]) el.remove(); placas.clear(); botones.clear();
     for (const r of R.values()) { if (!r.ve) continue; const mio = r.pid === yo.id, de = G.get(r.pid)?.f.nombre ?? '';
-      const b = h('button', { type: 'button', class: `iso-agente${r.escucha ? '' : ' duerme'}`, 'aria-label': `${r.nombre}, agente de ${mio ? 'ti' : de}. ${r.escucha ? 'Escuchando' : 'No está escuchando'}`, title: `${r.nombre} · agente de ${mio ? 'ti' : de}`, onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null, r.nombre)); botones.set(r.k, b); capa.append(b); }
+      const b = h('button', { type: 'button', class: `iso-agente${r.solo && r.n < PUESTOS.length ? ' sentado' : ''}${r.escucha ? '' : ' duerme'}`, 'aria-label': `${r.nombre}, agente de ${mio ? 'ti' : de}. ${r.escucha ? 'Escuchando' : 'No está escuchando'}`, title: `${r.nombre} · agente de ${mio ? 'ti' : de}`, onclick: () => (mio ? alAgente(r.aid) : avisa(`${r.nombre} es el agente de ${de}. Solo ${corto(de)} conversa con él.`)) }, h('span', null, r.nombre, !r.escucha && h('i', { 'aria-hidden': 'true' }, 'zzz'))); botones.set(r.k, b); capa.append(b); }
     for (const a of G.values()) { if (!seVe(a)) continue; const el = h('div', { class: `iso-placa eq-placa${a.id === yo.id ? ' yo' : ''}`, 'aria-hidden': 'true' }, h('b', null, a.id === yo.id ? 'Tú' : corto(a.f.nombre)), h('span', null)); placas.set(a.id, el); capa.append(el); }
   }
   const ocupados = () => { const o = new Map(); for (const a of G.values()) { if (a.id === yo.id || !a.f.enLinea) continue; const id = a.asiento?.id ?? a.voy?.id ?? a.f.avatar.asiento; if (id) o.set(id, a.f.nombre); } return o; };
@@ -151,15 +153,16 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
   }
   function siguen(a, brusco = false) {
     const tomados = new Set([...R.values()].filter((r) => r.pid !== a.id && r.meta).map((r) => r.meta.join())); let k = 0;
-    for (const r of R.values()) { if (r.pid !== a.id) continue; const c = sitio(a, k++, tomados); tomados.add(c.join()); r.meta = c;
+    for (const r of R.values()) { if (r.pid !== a.id) continue; if (r.solo) { r.ruta = []; r.puesto = false; continue; } const c = sitio(a, k++, tomados); tomados.add(c.join()); r.meta = c;
       const [x, y] = centro(...c); if (Math.hypot(x - r.x, y - r.y) < 0.05) continue; const ruta = !brusco && !quieto && activo() && r.ve && r.puesto ? camino(libre, celdaDe(r.x, r.y), c) : null;
       if (ruta && ruta.length < 60) { r.ruta = ruta; anda(); } else { r.ruta = []; r.x = x; r.y = y; } r.puesto = true; }
   }
   function agentesDe(a) {
-    const antes = [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.escucha}:${r.nombre}`).join('|'), L = (a.f.agentes ?? []).slice(0, 3), ids = new Set(L.map((x) => `${a.id}:${x.id}`));
+    const foto = () => [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.solo}:${r.n}:${r.escucha}:${r.nombre}`).join('|'), antes = foto(), L = (a.f.agentes ?? []).slice(0, 3), ids = new Set(L.map((x) => `${a.id}:${x.id}`));
     for (const k of [...R.keys()]) if (k.startsWith(`${a.id}:`) && !ids.has(k)) R.delete(k);
-    L.forEach((x, i) => { const k = `${a.id}:${x.id}`, r = R.get(k) ?? { k, pid: a.id, aid: x.id, x: a.x, y: a.y, ruta: [], puesto: false, traje: TRAJES[(a.f.personaje + i * 3) % TRAJES.length] }; r.nombre = x.nombre; r.escucha = x.escucha; r.ve = x.escucha || seVe(a); R.set(k, r); });
-    return antes !== [...R.values()].filter((r) => r.pid === a.id).map((r) => `${r.k}:${r.ve}:${r.escucha}:${r.nombre}`).join('|');
+    L.forEach((x, i) => { const k = `${a.id}:${x.id}`, r = R.get(k) ?? { k, pid: a.id, aid: x.id, x: a.x, y: a.y, ruta: [], puesto: false, traje: TRAJES[([...k].reduce((n, c) => n + c.charCodeAt(0), 0)) % TRAJES.length] }; r.nombre = x.nombre; r.escucha = x.escucha; r.ve = x.escucha || seVe(a); r.solo = !seVe(a); R.set(k, r); });
+    let n = 0; for (const q of G.values()) for (const x of (q.f.agentes ?? []).slice(0, 3)) { const r = R.get(`${q.id}:${x.id}`); if (r) r.n = n++; }   // su escritorio: el orden de las personas y de sus agentes, siempre el mismo
+    return antes !== foto();
   }
 
   // ---------- lo que dice el servidor de cada persona
@@ -173,7 +176,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       else if (q) { if (a.asiento !== q) sienta(a, q.id, false); }
       else if (a.asiento || Math.hypot(v.x - a.x, v.y - a.y) > 0.3) irA(a, celdaDe(v.x, v.y), false);
     }
-    const cambio = agentesDe(a) || nuevo || estaba !== f.enLinea || antes?.nombre !== f.nombre; siguen(a, brusco); return cambio;
+    const cambio = agentesDe(a) || nuevo || estaba !== f.enLinea || antes?.nombre !== f.nombre || JSON.stringify(antes?.personaje) !== JSON.stringify(f.personaje); siguen(a, brusco); return cambio;
   }
   function hola(d) {
     oficina = d.oficina; const ids = new Set(d.personas.map((p) => p.id)); for (const id of [...G.keys()]) if (!ids.has(id)) quita(id);
@@ -245,7 +248,7 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
     }
     function linea() {
       const L = [...G.values()].map((a) => a.f).filter((f) => f.enLinea).sort((a, b) => (a.id === yo.id ? -1 : b.id === yo.id ? 1 : a.nombre.localeCompare(b.nombre))), ag = [...R.values()].filter((r) => r.escucha);
-      const firma = `${L.map((f) => f.id).join()}|${ag.map((r) => r.k).join()}`; if (enLinea.dataset.firma === firma) return; enLinea.dataset.firma = firma;
+      const firma = `${L.map((f) => f.id + colorDe(f.personaje)).join()}|${ag.map((r) => r.k).join()}`; if (enLinea.dataset.firma === firma) return; enLinea.dataset.firma = firma;
       enLinea.replaceChildren(h('span', null, 'En línea'), ...L.slice(0, 10).map((f) => h('span', { class: 'iso-en', title: f.id === yo.id ? `${f.nombre} (tú)` : f.nombre }, inicial(f.nombre, f.personaje), h('span', { class: 'eq-nom' }, f.id === yo.id ? 'Tú' : corto(f.nombre)))),
         ag.length ? h('span', { class: 'eq-ag', title: ag.map((r) => `${r.nombre} · de ${G.get(r.pid)?.f.nombre ?? ''}`).join('\n') }, `+ ${ag.length} ${ag.length === 1 ? 'agente' : 'agentes'}`) : null);
     }

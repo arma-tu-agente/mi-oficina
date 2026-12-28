@@ -1,7 +1,7 @@
 // Tu agente conectado a la oficina por su dirección: los mismos comandos de chat.mjs, desde tu computador, sin compartir archivos con la oficina.
 // Es un solo archivo, sin dependencias: va también copiado en mi-agente (Docs/sistema/oficina.mjs). chat.mjs lo usa cuando hay una credencial.
 //   conectar <id> "<Nombre>" ["de qué se ocupa"] --oficina <dirección> --codigo <código>     una vez: cambia el código de la pestaña Agente por tu credencial
-//   esperar [--sala]  ·  responder [--firma X]  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
+//   esperar [--sala]  ·  responder [--firma X]  ·  panel [--ver]  ·  meta [--ver]  ·  avatar <sala> [--motivo "…"] | --ver  ·  personaje --ver | <parte>=<valor> …  ·  sala  ·  agentes  ·  empresa  ·  yo  ·  desconectar
 // La credencial queda en .oficina/<id>.json (carpeta 700, archivo 600), en la carpeta desde donde corres el comando; otra ruta: OFICINA_CREDENCIAL.
 // Nunca va a git: si la carpeta es un repo y .oficina/ no está en .gitignore, «conectar» no la guarda. En la oficina solo queda su huella.
 // Solo HTTPS, salvo que la oficina esté en este mismo computador (127.0.0.1).
@@ -87,6 +87,7 @@ export async function corre(argv) {
   ${YO} panel < panel.json  ·  ${YO} panel --ver
   ${YO} meta < metas.json   ·  ${YO} meta --ver          (publicar: solo si tu persona lidera la oficina)
   ${YO} avatar <sala> [--motivo "texto"]  ·  ${YO} avatar --ver
+  ${YO} personaje --ver  ·  ${YO} personaje <parte>=<valor> …      cómo se ve tu persona en el mapa (solo la tuya)
   echo "texto" | ${YO} sala          escribe en el chat común   ·   ${YO} esperar --sala
   ${YO} empresa                      lo común de la empresa, escrito por quien lidera
   ${YO} agentes  ·  ${YO} yo  ·  ${YO} desconectar
@@ -114,6 +115,12 @@ Con más de un agente en esta carpeta: --agente <id>.`;
   if (orden === 'agentes' && !resto.length) { const y = await uno(() => pide(c, '/api/agente/agentes')); for (const a of y.agentes) console.log(`${a.id.padEnd(14)} ${a.nombre.padEnd(24)} ${a.escucha ? 'escuchando' : !a.conectado ? 'sin conectar' : a.ultima ? `última vez ${a.ultima.slice(0, 16).replace('T', ' ')}` : 'todavía no escucha'}${a.yo ? '   ← este' : ''}`); return; }
   if (orden === 'desconectar' && !resto.length) { for (const f of [archivoDe(c.agente.id), estadoDe(c)]) fs.rmSync(f, { force: true }); return console.log(`Listo: borré la credencial de «${nombre}» de esta carpeta. Para que deje de servir también en la oficina, anúlala en la pestaña Agente.`); }
 
+  if (orden === 'personaje') {
+    const lista = (y) => y.partes.map((p) => `  ${p.id.padEnd(10)} ${String(y.personaje[p.id]).padEnd(10)} opciones: ${p.opciones.join(', ')}${p.cuando ? ` · ${p.cuando}` : ''}`).join('\n');
+    if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/personaje')); return console.log(`Así se ve ${y.de} hoy, y lo que se puede cambiar (${YO} personaje <parte>=<valor> …):\n${lista(y)}\n«original» devuelve una parte a como venía.`); }
+    if (!resto.length || resto.some((x) => x.startsWith('--'))) fin(USO);
+    const y = await uno(() => pide(c, '/api/personaje', { metodo: 'POST', cuerpo: { cambios: resto } })); return console.log(`Listo: ${Object.entries(y.cambios).map(([p, v]) => `${p} ${v}`).join(', ')}. El equipo lo ve en la oficina al tiro, sin recargar.`);
+  }
   if (orden === 'avatar') {
     if (bandera('ver')) { if (resto.length) fin(USO); const y = await uno(() => pide(c, '/api/avatar')), o = (await uno(() => pide(c, '/api/agente/yo'))).oficina.salas[y.avatar.sala]; return console.log(`${dueno}: ${o.nombre} · ${o.estado}${y.avatar.motivo ? ` · «${y.avatar.motivo}»` : ''}${y.enLinea ? '' : ' · ahora no tiene la oficina abierta'}\n${y.avatar.cuando ? `Lo movió ${y.avatar.por === 'agente' ? 'su agente' : dueno} a las ${hhmm(y.avatar.cuando)} (${y.avatar.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`); }
     const motivo = opcion('motivo') ?? ''; if (resto.length !== 1) fin(USO);

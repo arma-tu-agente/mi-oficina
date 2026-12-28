@@ -92,6 +92,18 @@ describe('chat privado, cards y respuestas', () => {
 });
 
 describe('hacerse pasar por otro', () => {
+  test('cada persona cambia solo su personaje: ni otra persona, ni el agente de otra, ni quien lidera', async () => {
+    const de = async (n, id) => (await n.get('/api/yo')).json.personas.find((p) => p.id === id).personaje, antes = await de(marta, 'ana');
+    for (const n of [beto, marta]) for (const cuerpo of [{ cambios: ['polera=rojo'], persona: 'ana' }, { cambios: ['polera=rojo'], id: 'ana' }, { persona: 'ana', personaje: { polera: 'rojo' } }]) assert.equal((await n.post('/api/personaje', cuerpo)).status, 400);
+    assert.equal((await agBeto.post('/api/personaje?persona=ana', { cambios: ['polera=rojo'] })).status, 200, 'el «persona» de la dirección no cuenta: cambia el de Beto');
+    assert.equal((await marta.post('/api/personaje?persona=ana&id=ana', { cambios: ['pelo=rosa'] })).status, 200);
+    assert.deepEqual(await de(marta, 'ana'), antes, 'el de Ana no se movió'); assert.equal((await de(ana, 'beto')).polera, 'rojo'); assert.equal((await de(ana, 'marta')).pelo, 'rosa');
+    // lo suyo sí: ella desde la página y su agente con su credencial; un valor que no existe no cambia nada
+    assert.equal((await ana.post('/api/personaje', { cambios: ['Polera=Verde', 'lentes=sí'] })).status, 200); assert.equal((await agAna.post('/api/personaje', { cambios: ['audifonos=celeste'] })).status, 200);
+    assert.equal((await ana.post('/api/personaje', { cambios: ['polera=<script>'] })).status, 400); assert.equal((await ana.post('/api/personaje', { cambios: 'polera=azul' })).status, 400); assert.equal((await ana.post('/api/personaje', { cambios: ['__proto__=x'] })).status, 400);
+    const p = await de(beto, 'ana'); assert.equal(p.polera, 'verde'); assert.equal(p.lentes, 'si'); assert.equal(p.audifonos, 'celeste'); assert.equal((await agAna.get('/api/personaje')).json.personaje.polera, 'verde');
+    assert.equal((await navegador(o).post('/api/personaje', { cambios: ['polera=azul'] })).status, 401);
+  });
   test('en el chat común la firma la pone el servidor', async () => {
     assert.equal((await agBeto.post('/api/sala', { id: uuid(), texto: 'hola', quien: 'coordina', persona: 'marta', firma: 'Marta Ficticia', de: 'persona' })).status, 400);
     const r = await agBeto.post('/api/sala', { id: uuid(), texto: 'Hola a todos' }); assert.equal(r.status, 200); assert.equal(r.json.mensaje.persona, beto.usuario); assert.equal(r.json.mensaje.firma, 'Ayudante de Beto · de Beto Ficticio'); assert.equal(r.json.mensaje.de, 'agente');
@@ -143,7 +155,7 @@ describe('subir de equipo a líder', () => {
   test('alguien del equipo no administra', async () => {
     for (const [ruta, d] of [['/api/equipo/rol', { id: ana.usuario, rol: 'lider' }], ['/api/equipo/invitar', { nombre: 'Cómplice', rol: 'lider' }], ['/api/equipo/quitar', { id: 'marta' }], ['/api/equipo/reinvitar', { id: 'marta' }], ['/api/oficina', { nombre: 'Tomada' }], ['/api/empresa', { texto: 'mando yo' }], ['/api/metas', { metas: [{ id: 'a', tipo: 'proceso', titulo: 'A', n: 1, de: 2 }] }]]) assert.equal((await ana.post(ruta, d)).status, 403, ruta);
     assert.equal((await ana.get('/api/yo')).json.yo.rol, 'equipo'); assert.equal((await marta.get('/api/equipo')).json.personas.find((p) => p.id === 'marta').rol, 'lider');
-    assert.equal((await ana.post('/api/yo', { rol: 'lider' })).status, 404); assert.equal((await ana.post('/api/personaje', { personaje: 1, rol: 'lider' })).status, 400);
+    assert.equal((await ana.post('/api/yo', { rol: 'lider' })).status, 404); assert.equal((await ana.post('/api/personaje', { cambios: ['polera=verde'], rol: 'lider' })).status, 400);
   });
   test('los agentes no administran: ni el de alguien del equipo ni el de quien lidera', async () => {
     for (const ag of [agAna, agMarta]) for (const [ruta, d] of [['/api/equipo/rol', { id: ana.usuario, rol: 'lider' }], ['/api/equipo/invitar', { nombre: 'Cómplice' }], ['/api/equipo/quitar', { id: 'beto' }], ['/api/oficina', { nombre: 'Tomada' }], ['/api/empresa', { texto: 'mando yo' }], ['/api/agentes/codigo', {}]]) assert.equal((await ag.post(ruta, d)).status, 403, ruta);
@@ -174,7 +186,8 @@ describe('asientos y movimiento', () => {
 describe('rutas de archivos', () => {
   test('no se sale de public/', async () => {
     for (const r of ['/../equipo.mjs', '/..%2Fequipo.mjs', '/%2e%2e%2fequipo.mjs', '/..%2f..%2fdatos%2fequipo%2fpersonas.json', '/equipo/personas.json', '/.git/config', '/.env', '/arte/../../servidor.mjs', '/arte/%2e%2e/%2e%2e/servidor.mjs', '/fuentes/..%2F..%2Fpackage.json', '//etc/passwd', '/%00', '/equipo.js%00.png', '/..', '/%c0%ae%c0%ae/equipo.mjs', '/candado.css/../../equipo.mjs']) {
-      for (const quien of [ana, navegador(o)]) { const x = await quien.get(r); assert.ok([400, 404, 303].includes(x.status), `${r}: ${x.status}`); assert.ok(!/scrypt|"clave"|"sal"|ofa_/.test(x.texto), `${r} entrega algo que no debe`); }
+      for (const quien of [ana, navegador(o)]) { const x = await quien.get(r), portada = x.status === 200 && r === '/..' && x.texto.includes('<title>Mi oficina</title>');   // «/..» es «/»: la portada, y nada más
+        assert.ok([400, 404, 303].includes(x.status) || portada, `${r}: ${x.status}`); assert.ok(!/scrypt|"clave"|"sal"|ofa_|node:fs/.test(x.texto), `${r} entrega algo que no debe`); }
     }
     assert.equal((await ana.get('/equipo.js')).status, 200);
   });
