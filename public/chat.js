@@ -1,6 +1,6 @@
 // Chat · la conversación del dueño con su equipo. Los textos entran con textContent; lo único que se vuelve enlace es un https:// válido.
 // Se arma una sola vez y se actualiza por partes: rehacer la caja de texto le cerraría el teclado en el teléfono.
-import { creaBandeja, subePieza, suelta, verAdjunto } from './adjuntos.js';
+import { creaBandeja, subePieza, suelta, verAdjunto } from './adjuntos.js'; import { partes } from './enlaces.js';
 const MAX = 2000, CERCA = 5000, LEJOS = 30000, DORMIDA = 60000, PLAZO = 15000, SIN_LEER = 10 * 6e4, LINEAS = 5;
 const K0 = { borrador: 'mi-oficina-chat-borrador', salida: 'mi-oficina-chat-salida', leido: 'mi-oficina-chat-leido' };
 const memoria = { lee: (k, si) => { try { return JSON.parse(localStorage.getItem(k)) ?? si; } catch { return si; } }, pon: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -94,11 +94,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   new ResizeObserver(() => { alto = lista.clientHeight; if (pegado) alFinal(); }).observe(lista);
 
   // solo https, sin usuario ni clave adentro; la puntuación del final queda afuera del enlace
-  function conEnlaces(t) {
-    const out = []; let i = 0;
-    for (const m of t.matchAll(/https:\/\/[^\s<>"'«»“”]+/g)) { let u = m[0].replace(/[.,;:!?…]+$/, ''); while (u.endsWith(')') && u.split(')').length > u.split('(').length) u = u.slice(0, -1).replace(/[.,;:!?…]+$/, ''); let ok = false; try { const x = new URL(u); ok = x.protocol === 'https:' && x.hostname.includes('.') && !x.username && !x.password; } catch {} if (!ok) continue; out.push(t.slice(i, m.index), h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, u)); i = m.index + u.length; }
-    return [...out, t.slice(i)];
-  }
+  const conEnlaces = (t) => partes(t, location.hostname).map((x) => (typeof x === 'string' ? x : h('a', { href: x.href, target: '_blank', rel: 'noopener noreferrer' }, x.href)));   // enlaces.js: lo de esta oficina bajo /api/ no se enlaza
   const dia = (f) => { if (ejemplo) return 'Ejemplo, no es una conversación real'; if (f === hoy) return 'Hoy'; const [a, m, d] = f.split('-').map(Number), x = new Date(a, m - 1, d), [ha, hm, hd] = hoy.split('-').map(Number); return new Date(ha, hm - 1, hd - 1).getTime() === x.getTime() ? 'Ayer' : `${DIAS[x.getDay()]} ${d} de ${MESES[m - 1]}`; };
   // la respuesta a una card del panel: una pastilla con el área y la card (tocarla la abre en el panel) y, abajo, lo que dijo
   function deCard(m) {

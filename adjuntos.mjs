@@ -7,16 +7,27 @@
 // Qué es cada archivo se decide por su contenido, nunca por el nombre ni por lo que diga el navegador. Lista cerrada: SVG y HTML no entran por acá.
 // Un agente (nunca una persona) puede mandar además un HTML chico con guardaHtml: snippet.mjs lo sirve aislado.
 // Las fotos, videos y audios se guardan sin metadatos (ubicación, aparato, fecha): solo queda la orientación de la foto.
+// Un archivo chico puede pedir una salida enorme (horas de silencio comprimido): por eso audio y video se preparan de a uno, con tope de duración (2 horas) y de tamaño (50 MB),
+// mirando antes el espacio del disco contra esa salida y borrando lo que se pase. En la oficina de equipo cada persona tiene además una cuota (CUOTA), que cuenta también lo que está a medias.
 // Herramientas: ffmpeg y ffprobe para audio y video (sin ellas, esos archivos se rechazan con un mensaje claro). sips (solo macOS) para leer HEIC y hacer miniaturas: sin él, no hay HEIC ni miniatura.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFile } from 'node:child_process';
 import { DIR, ADJ_CLASES, adjunto, esId, limpio, sello } from './mensajes.mjs'; import { filtra } from './datos.mjs';
 export const ADJ = path.join(DIR, 'adjuntos'), partesDe = (dir = ADJ) => path.join(dir, '.partes'), PARTES = partesDe(), TOPE = 25 * 1024 * 1024, MAX_ADJ = 5;
+// OFICINA_PRUEBA_SALIDA_KB: solo para pruebas, y solo sirve para bajar el tope de la salida, nunca para subirlo
+export const SALIDA_MAX = Math.min(2 * TOPE, (Number(process.env.OFICINA_PRUEBA_SALIDA_KB) || Infinity) * 1024), SEG_MAX = 2 * 3600, CUOTA = (Number(process.env.OFICINA_CUOTA_MB) || 1024) * 1048576, MAX_SEGMENTOS = 4096;   // OFICINA_CUOTA_MB: la cuota de archivos de cada persona en la oficina de equipo (1 GB)
 const LIBRE = Number(process.env.OFICINA_LIBRE_CHAT) || 5 * 1024 ** 3;   // piso del disco. OFICINA_LIBRE_CHAT solo para pruebas
 const busca = (n, v) => process.env[v] || [`/opt/homebrew/bin/${n}`, `/usr/local/bin/${n}`, `/usr/bin/${n}`].find((f) => fs.existsSync(f)) || null;
 const FFMPEG = busca('ffmpeg', 'OFICINA_FFMPEG'), FFPROBE = busca('ffprobe', 'OFICINA_FFPROBE'), SIPS = fs.existsSync('/usr/bin/sips') ? '/usr/bin/sips' : null, DIA = 864e5, MAX_PIX = 120e6, MINI = 720;
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', html: 'text/html; charset=utf-8' };
 const no = (codigo, texto) => Object.assign(new Error(texto), { codigo, claro: true });
 const corre = (cmd, args, plazo = 30000) => new Promise((ok, mal) => execFile(cmd, args, { timeout: plazo, maxBuffer: 1 << 20 }, (e, so) => (e ? mal(e) : ok(so))));
+// una conversión a la vez (ffmpeg y sips): las demás esperan su turno, hasta 12 en total y 6 por carpeta (en la oficina de equipo, por persona: una sola no ocupa toda la fila); después se rechazan
+let turno = Promise.resolve(), enFila = 0; const filaDe = new Map();
+function deAUna(dir, f) {
+  const mios = filaDe.get(dir) ?? 0; if (enFila >= 12 || mios >= 6) throw no(503, 'Hay muchos archivos preparándose. Prueba de nuevo en un momento'); enFila++; filaDe.set(dir, mios + 1);
+  const r = turno.then(f, f); turno = r.then(() => {}, () => {}).finally(() => { enFila--; const n = filaDe.get(dir) - 1; if (n > 0) filaDe.set(dir, n); else filaDe.delete(dir); }); return r;
+}
+const LARGO = 'Dura más de 2 horas. Mándalo en partes';
 const carpeta = (d) => { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 export function hayEspacio(bytes = 0, dir = ADJ) { carpeta(dir); const s = fs.statfsSync(dir); return s.bavail * s.bsize - bytes >= LIBRE; }
 export const SIN_ESPACIO = 'Al computador de la oficina le quedan menos de 5 GB libres, así que no recibo archivos hasta hacer espacio. El texto sí sale.';
@@ -38,8 +49,9 @@ function orientacion(s) {   // s: el bloque TIFF del EXIF
 }
 const exifMinimo = (o) => { const b = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000100000000000000', 'hex'); b.writeUInt16LE(o, 28); return b; };
 function fotoJpg(b) {
-  const out = [b.subarray(0, 2)]; let i = 2, o = 0, imagen = false;
+  const out = [b.subarray(0, 2)]; let i = 2, o = 0, imagen = false, vistos = 0;
   while (i < b.length) {
+    if (++vistos > MAX_SEGMENTOS) throw no(422, 'Esa foto trae demasiados pedazos');   // una foto normal trae decenas de segmentos; miles son para gastar memoria y tiempo
     if (b[i] !== 0xff) throw no(422, 'Esa foto viene dañada'); while (b[i + 1] === 0xff) i++; const m = b[i + 1];
     if (m === 0xd9) break; if (m === undefined || i + 4 > b.length) break; const n = b.readUInt16BE(i + 2), fin = i + 2 + n; if (n < 2 || fin > b.length) throw no(422, 'Esa foto viene cortada');
     if (m === 0xe1 && !o && b.toString('latin1', i + 4, i + 10) === 'Exif\0\0') o = orientacion(b.subarray(i + 10, fin));
@@ -78,7 +90,7 @@ function medidasDe(b, t) {
 
 async function foto(origen, tipo, id, basura, dir) {
   let f = origen, t = tipo;
-  if (t === 'heic') { if (!SIPS) throw no(415, 'Las fotos HEIC no las puedo leer en este computador. Mándala como JPG o PNG.'); const j = path.join(dir, `.${id}.heic.jpg`); basura.push(j); try { await corre(SIPS, ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', f, '--out', j], 45000); } catch { throw no(422, 'No pude leer esa foto'); } f = j; t = 'jpg'; }   // los navegadores que no son Safari no muestran HEIC
+  if (t === 'heic') { if (!SIPS) throw no(415, 'Las fotos HEIC no las puedo leer en este computador. Mándala como JPG o PNG.'); { let m; try { m = await corre(SIPS, ['-g', 'pixelWidth', '-g', 'pixelHeight', f], 15000); } catch { throw no(422, 'No pude leer esa foto'); } const w = Number(m.match(/pixelWidth: (\d+)/)?.[1]), h = Number(m.match(/pixelHeight: (\d+)/)?.[1]); if (!w || !h) throw no(422, 'No pude leer esa foto'); if (w * h > MAX_PIX) throw no(413, 'Esa imagen es demasiado grande (más de 120 megapíxeles)'); } const j = path.join(dir, `.${id}.heic.jpg`); basura.push(j); try { await corre(SIPS, ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', f, '--out', j], 45000); } catch { throw no(422, 'No pude leer esa foto'); } f = j; t = 'jpg'; }   // los navegadores que no son Safari no muestran HEIC
   const b = fs.readFileSync(f), r = t === 'jpg' ? fotoJpg(b) : t === 'png' ? fotoPng(b) : t === 'webp' ? fotoWebp(b) : { datos: b }, final = path.join(dir, `${id}.${t}`); basura.push(final); escribe(final, r.datos);
   let [ancho, alto] = medidasDe(r.datos, t); if (r.gira) [ancho, alto] = [alto, ancho]; let mini = false;
   if (SIPS && t !== 'gif' && r.datos.length > 350 * 1024) {   // la miniatura es comodidad: si falla, se muestra la foto entera
@@ -91,14 +103,19 @@ async function foto(origen, tipo, id, basura, dir) {
 async function sonido(origen, tipo, id, basura, dir) {
   if (!FFMPEG || !FFPROBE) throw no(415, 'En este computador falta ffmpeg, así que no recibo audios ni videos. Sí recibo imágenes y PDF.');
   const fmt = { mov: 'mov', webm: 'matroska', ogg: 'ogg', mp3: 'mp3', wav: 'wav' }[tipo], entra = ['-protocol_whitelist', 'file', '-f', fmt, '-i', `file:${origen}`]; let d;
-  try { d = JSON.parse(await corre(FFPROBE, ['-v', 'error', ...entra, '-show_entries', 'stream=codec_type,codec_name:stream_disposition=attached_pic', '-of', 'json'])); } catch { throw no(422, 'No pude leer ese archivo'); }
+  try { d = JSON.parse(await corre(FFPROBE, ['-v', 'error', ...entra, '-show_entries', 'stream=codec_type,codec_name:stream_disposition=attached_pic:format=duration', '-of', 'json'])); } catch { throw no(422, 'No pude leer ese archivo'); }
+  if (Number(d.format?.duration) > SEG_MAX) throw no(413, LARGO);   // lo que el archivo dice de sí mismo ahorra el trabajo; si miente, igual lo cortan -t y -fs
   const v = d.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic), a = d.streams?.find((s) => s.codec_type === 'audio'); if (!v && !a) throw no(422, 'Ese archivo no trae sonido ni imagen');
   if (v && !['h264', 'hevc', 'av1', 'vp8', 'vp9'].includes(v.codec_name)) throw no(415, 'Ese tipo de video no lo recibo. Sirven MP4, MOV y WebM.');
-  const webm = v && tipo === 'webm', ext = v ? (webm ? 'webm' : 'mp4') : tipo === 'mp3' || tipo === 'wav' ? tipo : 'm4a', final = path.join(dir, `${id}.${ext}`), sirve = webm ? ['opus', 'vorbis'] : ext === 'mp3' ? ['mp3'] : ext === 'wav' ? [] : ['aac'];
+  // un WAV sigue siendo WAV solo si adentro trae PCM: con otro códec (FLAC, por ejemplo) pasarlo a PCM lo puede inflar miles de veces, así que va a M4A
+  const webm = v && tipo === 'webm', ext = v ? (webm ? 'webm' : 'mp4') : tipo === 'mp3' || (tipo === 'wav' && /^pcm_/.test(a.codec_name ?? '')) ? tipo : 'm4a', final = path.join(dir, `${id}.${ext}`), sirve = webm ? ['opus', 'vorbis'] : ext === 'mp3' ? ['mp3'] : ext === 'wav' ? [] : ['aac'];
   const audio = !a ? [] : ['-map', '0:a:0', ...(sirve.includes(a.codec_name) ? ['-c:a', 'copy'] : ext === 'wav' ? ['-c:a', 'pcm_s16le'] : ext === 'mp3' ? ['-c:a', 'libmp3lame'] : webm ? ['-c:a', 'libopus'] : ['-c:a', 'aac', '-b:a', '96k'])];
+  if (!hayEspacio(SALIDA_MAX, dir)) throw no(507, SIN_ESPACIO);   // el piso del disco se mira contra lo más que puede pesar la salida, no contra lo que llegó
   basura.push(final); escribe(final, '');
-  try { await corre(FFMPEG, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...entra, ...(v ? ['-map', '0:v:0', '-c:v', 'copy', ...(v.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : [])] : []), ...audio, '-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact', ...(['mp4', 'm4a'].includes(ext) ? ['-movflags', '+faststart'] : []), '-f', { m4a: 'ipod' }[ext] ?? ext, final], 120000); } catch { throw no(422, 'No pude leer ese archivo'); }
+  try { await corre(FFMPEG, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...entra, ...(v ? ['-map', '0:v:0', '-c:v', 'copy', ...(v.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : [])] : []), ...audio, '-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact', ...(['mp4', 'm4a'].includes(ext) ? ['-movflags', '+faststart'] : []), '-t', String(SEG_MAX), '-fs', String(SALIDA_MAX + 65536), '-f', { m4a: 'ipod' }[ext] ?? ext, final], 120000); } catch { throw no(422, 'No pude leer ese archivo'); }
+  if (fs.statSync(final).size > SALIDA_MAX) throw no(413, 'Al prepararlo pasa de 50 MB. Mándalo más corto');   // ffmpeg ya se detuvo ahí (-fs); lo que quedó se borra
   let m = {}; try { const p = JSON.parse(await corre(FFPROBE, ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', `file:${final}`])), s = p.streams?.find((x) => x.width), g = Math.abs(Number(s?.side_data_list?.find((x) => x.rotation != null)?.rotation ?? 0)) % 180 === 90; m = { segundos: Math.max(1, Math.round(Number(p.format?.duration) || 0)), ...(s ? { ancho: g ? s.height : s.width, alto: g ? s.width : s.height } : {}) }; } catch {}
+  if (m.segundos >= SEG_MAX) throw no(413, LARGO);   // ffmpeg lo cortó ahí (-t): antes que guardarlo a medias sin decirlo, no se recibe
   return { ext, clase: v ? 'video' : 'audio', ...m };
 }
 
@@ -114,7 +131,8 @@ export async function guarda(origen, nombre, de, clase = null, { dir = ADJ, extr
   const id = crypto.randomUUID(), basura = []; let ok = false;
   try {
     let r; if (tipo === 'pdf') { const f = path.join(dir, `${id}.pdf`); basura.push(f); fs.copyFileSync(origen, f, fs.constants.COPYFILE_EXCL); fs.chmodSync(f, 0o600); r = { ext: 'pdf', clase: 'pdf' }; }
-    else r = ['jpg', 'png', 'webp', 'gif', 'heic'].includes(tipo) ? await foto(origen, tipo, id, basura, dir) : await sonido(origen, tipo, id, basura, dir);
+    else r = ['jpg', 'png', 'webp', 'gif', 'heic'].includes(tipo) ? await (SIPS && (tipo === 'heic' || st.size > 350 * 1024) ? deAUna(dir, () => foto(origen, tipo, id, basura, dir)) : foto(origen, tipo, id, basura, dir)) : await deAUna(dir, () => sonido(origen, tipo, id, basura, dir));
+    for (const f of basura) if (!path.basename(f).startsWith('.') && fs.statSync(f, { throwIfNoEntry: false })?.size > SALIDA_MAX) throw no(413, 'Al prepararlo pasa de 50 MB');
     if (clase && r.clase !== clase) throw no(415, `Eso no es ${{ imagen: 'una imagen', audio: 'un audio' }[clase]}, es ${{ imagen: 'una imagen', audio: 'un audio', video: 'un video', pdf: 'un PDF' }[r.clase]}`);
     const x = anota({ id, ...r, nombre: nombreLimpio(nombre, r.ext), mime: MIME[r.ext], bytes: fs.statSync(path.join(dir, `${id}.${r.ext}`)).size, de, ...extra, cuando: sello(), usado: null, ...(r.clase === 'audio' && de === 'dueno' && transcribir ? { transcripcion: { estado: 'en curso' } } : {}) }, dir); ok = true; return x;
   } finally { for (const f of basura) if (!ok || path.basename(f).startsWith('.')) fs.rmSync(f, { force: true }); }
@@ -131,6 +149,19 @@ export function guardaHtml(origen, prohibido, { dir = ADJ, extra = {} } = {}) { 
 export const lee = (id, dir = ADJ) => { if (!esId(id)) return null; try { const x = JSON.parse(fs.readFileSync(ficha(id, dir), 'utf8')); return x.id === id && MIME[x.ext] && ADJ_CLASES.includes(x.clase) ? x : null; } catch { return null; } };
 export const rutaDe = (x, mini = false, dir = ADJ) => path.join(dir, mini && ['jpg', 'png'].includes(x.mini) ? `${x.id}.mini.${x.mini}` : `${x.id}.${x.ext}`);
 export const paraMensaje = (x) => adjunto(x);   // lo que viaja dentro del mensaje
+// ---------- cuánto ocupa una carpeta de archivos (con lo que está a medias, las miniaturas y las transcripciones) y cómo se libera
+export function ocupa(dir = ADJ) { let bytes = 0, archivos = 0; const mira = (d) => { let L = []; try { L = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of L) { if (e.isDirectory()) mira(path.join(d, e.name)); else try { bytes += fs.statSync(path.join(d, e.name)).size; archivos++; } catch {} } }; mira(dir); return { bytes, archivos }; }
+export const MAX_ARCHIVOS = 20000;   // junto con la cuota en bytes: miles de archivos mínimos también llenan un disco y hacen lenta la cuenta
+export const pasaCuota = (dir, cuota, mas = 0) => { if (!cuota) return false; const o = ocupa(dir); return o.bytes + mas > cuota || o.archivos > MAX_ARCHIVOS; };
+export const SIN_CUOTA = (cuota = CUOTA) => `Se llenó el espacio para archivos de este chat (${cuota >= 2 ** 30 ? `${Math.round(cuota / 2 ** 30)} GB` : `${Math.round(cuota / 2 ** 20)} MB`} por persona). Para liberar espacio, la persona abre «Tu cuenta» en la oficina (el botón con su nombre) y borra sus archivos antiguos; los mensajes quedan.`;
+export function borra(id, dir = ADJ) { if (!esId(id)) return; let L = []; try { L = fs.readdirSync(dir); } catch {} for (const m of L) if (m.startsWith(`${id}.`) || m.startsWith(`.${id}.`)) fs.rmSync(path.join(dir, m), { force: true }); }
+// borra los archivos de más de «dias» días (0: todos) y lo que quedó a medias hace más de 2 minutos. Los mensajes siguen; donde iba el archivo, el chat dice que ya no está.
+export function libera(dias, dir = ADJ) {
+  const antes = ocupa(dir).bytes; let L = [], borrados = 0; try { L = fs.readdirSync(dir); } catch {}
+  for (const n of L) if (n.endsWith('.json')) { const x = lee(n.slice(0, -5), dir); if (x && Date.now() - Date.parse(x.cuando) >= dias * DIA) { borra(x.id, dir); borrados++; } }
+  try { for (const n of fs.readdirSync(partesDe(dir))) { const f = path.join(partesDe(dir), n); if (Date.now() - fs.statSync(f).mtimeMs > 120000) fs.rmSync(f, { force: true }); } } catch {}
+  const o = ocupa(dir); return { borrados, liberado: Math.max(0, antes - o.bytes), ...o };
+}
 export const usa = (id, mensaje, dir = ADJ, extra = {}) => { const x = lee(id, dir); if (x && !x.usado) anota({ ...x, ...extra, usado: mensaje }, dir); };   // extra: en la oficina de equipo, { con }: de qué conversación quedó siendo
 // los que se subieron pero nunca se mandaron, al día siguiente se borran
 export function barre(dir = ADJ) {
@@ -146,7 +177,8 @@ async function sigue(conQue) {
   andando = true;
   while (cola.length) { const { id, dir, alTerminar } = cola.shift(), x = lee(id, dir); if (!x || x.transcripcion?.estado !== 'en curso') continue; let t;
     try { const r = await conQue(rutaDe(x, false, dir)); escribeTxt(id, r.texto, dir); t = { estado: r.texto ? 'lista' : 'vacía', ms: r.ms }; } catch (e) { console.error(new Date().toISOString(), 'transcripción:', String(e.message).slice(0, 200)); t = { estado: 'falló', por: e.codigo === 507 ? 'al computador le falta espacio o memoria' : 'no pude transcribirlo' }; }
-    const y = lee(id, dir); if (y) anota({ ...y, transcripcion: t }, dir); try { alTerminar?.(); } catch {} }
+    const y = lee(id, dir); if (y) anota({ ...y, transcripcion: t }, dir); else borra(id, dir);   // lo borraron mientras se transcribía: no queda el texto suelto
+    try { alTerminar?.(); } catch {} }
   andando = false;
 }
 const escribeTxt = (id, t, dir) => { const f = path.join(dir, `${id}.txt`); fs.writeFileSync(`${f}.tmp`, `${t}\n`, { mode: 0o600 }); fs.renameSync(`${f}.tmp`, f); };

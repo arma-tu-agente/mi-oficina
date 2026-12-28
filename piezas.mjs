@@ -132,14 +132,18 @@ function archivo(id, tipo, n) {
   try { const R = raiz(), f = fs.realpathSync(path.join(o.dir, nombre)); return R && f.startsWith(R + path.sep) && fs.statSync(f).isFile() && MIME[path.extname(f).toLowerCase()] ? f : null; } catch { return null; }
 }
 // un archivo con rangos: Safari del iPhone no reproduce un video si el servidor no responde 206 a «Range: bytes=0-1»
-export function sirve(req, res, f, SEGURO, extra = {}) {
+// sigue(): ¿quien pide sigue pudiendo? Se pregunta mientras baja (cada 300 ms): si le quitaron el acceso, la descarga se corta ahí.
+export function sirve(req, res, f, SEGURO, extra = {}, sigue = null) {
   const st = fs.statSync(f), total = st.size, cab = { 'Content-Type': MIME[path.extname(f).toLowerCase()], 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=300', ETag: `"${Math.round(st.mtimeMs).toString(36)}-${total.toString(36)}"`, 'Cross-Origin-Resource-Policy': 'same-origin', ...SEGURO, ...extra };
   let a = 0, b = total - 1, codigo = 200; const r = req.headers.range;
   if (r) { const x = /^bytes=(\d*)-(\d*)$/.exec(r.trim()), mal = () => { res.writeHead(416, { ...cab, 'Content-Range': `bytes */${total}`, 'Content-Length': 0 }); res.end(); };
     if (!x || (x[1] === '' && x[2] === '')) return mal(); if (x[1] === '') a = Math.max(0, total - Number(x[2])); else { a = Number(x[1]); if (x[2] !== '') b = Math.min(Number(x[2]), total - 1); }
     if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a > b || a >= total) return mal(); codigo = 206; }
   res.writeHead(codigo, { ...cab, 'Content-Length': b - a + 1, ...(codigo === 206 ? { 'Content-Range': `bytes ${a}-${b}/${total}` } : {}) }); if (req.method === 'HEAD') return res.end();
-  const s = fs.createReadStream(f, { start: a, end: b }); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); s.pipe(res);
+  const s = fs.createReadStream(f, { start: a, end: b }); s.on('error', () => res.destroy()); res.on('close', () => s.destroy()); if (!sigue) return s.pipe(res);
+  let t = Date.now(); res.on('error', () => {});
+  s.on('data', (d) => { if (Date.now() - t > 300) { t = Date.now(); let ok = false; try { ok = sigue(); } catch {} if (!ok) { s.destroy(); return res.destroy(); } } if (!res.write(d)) { s.pause(); res.once('drain', () => s.resume()); } });
+  s.on('end', () => res.end());
 }
 // lo que llegó hoy al Mac por «Mi oficina». «Recibido» es eso y nada más: no dice que el reel esté hecho.
 function recibidos() {

@@ -2,7 +2,7 @@
 // Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
-//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/panel… · /api/salir
+//   Personas (cookie):   /api/yo · /api/vivo · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/salir
 //   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · adjuntos… · panel · sala · agentes        (alta: con el código, sin credencial)
 // Los archivos del chat son privados igual que el chat: cada persona tiene su carpeta (personas/<id>/adjuntos) y un id se busca solo en la carpeta de quien pide.
 // Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
@@ -191,12 +191,12 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('agente')) return corta(403, 'Origen no permitido'); if (clase != null && !['imagen', 'audio', 'html'].includes(clase)) return corta(400, 'Datos no válidos');
       if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
       const prohibido = (t) => { const s = t.replace(/https?:\/\/\S+/g, ' '); return filtra(s) !== s ? 'Trae un correo, un teléfono o un RUT, y esos no van en pantalla' : null; };
-      const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
+      const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, cuota: A.CUOTA, vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
       V.late(pid, aid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Esa credencial ya no sirve.' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
     }
     if (ruta.startsWith('/api/agente/adjuntos/')) {
       if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); if (!ritmo('baja', 240, 60000)) return;
-      return AR.entrega(req, res, u, ruta.slice('/api/agente/adjuntos/'.length), { dir, SEGURO, manda, puede: (x) => x.con === aid || (x.de === 'agente' && x.agente === aid) });
+      return AR.entrega(req, res, u, ruta.slice('/api/agente/adjuntos/'.length), { dir, SEGURO, manda, puede: (x) => x.con === aid || (x.de === 'agente' && x.agente === aid), vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
     }
     if (ruta === '/api/agente/panel') {
       if (metodo === 'GET') { const p = P.publicado(aid, panelesDe(pid)); return manda(res, 200, p ? P.conEstado(p, P.respuestas(aid, panelesDe(pid))) : { areas: null }); }
@@ -272,12 +272,18 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' });
     if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('pagina')) return corta(403, 'Origen no permitido');
     if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
-    const r = await AR.recibe(req, u, { dir: adjDe(pid), de: 'dueno', transcribe, vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
+    const r = await AR.recibe(req, u, { dir: adjDe(pid), de: 'dueno', transcribe, cuota: A.CUOTA, vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
     return manda(res, r.codigo, r.codigo === 401 ? { error: 'Falta entrar' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+  }
+  // cuánto ocupan sus archivos y cómo liberar: borra los de más de N días (0: todos). Solo ella, desde la página; los mensajes quedan.
+  if (ruta === '/api/archivos') {
+    if (metodo === 'GET') return manda(res, 200, { ...A.ocupa(adjDe(pid)), cuota: A.CUOTA });
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['dias'], 256); if (!d || !ritmo('admin', 30, 60000)) return; if (![0, 30, 90].includes(d.dias)) return no(400, 'Datos no válidos');
+    const r = A.libera(d.dias, adjDe(pid)); V.emite('mio', { que: 'mensaje' }, { solo: pid }); return manda(res, 200, { ok: true, ...r, cuota: A.CUOTA });
   }
   if (ruta.startsWith('/api/adjuntos/')) {
     if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); const sitio = req.headers['sec-fetch-site']; if ((req.headers.origin && !origenOk('pagina')) || (sitio && !['same-origin', 'none'].includes(sitio))) return no(403, 'Origen no permitido');
-    if (!ritmo('baja', 600, 60000)) return; return AR.entrega(req, res, u, ruta.slice('/api/adjuntos/'.length), { dir: adjDe(pid), SEGURO, manda });
+    if (!ritmo('baja', 600, 60000)) return; return AR.entrega(req, res, u, ruta.slice('/api/adjuntos/'.length), { dir: adjDe(pid), SEGURO, manda, vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
   }
   // el panel de cada uno de sus agentes y sus respuestas a las cards
   const panelDe = (con) => { const p = P.publicado(con, panelesDe(pid)); return p ? P.conEstado(p, P.respuestas(con, panelesDe(pid))) : null; };

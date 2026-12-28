@@ -2,11 +2,12 @@
 // solo la persona y, de cada conversación, el agente con quien habla. Acá se intenta, y no se logra, llegar al archivo de otra persona por cada ruta.
 //   node --test pruebas/adjuntos.test.mjs
 import { test, describe, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process';
-import { oficina, oficinaDeEquipo, navegador, suma, agente, uuid, dormir, archivos, corre, RAIZ } from './ayuda.mjs';
+import { oficina, oficinaDeEquipo, navegador, suma, agente, uuid, dormir, archivos, corre, RAIZ, atado } from './ayuda.mjs';
 
 const abiertas = []; after(async () => { for (const o of abiertas) await o.borra(); });
 const deEquipo = async (op) => { const o = await oficinaDeEquipo(op); abiertas.push(o); return o; };
 const origenDe = (o) => (o.publico ? `https://${o.publico}` : o.base);
+const MARCO = { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin' };   // el HTML de un agente solo se entrega al marco aislado del chat (revision3.test.mjs)
 // ---------- archivos de mentira
 const trozo = (tipo, d) => { const c = Buffer.concat([Buffer.from(tipo, 'latin1'), d]), n = Buffer.alloc(4), s = Buffer.alloc(4); n.writeUInt32BE(d.length); s.writeUInt32BE(zlib.crc32(c)); return Buffer.concat([n, c, s]); };
 const png = (w = 3, h = 2, secreto = 'UBICACION-SECRETA-33.45,-70.66') => { const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; const filas = Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), crypto.randomBytes(w * 3)]))); return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), trozo('IHDR', ih), trozo('tEXt', Buffer.from(`Comment\0${secreto}`, 'latin1')), trozo('IDAT', zlib.deflateSync(filas)), trozo('IEND', Buffer.alloc(0))]); };
@@ -81,7 +82,7 @@ describe('equipo · los archivos del chat son de la persona y de su agente, de n
   test('un agente manda un HTML: se ve enjaulado, sin red; con datos personales a la vista no entra', async () => {
     const h = await subido(agAna, o, Buffer.from('<title>Ventas de la semana</title><table><tr><th>Día</th><td>12 tortas</td></tr></table><button data-responde="Sí, publícalo">Publicar</button><img src="https://ejemplo.test/espia.png">'), 'ventas.html', { clase: 'html' });
     assert.equal(h.clase, 'html'); assert.equal(h.nombre, 'Ventas de la semana'); assert.equal((await agAna.post('/api/agente/responder', { id: uuid(), texto: 'el resumen', adjuntos: [h.id] })).status, 200);
-    const g = await ana.get(`/api/adjuntos/${h.id}?tema=dia`); assert.equal(g.status, 200); assert.match(g.cabeceras['content-type'], /^text\/html/); const csp = g.cabeceras['content-security-policy'];
+    const g = await ana.pide(`/api/adjuntos/${h.id}?tema=dia`, { cabeceras: MARCO }); assert.equal(g.status, 200); assert.match(g.cabeceras['content-type'], /^text\/html/); const csp = g.cabeceras['content-security-policy'];
     for (const x of ["default-src 'none'", "connect-src 'none'", "frame-ancestors 'self'", "form-action 'none'", 'sandbox allow-scripts']) assert.ok(csp.includes(x), `la jaula trae ${x}`); assert.ok(!/allow-same-origin/.test(csp)); assert.ok(!/img-src[^;]*https?:/.test(csp), 'sin imágenes de afuera');
     assert.ok(g.texto.includes('12 tortas') && g.texto.includes('data-tema="dia"')); assert.equal((await beto.get(`/api/adjuntos/${h.id}`)).status, 404); assert.equal((await marta.get(`/api/adjuntos/${h.id}`)).status, 404);
     assert.equal((await sube(agAna, o, Buffer.from('<p>Escríbele a ana.inventada@ejemplo.test</p>'), 'x.html', { clase: 'html' })).status, 422); assert.equal((await sube(agAna, o, Buffer.alloc(301 * 1024, 'a'), 'x.html', { clase: 'html' })).status, 413);
@@ -96,7 +97,7 @@ describe('equipo · los archivos del chat son de la persona y de su agente, de n
 });
 
 describe('equipo · el agente remoto sube y baja por la dirección, con su credencial', () => {
-  const cliente = (cwd, args, { entrada = '', env = {} } = {}) => new Promise((ok) => { const h = spawn('node', [path.join(RAIZ, 'conexion.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, NODE_NO_WARNINGS: '1', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '200', ...env } }); let salida = '', error = ''; h.stdout.on('data', (d) => { salida += d; }); h.stderr.on('data', (d) => { error += d; }); h.stdin.end(entrada); h.on('exit', (codigo) => ok({ codigo, salida, error })); });
+  const cliente = (cwd, args, { entrada = '', env = {} } = {}) => new Promise((ok) => { const h = atado(spawn('node', [path.join(RAIZ, 'conexion.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, NODE_NO_WARNINGS: '1', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '200', ...env } })); let salida = '', error = ''; h.stdout.on('data', (d) => { salida += d; }); h.stderr.on('data', (d) => { error += d; }); h.stdin.end(entrada); h.on('exit', (codigo) => ok({ codigo, salida, error })); });
   test('responder con archivos y esperar con archivos, desde otra carpeta; un audio llega con su transcripción', { skip: !HAY_FFMPEG && 'falta ffmpeg' }, async () => {
     const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'manda la cotización de las tortas|700' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
     const cwd = path.join(o.tmp, 'computador-de-ana', 'mi-agente'), otra = path.join(o.tmp, 'computador-de-beto'); fs.mkdirSync(cwd, { recursive: true }); fs.mkdirSync(otra, { recursive: true });
@@ -137,7 +138,7 @@ describe('una persona · los archivos del chat y el aviso de reuniones', () => {
     const e = await corre(['chat.mjs', 'esperar'], { env: o.env }); assert.equal(e.codigo, 0, e.error); assert.match(e.salida, /\[imagen\] foto\.png/); assert.match(e.salida, /\[PDF\] doc\.pdf/); assert.ok(e.salida.includes(path.join(o.datos, 'adjuntos', `${d.id}.pdf`)), 'en el mismo computador, el agente recibe la ruta');
     fs.writeFileSync(path.join(o.tmp, 'r.png'), png(2, 2)); fs.writeFileSync(path.join(o.tmp, 'v.html'), '<title>Vista</title><p>hola</p>');
     const r = await corre(['chat.mjs', 'responder', '--imagen', path.join(o.tmp, 'r.png'), '--html', path.join(o.tmp, 'v.html')], { env: o.env, entrada: 'listo' }); assert.equal(r.codigo, 0, r.error); assert.match(r.salida, /con 2 archivos/);
-    const M = (await yo.get('/api/mensajes')).json.mensajes.at(-1); assert.deepEqual(M.adjuntos.map((a) => a.clase), ['imagen', 'html']); assert.match((await yo.get(`/api/adjuntos/${M.adjuntos[1].id}`)).cabeceras['content-security-policy'], /sandbox allow-scripts/);
+    const M = (await yo.get('/api/mensajes')).json.mensajes.at(-1); assert.deepEqual(M.adjuntos.map((a) => a.clase), ['imagen', 'html']); assert.match((await yo.pide(`/api/adjuntos/${M.adjuntos[1].id}`, { cabeceras: MARCO })).cabeceras['content-security-policy'], /sandbox allow-scripts/);
     assert.equal((await corre(['chat.mjs', 'responder', '--imagen', path.join(o.tmp, 'v.html')], { env: o.env, entrada: 'x' })).codigo, 2, 'un HTML no pasa por imagen');
   });
   test('publicada: sin la clave no se sube ni se baja', async () => {

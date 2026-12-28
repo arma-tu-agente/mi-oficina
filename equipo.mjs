@@ -311,16 +311,18 @@ export function codigoPara(pid) {
 // Un agente no se puede llamar como una persona ni como un cargo: en el chat común su firma la arma la oficina («Nombre · de Persona»), y el nombre no debe poder imitarla.
 //   Se comparan las palabras sin mayúsculas, sin acentos y con los números que hacen de letra (0, 1, 3, 4, 5, 7). Letras de otros alfabetos no van: hay varias idénticas a las nuestras.
 const CARGOS = new Set(['lider', 'lidera', 'lideres', 'liderazgo', 'admin', 'administrador', 'administradora', 'administracion', 'sistema', 'system', 'servidor', 'root', 'moderador', 'moderadora', 'seguridad', 'oficina', 'jefe', 'jefa', 'dueno', 'duena']);
-const palabras = (t, uno = 'i') => String(t).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[013457]/g, (d) => ({ 0: 'o', 1: uno, 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).split(/[^a-z]+/).filter(Boolean);
+//   También las letras que juntas se leen como otra: «rn» como «m» y «vv» como «w» («Rnarta» se lee «Marta»). Se aplica a los dos lados de la comparación.
+const visual = (w) => w.replace(/rn/g, 'm').replace(/vv/g, 'w');
+const palabras = (t, uno = 'i') => String(t).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[013457]/g, (d) => ({ 0: 'o', 1: uno, 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).split(/[^a-z]+/).filter(Boolean).map(visual);
 export function nombreDeAgenteOk(nombre, pid) {
   if (/[·•∙⋅‧・|:;<>\[\]{}«»"]/u.test(nombre)) return 'El nombre del agente va sin puntos medios, dos puntos ni corchetes.';
   if ([...nombre.normalize('NFKD')].some((c) => /\p{L}/u.test(c) && !/\p{Script=Latin}/u.test(c))) return 'El nombre del agente va con letras de nuestro alfabeto.';
-  const otras = personas().filter((p) => p.id !== pid && p.estado !== 'quitada'), mias = new Set(palabras(persona(pid)?.nombre ?? '')), ajenas = new Set(otras.flatMap((p) => [...palabras(p.nombre), p.id]).filter((w) => w.length >= 3 && !mias.has(w)));
-  const enteros = otras.map((p) => palabras(p.nombre).join('')).filter((w) => w.length >= 4), CONFUNDE = 'Ese nombre se confunde con el de otra persona de la oficina. Elige otro.';
+  const otras = personas().filter((p) => p.id !== pid && p.estado !== 'quitada'), mias = new Set(palabras(persona(pid)?.nombre ?? '')), ajenas = new Set(otras.flatMap((p) => [...palabras(p.nombre), p.id, visual(p.id)]).filter((w) => w.length >= 3 && !mias.has(w)));
+  const enteros = otras.map((p) => visual(palabras(p.nombre).join(''))).filter((w) => w.length >= 4), CONFUNDE = 'Ese nombre se confunde con el de otra persona de la oficina. Elige otro.';
   // Se compara también sin espacios y partiendo donde cambia a mayúscula: «Ma rta», «M-a-r-t-a» y «MartaUno» son «Marta» para quien lee.
   for (const uno of ['i', 'l']) {
-    const T = palabras(String(nombre).replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2'), uno), junto = T.join('');
-    for (let i = 0; i < T.length; i++) for (let j = i + 1, w = ''; j <= T.length && j - i <= 12; j++) { w += T[j - 1]; if (CARGOS.has(w)) return `Un agente no puede llamarse «${w}»: se confundiría con un cargo de la oficina.`; if (ajenas.has(w)) return CONFUNDE; }
+    const T = palabras(String(nombre).replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2'), uno), junto = visual(T.join(''));
+    for (let i = 0; i < T.length; i++) for (let j = i + 1, w = ''; j <= T.length && j - i <= 12; j++) { w = visual(w + T[j - 1]); if (CARGOS.has(w)) return `Un agente no puede llamarse «${w}»: se confundiría con un cargo de la oficina.`; if (ajenas.has(w)) return CONFUNDE; }
     if (enteros.some((w) => junto.includes(w)) || [...ajenas].some((w) => w.length >= 4 && junto.includes(w))) return CONFUNDE;
   }
   return null;

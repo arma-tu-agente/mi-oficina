@@ -60,7 +60,7 @@ export async function transcribe(archivo) {
   while (actual) await new Promise((ok) => setTimeout(ok, 3000));
   const wav = temporal('wav'), t = Date.now(); clearTimeout(apagado);
   try {
-    await holgura(); await corre(FFMPEG, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file', '-i', `file:${archivo}`, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', wav], { plazo: 120000 });
+    await holgura(); await corre(FFMPEG, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file', '-i', `file:${archivo}`, '-t', '7200', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', wav], { plazo: 120000 });   // -t: nunca más de 2 horas de audio (230 MB de WAV)
     await prendeOido(); const r = await oido.pide({ wav, largo: true }, 15 * 6e4); return { texto: limpio(r.texto), ms: Date.now() - t };
   } finally { borra(wav); if (!actual) { clearTimeout(apagado); apagado = setTimeout(apaga, 3 * 6e4); } }   // el modelo no se queda ocupando memoria
 }

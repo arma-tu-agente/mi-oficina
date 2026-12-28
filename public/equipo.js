@@ -109,7 +109,12 @@ function abreCuenta() {
       onclick: async () => { const r = await pide('/api/personaje', { cambios: [`${p}=${v}`] }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo cambiar.'); yo = { ...yo, personaje: Object.fromEntries(Object.entries(r.d.personaje).filter(([k, val]) => PARTES[k].original !== val)) }; pintaPj(); pintaBarra(); } }, x.colores ? null : v === 'si' ? 'Sí' : v === 'no' ? 'No' : v[0].toUpperCase() + v.slice(1)))))));
   }
   pintaPj();
+  // sus archivos del chat: cuánto ocupan y cómo liberar. Borra solo archivos; los mensajes quedan.
+  const uso = h('p', { class: 'menor' }, 'Contando…'), peso = (n) => { const u = n >= 2 ** 30 ? [2 ** 30, 'GB'] : n >= 2 ** 20 ? [2 ** 20, 'MB'] : [1024, 'KB'], v = n / u[0]; return `${(v >= 10 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)).toString().replace('.', ',')} ${u[1]}`; }, pintaUso = (d) => { uso.textContent = `Ocupas ${peso(d.bytes)} de ${peso(d.cuota)}. Cuando se llena, no entran más archivos hasta que borres algunos.`; };
+  const libera = (dias, texto) => h('button', { type: 'button', class: 'boton suave', onclick: async (e) => { if (!confirm(`${texto}. Se borran del computador de la oficina y no se pueden recuperar; los mensajes quedan. ¿Seguimos?`)) return; e.target.disabled = true; const r = await pide('/api/archivos', { dias }); e.target.disabled = false; if (!r.ok) return avisa(r.d.error ?? 'No se pudo borrar.'); pintaUso(r.d); avisa(r.d.borrados ? `Listo: ${r.d.borrados === 1 ? 'borré 1 archivo' : `borré ${r.d.borrados} archivos`}.` : 'No había archivos de esa fecha.'); } }, texto);
+  pide('/api/archivos').then((r) => { if (r.ok) pintaUso(r.d); else uso.textContent = 'No pude contar tus archivos.'; });
   abreModulo('Tu cuenta', [vista, h('h3', null, 'Tu personaje en el mapa'), h('p', { class: 'menor' }, 'Solo tú lo cambias, acá o pidiéndoselo a tu agente.'), partes,
+    h('h3', null, 'Tus archivos del chat'), uso, h('div', { class: 'eq-ops' }, libera(30, 'Borrar los de más de 30 días'), libera(0, 'Borrar todos')),
     h('button', { type: 'button', class: 'boton suave', onclick: async () => { await pide('/api/salir', {}); alCandado(); } }, 'Salir de la oficina'), h('p', { class: 'menor' }, '¿Olvidaste tu clave o quieres cambiarla? Pídele un enlace nuevo a quien lidera.')]);
 }
 
