@@ -245,12 +245,26 @@ export function creaMapa({ h, ico, avisa, yo, activo, alAgente, alCandado }) {
       if (vivo && (pegado || mio && !agente)) baja();
     }
     // al abrir y cada vez que el flujo en vivo vuelve a conectarse: lo que falte desde el último que se vio
-    async function alDia() {
+    // Al abrir van los 200 más nuevos; si hay más, se dice cuántos y se ofrecen. Al volver de un corte se pide en orden desde el último que se vio (de a 200), sin saltarse ninguno.
+    // Lo que ya salió de la vista (el archivo de la oficina) también se dice: nunca falta algo en silencio.
+    const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+    function falta(d, arriba) {
+      if (arriba) lista.querySelector('.iso-falta.arriba')?.remove(); if (!d.faltan && !d.archivados) return;
+      const t = [d.faltan ? `${plural(d.faltan, 'mensaje anterior no se muestra', 'mensajes anteriores no se muestran')} acá.` : '', d.archivados ? `${plural(d.archivados, arriba ? 'más antiguo quedó' : 'mensaje de mientras no estabas quedó', arriba ? 'más antiguos quedaron' : 'mensajes de mientras no estabas quedaron')} en el archivo de la oficina: pídeselos a quien administra su computador.` : ''].filter(Boolean).join(' ');
+      const li = h('li', { class: `iso-falta${arriba ? ' arriba' : ''}` }, h('span', null, t), d.faltan ? h('button', { type: 'button', onclick: () => { lista.replaceChildren(); ya = new Set(); hasta = 0; alDia(true); } }, 'Ver los anteriores') : null);
+      if (arriba) lista.prepend(li); else lista.append(li);
+    }
+    const pagina = async (q) => { const r = await fetch(`/api/sala?${q}`, { cache: 'no-store' }); if (r.status === 401) { alCandado(); return null; } return r.ok ? r.json() : null; };
+    async function alDia(todos = false) {
       if (pidiendo) return; pidiendo = true;
       try {
-        const r = await fetch(`/api/sala?desde=${hasta}`, { cache: 'no-store' }); if (r.status === 401) return alCandado(); if (!r.ok) return; const d = await r.json(), primera = !hasta;
-        if (d.reinicia) { lista.replaceChildren(); ya = new Set(); } d.mensajes.forEach((m) => pon(m)); hasta = d.hasta;
-        if (!ya.size && !lista.children.length) lista.replaceChildren(h('li', { class: 'iso-vacio' }, 'Nadie ha escrito todavía. Saluda a la oficina.')); if (primera) baja();
+        const primera = !hasta && !todos;
+        if (primera) { const d = await pagina('desde=0'); if (!d) return; d.mensajes.forEach((m) => pon(m)); hasta = d.hasta; falta(d, true); }
+        else for (let i = 0, desde = hasta; i < 60; i++) {
+          const d = await pagina(`desde=${hasta}&viejos=1`); if (!d) return; if (d.reinicia) { lista.replaceChildren(); ya = new Set(); }
+          if (!i && d.archivados) falta({ faltan: 0, archivados: d.archivados }, !desde); d.mensajes.forEach((m) => pon(m)); hasta = d.hasta; if (!d.faltan) break;
+        }
+        if (!ya.size && !lista.children.length) lista.replaceChildren(h('li', { class: 'iso-vacio' }, 'Nadie ha escrito todavía. Saluda a la oficina.')); if (primera || todos) baja();
       } catch {} finally { pidiendo = false; }
     }
     function linea() {

@@ -3,7 +3,7 @@
 //                   «mio» (hay algo nuevo en tu chat o en tu panel) va solo a las conexiones de esa persona: el filtro está acá, no en la página.
 // El avatar de cada persona se guarda en su carpeta (personas/<id>/avatar.json). Un asiento lo ocupa una sola persona a la vez: lo valida mueveA.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { calcula, leeSala, agregaSala, sinDatos, vigente, MAX_SALA, SALA } from './enlinea.mjs'; import { esId, limpio, sello } from './mensajes.mjs';
+import { calcula, leeSala, agregaSala, yaArchivado, sinDatos, vigente, MAX_SALA, SALA } from './enlinea.mjs'; import { esId, limpio, sello } from './mensajes.mjs';
 import { personas, activa, publica, carpetaDe, agentesDe, sesionVive } from './equipo.mjs';
 import { LLEGADA, SITIOS, sala as laSala } from './public/iso-mapa.js';
 
@@ -73,7 +73,7 @@ setInterval(() => { for (const f of [...flujos]) { if (!sesionVive(f.h)) { suelt
 // ---------- el chat común (sala.jsonl). Parte vacío: lo que había antes de ser equipo era de una sola persona y «iniciar» lo deja en su archivo privado.
 // Cada mensaje sale con quién lo escribió por separado (autor, y si es un agente, de quién es): así nadie tiene que adivinarlo leyendo el texto.
 let cacheSala = { k: null, v: null };
-export function sala() { let s; try { s = fs.statSync(SALA); } catch { return { total: 0, mensajes: [] }; } const k = `${s.ino}:${s.size}:${s.mtimeMs}`; if (cacheSala.k !== k) cacheSala = { k, v: leeSala() }; return cacheSala.v; }
+export function sala() { let s; try { s = fs.statSync(SALA); } catch { return { total: 0, base: 0, mensajes: [] }; } const k = `${s.ino}:${s.size}:${s.mtimeMs}`; if (cacheSala.k !== k) cacheSala = { k, v: leeSala() }; return cacheSala.v; }
 const nombreDe = (pid) => personas().find((p) => p.id === pid)?.nombre ?? 'Alguien';
 function paraFuera(m) {
   if (m.de === 'dueno') { const l = personas().find((p) => p.rol === 'lider'); return { id: m.id, cuando: m.cuando, de: 'persona', persona: l?.id ?? null, quien: null, firma: l?.nombre ?? m.firma, autor: l?.nombre ?? m.firma, agente_de: null, texto: m.texto }; }
@@ -85,14 +85,19 @@ export function escribeEnSala({ persona, agente = null }, { id = crypto.randomUU
   const t = typeof texto === 'string' ? limpio(texto) : ''; if (!t) return { error: 'No llegó texto.' }; if (t.length > MAX_SALA) return { error: `Muy largo: el tope es ${MAX_SALA} caracteres.` };
   if (!sinDatos(t)) return { error: 'Trae un correo, un teléfono o un RUT, y esos no van en el chat común.' }; if (!esId(id)) return { error: 'Datos no válidos.' };
   const ya = sala().mensajes.find((m) => m.id === id); if (ya) return ya.texto === t && ya.persona === persona.id && (ya.quien ?? null) === (agente?.id ?? null) ? { mensaje: paraFuera(ya), repetido: true } : { error: 'Ese mensaje ya existe con otro texto.', choque: true };
+  if (yaArchivado(id)) return { repetido: true, archivado: true, mensaje: null };   // ya se guardó y salió de la vista: reenviarlo no lo duplica
   const m = { id, cuando: sello(), de: agente ? 'agente' : 'persona', persona: persona.id, ...(agente ? { quien: agente.id, agente: agente.nombre } : {}), firma: agente ? `${agente.nombre} · de ${persona.nombre}` : persona.nombre, texto: t };
   agregaSala(m); const f = paraFuera(m); emite('sala', { mensaje: f }); return { mensaje: f };
 }
-// los mensajes después de la línea «desde» (los últimos 200). menos: no traer los de este autor ({ persona, agente }).
-export function deLaSala(desde = 0, menos = null) {
-  const v = sala(), d = desde > v.total ? 0 : desde;
-  const M = v.mensajes.filter((m) => m.n > d && !(menos && m.persona === menos.persona && (m.quien ?? null) === (menos.agente ?? null))).slice(-200).map(paraFuera);
-  return { hasta: v.total, reinicia: desde > v.total, mensajes: M };
+// Los mensajes después de la línea «desde», de a 200. menos: no traer los de este autor ({ persona, agente }).
+// Por defecto van los 200 más nuevos (para la página). viejos: van los 200 que siguen a «desde», y «hasta» queda en el último entregado: quien lee en orden (un agente) pide de nuevo y no se salta ninguno.
+// Nunca se recorta en silencio: faltan = cuántos hay después de «desde» que no vienen en esta respuesta; archivados = cuántos ya salieron de la vista (rotaron a sala-archivo/); como = cómo pedirlos.
+export const PAGINA_SALA = 200;
+export function deLaSala(desde = 0, menos = null, { viejos = false } = {}) {
+  const v = sala(), d = desde > v.total ? 0 : desde, T = v.mensajes.filter((m) => m.n > d && !(menos && m.persona === menos.persona && (m.quien ?? null) === (menos.agente ?? null)));
+  const M = viejos ? T.slice(0, PAGINA_SALA) : T.slice(-PAGINA_SALA), faltan = T.length - M.length, archivados = Math.max(0, (v.base ?? 0) - d), hasta = viejos && faltan ? M.at(-1).n : v.total;
+  const como = [faltan ? (viejos ? `Quedan ${faltan} más: pide de nuevo con desde=${hasta}.` : `Hay ${faltan} anteriores sin entregar: pídelos en orden con desde=${d}&viejos=1, y sigue con el «hasta» de cada respuesta.`) : '', archivados ? `${archivados} más antiguos ya no están a la vista: quedaron en sala-archivo/, en la carpeta de datos de la oficina. Pídeselos a quien administra ese computador.` : ''].filter(Boolean).join(' ');
+  return { hasta, reinicia: desde > v.total, mensajes: M.map(paraFuera), faltan, archivados, ...(como ? { como } : {}) };
 }
 export const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 export { nombreDe };

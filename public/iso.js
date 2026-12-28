@@ -233,7 +233,8 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
       try {
         const r = await fetch(`/api/sala?desde=${hasta}${GRABAR ? '&grabar=1' : ''}`, { cache: 'no-store' }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) return; const d = await r.json();
         const abajo = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60; if (d.reinicia) { lista.replaceChildren(); ya = new Set(); }
-        d.mensajes.forEach(pon); hasta = d.hasta;
+        lista.querySelector('.iso-falta')?.remove(); d.mensajes.forEach(pon); hasta = d.hasta;
+        if (d.faltan || d.archivados) lista.prepend(h('li', { class: 'iso-falta' }, `${d.faltan ? `Hay ${d.faltan} ${d.faltan === 1 ? 'mensaje anterior que no se muestra' : 'mensajes anteriores que no se muestran'} acá. ` : ''}${d.archivados ? `${d.archivados} más ${d.archivados === 1 ? 'antiguo quedó' : 'antiguos quedaron'} en sala-archivo/, en la carpeta de datos.` : ''}`));   // nunca falta algo en silencio
         if (!ya.size) { if (!lista.children.length) lista.replaceChildren(h('li', { class: 'iso-vacio' }, 'Nadie ha escrito todavía. Saluda a la oficina.')); } else lista.querySelector('.iso-vacio')?.remove();
         linea.replaceChildren(h('span', null, 'En línea'), ...d.enLinea.slice(0, 10).map((p) => h('span', { class: 'iso-en', title: p.nombre }, retrato(p.cara, p.nombre))));
         if (abajo || d.mensajes.length && d.mensajes.at(-1).de === 'dueno') lista.scrollTop = lista.scrollHeight;

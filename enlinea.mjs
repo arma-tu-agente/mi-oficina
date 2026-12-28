@@ -62,18 +62,24 @@ export async function aplicaRegla(reunionAhora) {
 // (las líneas que ya no están) y la cuenta sigue desde ahí.
 const cabecera = (l) => { try { const c = JSON.parse(l); return c && typeof c === 'object' && c.id === undefined && Number.isSafeInteger(c.base) && c.base >= 0 ? c.base : null; } catch { return null; } };
 export function leeSala() {
-  let t; try { t = fs.readFileSync(SALA, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { total: 0, mensajes: [] }; throw e; }
+  let t; try { t = fs.readFileSync(SALA, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { total: 0, base: 0, mensajes: [] }; throw e; }
   const L = t.split('\n'); L.pop(); const vistos = new Set(), mensajes = [], b = L.length ? cabecera(L[0]) : null, base = b ?? 0, salta = b == null ? 0 : 1;
   L.forEach((l, i) => { if (i < salta) return; let o; try { o = JSON.parse(l); } catch { return; } if (!o || !esId(o.id) || vistos.has(o.id) || !['dueno', 'agente', 'persona'].includes(o.de) || typeof o.texto !== 'string') return; vistos.add(o.id); mensajes.push({ n: base + i + 1 - salta, id: o.id, cuando: String(o.cuando), de: o.de, quien: o.quien ?? null, firma: String(o.firma ?? ''), texto: o.texto, ...(typeof o.persona === 'string' ? { persona: o.persona } : {}), ...(typeof o.agente === 'string' ? { agente: o.agente } : {}) }); });
-  return { total: base + L.length - salta, mensajes };
+  return { total: base + L.length - salta, base, mensajes };   // base: cuántas líneas ya salieron de la vista (están en sala-archivo/)
 }
 // El archivo no crece sin tope: al pasar 1 MB, lo viejo se guarda en sala-archivo/ (ninguna página lo muestra) y quedan a la vista las últimas 200 líneas.
 export const TOPE_SALA = 1024 * 1024, QUEDAN_SALA = 200, ARCHIVO_SALA = path.join(DIR, 'sala-archivo');
+// Los ids de lo archivado (los últimos 20.000: alcanza para dos rotaciones de mensajes cortos): si alguien reenvía un mensaje que ya salió de la vista, no se guarda de nuevo.
+const IDS_ARCHIVO = path.join(ARCHIVO_SALA, 'ids-recientes.txt'), CUANTOS_IDS = 20000; let cacheIds = { k: '', v: new Set() };
+export function yaArchivado(id) { let st; try { st = fs.statSync(IDS_ARCHIVO); } catch { return false; } const k = `${st.size}:${st.mtimeMs}`; if (cacheIds.k !== k) cacheIds = { k, v: new Set(fs.readFileSync(IDS_ARCHIVO, 'utf8').split('\n').filter(Boolean)) }; return cacheIds.v.has(id); }
+const YA_ARCHIVADO = { repetido: true, archivado: true, mensaje: null };
 function recortaSala() {
   const L = fs.readFileSync(SALA, 'utf8').split('\n'); if (L.at(-1) === '') L.pop(); const b = L.length ? cabecera(L[0]) : null, base = b ?? 0, lineas = b == null ? L : L.slice(1);
   const quedan = lineas.slice(-QUEDAN_SALA), van = lineas.slice(0, lineas.length - quedan.length); if (!van.length) return;
   fs.mkdirSync(ARCHIVO_SALA, { recursive: true, mode: 0o700 }); const f = path.join(ARCHIVO_SALA, `sala-${new Date().toISOString().replace(/[:.]/g, '-')}-${base + 1}-a-${base + van.length}.jsonl`);
   fs.writeFileSync(f, `${JSON.stringify({ base })}\n${van.join('\n')}\n`, { mode: 0o600 });
+  let antes = []; try { antes = fs.readFileSync(IDS_ARCHIVO, 'utf8').split('\n').filter(Boolean); } catch {}
+  const ids = [...antes, ...van.map((l) => { try { return JSON.parse(l).id; } catch { return null; } }).filter(esId)].slice(-CUANTOS_IDS), ti = `${IDS_ARCHIVO}.${process.pid}.tmp`; fs.writeFileSync(ti, `${ids.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(ti, IDS_ARCHIVO);
   const tmp = `${SALA}.${process.pid}.tmp`; fs.writeFileSync(tmp, `${JSON.stringify({ base: base + van.length })}\n${quedan.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(tmp, SALA);
 }
 export function agregaSala(o) {
@@ -88,14 +94,16 @@ export function escribeSala({ id = crypto.randomUUID(), texto, quien = null, fir
   if (!esId(id)) return { error: 'Datos no válidos.' };
   let yo = null; if (quien != null) { yo = agentes().find((a) => a.id === quien); if (!yo) return { error: `No hay un agente «${String(quien).slice(0, 24)}» anotado.` }; }
   const ya = leeSala().mensajes.find((m) => m.id === id); if (ya) return ya.texto === t && ya.quien === quien ? { mensaje: ya, repetido: true } : { error: 'Ese mensaje ya existe con otro texto.', choque: true };
+  if (yaArchivado(id)) return YA_ARCHIVADO;   // ya se guardó y salió de la vista: reenviarlo no lo duplica
   const m = { id, cuando: sello(), de: yo ? 'agente' : 'dueno', ...(yo ? { quien } : {}), firma: yo ? firma ?? yo.nombre : DUENO, texto: t };
   agregaSala(m); return { mensaje: m };
 }
 // lo que va a la pantalla: los mensajes después de la línea «desde» y quién está en línea (el dueño, más las sesiones que escuchan)
 export function paraLaSala(desde = 0) {
-  const v = leeSala(), d = desde > v.total ? 0 : desde, M = v.mensajes.filter((m) => m.n > d).slice(-ULTIMOS).map(({ n, ...m }) => m);
+  const v = leeSala(), d = desde > v.total ? 0 : desde, T = v.mensajes.filter((m) => m.n > d), M = T.slice(-ULTIMOS).map(({ n, ...m }) => m);
   const enLinea = [{ id: 'dueno', nombre: DUENO, cara: 'dueno' }, ...agentes().filter((a) => a.escucha).map((a) => ({ id: a.id, nombre: a.nombre, cara: a.id === CON ? 'agente' : null }))];
-  return { hasta: v.total, reinicia: desde > v.total, mensajes: M, enLinea };
+  // faltan: los que hay después de «desde» y no vienen acá (solo van los últimos). archivados: los que ya salieron de la vista (sala-archivo/, en la carpeta de datos).
+  return { hasta: v.total, reinicia: desde > v.total, mensajes: M, faltan: T.length - M.length, archivados: Math.max(0, v.base - d), enLinea };
 }
 // la escucha de la sala, por agente: hasta qué línea leyó cada uno
 export const leidos = () => { try { return JSON.parse(fs.readFileSync(LEIDOS, 'utf8')) ?? {}; } catch { return {}; } };
