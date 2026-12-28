@@ -18,8 +18,9 @@ const EJEMPLO = [
   ['agente', 'Tu agente', '09:08', '¡Listo! Queda confirmada a las 10:00.'],
 ].map(([de, firma, hora, texto, card], i) => ({ id: `ejemplo-${i}`, n: i + 1, de, firma, texto, cuando: `ejemplo    T${hora}`.slice(-16), visto: de === 'dueno' ? 'sí' : null, ...(card ? { card } : {}) }));
 
-export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'marca', nombre = 'Tu agente', cabecera = null }) {
-  const otro = con !== 'marca', K = otro ? Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, `${v}-${con}`])) : K0, q = otro ? `&con=${con}` : '';   // cada agente con su borrador, su salida y su «leído»
+// espacio: en la oficina de equipo, el usuario de la persona. Así dos personas que comparten un navegador no ven el borrador de la otra, y «con» viaja siempre.
+export function creaChat({ h, ico, ejemplo, alCambiar, llamar, alCard, con = 'marca', nombre = 'Tu agente', cabecera = null, espacio = '' }) {
+  const otro = con !== 'marca' || Boolean(espacio), K = otro ? Object.fromEntries(Object.entries(K0).map(([k, v]) => [k, `${v}-${espacio ? `${espacio}-` : ''}${con}`])) : K0, q = otro ? `&con=${con}` : '';   // cada agente con su borrador, su salida y su «leído»
   // ---------- datos: lo guardado, lo que va saliendo y lo que ya leyó en este teléfono
   const guardados = new Map(); let salida = ejemplo ? [] : memoria.lee(K.salida, []).map((x) => ({ ...x, estado: 'fallo' })), hasta = 0, leido = ejemplo ? 0 : memoria.lee(K.leido, 0), antiguos = 0;
   let desfase = 0, zona = -180, hoy = '', cargado = ejemplo, fallas = 0, pidiendo = false, reloj, aLaVista = false, pegado = true;
