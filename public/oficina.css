@@ -210,15 +210,31 @@ body.en-chat { overflow: hidden; } .chat { position: fixed; z-index: 10; left: 0
 /* ---------- Agente: centro de mando arriba (o a la izquierda) y la conversación abajo (o a la derecha) */
 .mando { position: fixed; z-index: 10; left: 0; right: 0; top: var(--barra); bottom: calc(var(--nav) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; background: var(--noche); }
 .cm-panel { flex: none; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; display: grid; gap: 10px; align-content: start; border-bottom: 2px solid var(--linea); } .cm-panel.andando { max-height: 72dvh; }
-.cm-charla { position: relative; flex: 1 1 auto; min-height: 0; } .cm-charla .chats { display: contents; } .cm-charla .chat { position: absolute; inset: 0; z-index: auto; }
+.cm-manija { display: none; } .cm-charla { position: relative; flex: 1 1 auto; min-height: 0; } .cm-charla .chats { display: contents; } .cm-charla .chat { position: absolute; inset: 0; z-index: auto; }
 .teclado .mando { top: calc(var(--barra) + var(--vvt, 0px)); bottom: auto; height: calc(var(--vvh) - var(--barra)); } .teclado .cm-panel { display: none; } .teclado .cm-charla .chat { top: 0; bottom: 0; height: auto; }
 .cara.grande { width: 56px; height: 56px; border: 2px solid var(--celeste); } .boton.chico { min-height: 40px; padding: 4px 12px; font-size: 14px; }
 @media (min-width: 900px) {
-  /* el centro de mando es una columna angosta, un quinto del ancho; el chat se queda con el resto y todo el alto */
-  .mando { top: calc(var(--barra) + 12px); bottom: 12px; left: max(16px, calc(50% - 720px)); right: max(16px, calc(50% - 720px)); flex-direction: row; gap: 14px; background: none; }
-  .cm-panel { flex: 0 0 clamp(220px, 20%, 290px); max-height: none; padding: 12px; border: 2px solid var(--celeste); border-radius: 6px; gap: 10px; }
-  .cm-panel.andando { flex: 0 0 clamp(300px, 32%, 440px); max-height: none; }   /* en el turno, la tarjeta de decisión necesita algo más de aire */
-  .cm-charla { flex: 1 1 0; min-width: 0; } .cm-charla .chat { inset: 0; left: 0; right: 0; top: 0; bottom: 0; }
+  /* el centro de mando es una columna angosta, un quinto del ancho; el chat se queda con el resto y todo el alto.
+     Todo el ancho bajo la franja de las metas, sin márgenes; entre los dos, una manija para ensanchar el panel (oficina.js, creaManija). --cm-ancho lo pone la manija. */
+  .mando { top: calc(var(--barra) + 4px); bottom: 0; left: 0; right: 0; flex-direction: row; gap: 0; background: none; border-top: 2px solid var(--linea); }
+  .cm-panel { flex: 0 0 min(var(--cm-ancho, clamp(260px, 21%, 320px)), 60%); max-height: none; padding: 12px 12px 12px 14px; border: 0; border-radius: 0; gap: 10px; }
+  .cm-panel.andando { flex-basis: min(var(--cm-ancho-turno, clamp(300px, 32%, 440px)), 60%); max-height: none; }   /* en el turno, la tarjeta de decisión necesita algo más de aire */
+  .cm-charla { flex: 1 1 0; min-width: 0; } .cm-charla .chat { inset: 0; left: 0; right: 0; top: 0; bottom: 0; border: 0; border-radius: 0; }
+  .cm-manija { display: block; position: relative; flex: 0 0 10px; margin: 0 -4px; z-index: 2; cursor: col-resize; touch-action: none; }
+  .cm-manija::before { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: var(--linea); transition: background .12s, box-shadow .12s; }
+  .cm-manija:hover::before, .cm-manija:focus-visible::before, .mando.arrastrando .cm-manija::before { background: var(--celeste); box-shadow: 0 0 0 1px var(--celeste); } .cm-manija:focus-visible { outline: none; }
+  .mando.arrastrando { cursor: col-resize; user-select: none; -webkit-user-select: none; } .mando.arrastrando .cm-charla { pointer-events: none; }
+}
+/* El chat de la pestaña Agente en computador: burbujas y caja de escribir más bajas, letra de 14 px, menos aire. En el teléfono no cambia. */
+@media (min-width: 900px) {
+  .mando .chat .cab { margin: 6px 14px 0; padding-bottom: 6px; } .mando .quien { gap: 5px; } .mando .quien .q { min-height: 28px; padding: 2px 9px; font-size: 12.5px; gap: 5px; } .mando .quien .pto { width: 7px; height: 7px; } .mando .quien b { font-size: 11px; line-height: 16px; min-width: 16px; } .mando .llamar { min-height: 28px; }
+  .mando .charla { padding: 4px 18px 10px; } .mando .corte { margin-bottom: 2px; padding: 2px 8px; font-size: 12px; } .mando .corte:not(:first-child) { margin-top: 10px; }   /* la primera conserva margin-top: auto (los mensajes van abajo) */
+  .mando .msj { gap: 7px; margin-top: 8px; max-width: 72%; } .mando .msj.seguido { margin-top: 3px; } .mando .ocupado { margin-top: 8px; padding: 7px 12px; font-size: 14px; }
+  .mando .retrato { width: 28px; height: 28px; } .mando .seguido .retrato { height: 0; }
+  .mando .firma { margin-bottom: 2px; font-size: 12.5px; } .mando .texto { padding: 8px 12px; border-radius: 12px; font-size: 14px; line-height: 1.35; }
+  .mando .pie { gap: 6px; margin-top: 2px; font-size: 11px; line-height: 1.2; } .mando .card-pild { padding: 2px 8px; font-size: 12px; } .mando .con-card { gap: 4px; }
+  .mando .redactor { grid-template-columns: minmax(0, 1fr) 38px; gap: 8px; padding: 7px 14px 8px; } .mando .redactor textarea { min-height: 38px; padding: 8px 10px; font-size: 14px; line-height: 20px; } .mando .enviar { width: 38px; height: 38px; } .mando .enviar .ico { width: 18px; height: 18px; } .mando .cuenta { right: 60px; font-size: 12px; }
+  .mando .pildora { min-height: 36px; font-size: 14px; }
 }
 /* la respuesta a una card, en el chat: una pastilla con el área y la card, y abajo lo que dijo */
 .con-card { display: grid; gap: 6px; justify-items: end; } .card-pild { max-width: 100%; display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; background: var(--noche); color: var(--celeste); border: 0; border-radius: 12px; font-size: 13px; font-weight: 900; text-align: left; line-height: 1.25; }

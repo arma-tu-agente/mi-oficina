@@ -2,18 +2,18 @@
 // La llamada en vivo (llamada.mjs) levanta tres procesos hijos mientras se usa: whisper, la voz y el recepcionista.
 //   node servidor.mjs          → http://127.0.0.1:3064   (otro puerto: OFICINA_PUERTO=3075 node servidor.mjs)
 // Si la expones a internet con un túnel, pon tu dominio en OFICINA_PUBLICO: desde ahí todo pide la clave (candado.mjs). En este computador no pide clave.
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { estado, tapado, RUTAS } from './datos.mjs';
-import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, CON, MAX } from './mensajes.mjs';
+import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
 import { subir } from './subidas.mjs';
 import { conPiezas, rutaPiezas, destino } from './piezas.mjs';
 import { sesion, entra, crea, cierra, frenado, pEntrar, pCrear } from './candado.mjs';
 import { llamada } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
-import { publicado, respuestas, conEstado, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION } from './paneles.mjs'; import crypto from 'node:crypto';
+import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
 import { enLinea, reunionAhoraDe } from './enlinea.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
 import { PUERTO, PUBLICO, DATOS, DUENO } from './ajustes.mjs';
-const HOST = '127.0.0.1', PUB = path.join(path.dirname(new URL(import.meta.url).pathname), 'public');
+const HOST = '127.0.0.1', PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TIPO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const SEGURO = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 const manda = (res, codigo, cuerpo, tipo = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(codigo, { 'Content-Type': tipo, 'Cache-Control': 'no-store', ...SEGURO, ...extra }); res.end(typeof cuerpo === 'string' || Buffer.isBuffer(cuerpo) ? cuerpo : JSON.stringify(cuerpo)); };
@@ -51,8 +51,9 @@ async function mensajes(req, res, u) {
   const r = delDueno(d.id, texto, con); return r.choque ? manda(res, 409, { error: 'Ese mensaje ya existe con otro texto' }) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), mensaje: r.mensaje });
 }
 // el panel de cada agente (paneles.mjs): GET lo trae con el estado de cada card; responder una card la anota y la deja como mensaje tuyo en el chat de ese agente
+//   «masinfo» (Más info) también va al chat y se anota, pero la card sigue pendiente
 const conOk = (c) => esCon(c) && agentes().some((a) => a.id === c);
-async function panelDe(con) { const p = publicado(con); if (p) return conEstado(p, respuestas(con)); return con === CON ? delEstado(await lee()) : null; }
+async function panelDe(con) { const p = publicado(con); if (p) return conEstado(p, respuestas(con)); return con === CON ? conPedidos(delEstado(await lee()), respuestas(con)) : null; }
 async function panel(req, res, u) {
   if (req.method !== 'GET') return manda(res, 405, { error: 'Solo GET' }); const con = u.searchParams.get('con') ?? CON; if (!conOk(con)) return manda(res, 400, { error: 'Datos no válidos' });
   if (u.searchParams.get('grabar') === '1') return manda(res, 200, { con, ...panelEjemplo() });   // modo Grabar: nunca lo real
@@ -61,7 +62,7 @@ async function panel(req, res, u) {
 async function responderCard(req, res) {
   const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige']); if (!d) return;
   const { con, card, decision, comentario = '', elige = null } = d;
-  if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
+  if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
   const dicho = limpio(comentario); if (decision === 'cambiar' && !dicho) return manda(res, 400, { error: 'Falta decir qué cambiamos' });
   const p = await panelDe(con), x = p && busca(p, card); if (!x) return manda(res, 400, { error: 'Esa card no está en el panel' });
   let elegidas = '';
@@ -69,14 +70,20 @@ async function responderCard(req, res) {
     const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return manda(res, 400, { error: 'Opciones no válidas' });
     elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
   }
-  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : DECISION[decision];
+  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho}` : decision === 'masinfo' ? MASINFO : DECISION[decision];
   const texto = `📋 ${etiqueta} → ${dice}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' });
   const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}` : dicho;
   anota({ cuando, con, card, area: x.area.id, huella: huella(x.card), decision, comentario: coment, mensaje: r.mensaje.id });
-  if (con === CON) {   // el de la marca además en decisiones.jsonl, como /api/decidir: hay una escucha sobre ese archivo
+  if (con === CON && decision !== 'masinfo') {   // el de la marca además en decisiones.jsonl (menos «Más info», que no decide nada), como /api/decidir: hay una escucha sobre ese archivo
     fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify({ cuando, id: card, que: `${x.card.origen ?? x.area.titulo}: ${x.card.titulo}`, decision, comentario: coment.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() })}\n`, { mode: 0o600 }); cache = null;
   }
   return manda(res, 200, { ok: true, mensaje: r.mensaje });
+}
+// el color de la ficha de un agente: uno de los 8 de la paleta, o null para sacarlo
+async function colorAgente(req, res) {
+  const d = await recibe(req, res, ['con', 'color']); if (!d) return;
+  if (!conOk(d.con) || !(d.color === null || COLORES.includes(d.color))) return manda(res, 400, { error: 'Datos no válidos' });
+  pintaAgente(d.con, d.color); return manda(res, 200, { ok: true, con: d.con, color: d.color });
 }
 const FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
 const LIBRES = new Set(['/candado.css', '/candado.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
@@ -129,7 +136,8 @@ http.createServer(async (req, res) => {
     if (ruta === '/api/panel') return await panel(req, res, u);   // el panel del agente elegido; la puerta ya pidió la clave
     if (ruta === '/api/panel/responder') return req.method === 'POST' ? await responderCard(req, res) : manda(res, 405, { error: 'Solo POST' });
     if (ruta === '/api/agenda' || ruta.startsWith('/api/agenda/')) return await agenda(req, res, u, ruta, { manda, recibe });   // la agenda: solo lee los eventos y guarda las notas del día; la puerta ya pidió la clave
-    if (ruta === '/api/metas') return req.method === 'GET' ? manda(res, 200, { metas: u.searchParams.get('grabar') === '1' ? metasEjemplo() : leeMetas() }) : manda(res, 405, { error: 'Solo GET' });   // la franja de arriba; solo lee (las escribe el agente con chat.mjs meta); la puerta ya pidió la clave
+    if (ruta === '/api/metas') return req.method === 'GET' ? manda(res, 200, u.searchParams.get('grabar') === '1' ? metasEjemplo() : (leeMetas() ?? { sprint: null, metas: null })) : manda(res, 405, { error: 'Solo GET' });   // las metas de arriba ({ sprint, metas }); solo lee (las escribe el agente con chat.mjs meta); la puerta ya pidió la clave
+    if (ruta === '/api/agentes/color') return req.method === 'POST' ? await colorAgente(req, res) : manda(res, 405, { error: 'Solo POST' });   // el color de su ficha (colores.json)
     if (ruta === '/api/agentes') return req.method === 'GET' ? manda(res, 200, { agentes: agentes() }) : manda(res, 405, { error: 'Solo GET' });   // con quién se puede hablar y quién está escuchando
     if (ruta === '/api/avatar' || ruta === '/api/sala') return await enLinea(req, res, u, ruta, { manda, recibe, reunionAhora: () => reunionAhoraDe({ getEventos, medianoche, fechaLocal, sumarDias }) });   // enlinea.mjs; la puerta ya pidió la clave
     if (ruta.startsWith('/api/llamada/')) return await llamada(req, res, u, ruta, { manda, recibe, origenOk, leeEstado: lee });   // la puerta ya pidió la clave, como en /api/mensajes

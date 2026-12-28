@@ -4,7 +4,7 @@
 // Lo único que escribe: las notas del día, en una base SQLite dentro de la carpeta de datos de la oficina.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { DATOS, FUENTES } from './ajustes.mjs';
-const sqlite = await import('node:sqlite').catch(() => null);   // viene con Node 22; si faltara, solo las notas quedan «sin leer»
+const sqlite = await import('node:sqlite').catch(() => null);   // viene con Node 22.13 o más; si faltara, solo las notas quedan «sin leer»
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RUTA = {
   eventos: process.env.OFICINA_EVENTOS || path.join(FUENTES, 'agenda/eventos.json'),

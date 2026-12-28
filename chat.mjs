@@ -5,8 +5,8 @@
 //   node chat.mjs agentes                                   quiénes están anotados y si están escuchando
 //   node chat.mjs panel --agente ventas < panel.json       publica tu panel (la columna izquierda de la pestaña Agente); reemplaza el anterior entero
 //   node chat.mjs panel --agente ventas --ver              lo que tienes publicado y qué cards ya contestó el dueño
-//   node chat.mjs meta --agente marca < metas.json          publica las 2 metas de la franja de arriba (una de resultado, una de proceso); reemplaza las anteriores
-//   node chat.mjs meta --ver                                las metas publicadas    ·   node chat.mjs meta --actualizar-youtube   pone al día los suscriptores de «youtube-50»
+//   node chat.mjs meta --agente marca < metas.json          publica las metas de arriba ({ sprint: { hasta }, metas: [1 a 4] }); reemplaza las anteriores
+//   node chat.mjs meta --ver                                las metas publicadas    ·   node chat.mjs meta --actualizar-youtube   pone al día los suscriptores de la meta de YouTube
 // Sin --agente es el agente de la marca, como siempre. Cómo conectarse: CONECTAR-UN-AGENTE.md.
 import crypto from 'node:crypto'; import { agrega, agentes, conecta, dormir, esCon, esUi, late, lee, limpio, sello, CON, FIRMAS, MAX } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { valida, guarda, publicado, respuestas, conEstado, TOPE, DECISION } from './paneles.mjs';
 import * as M from './metas.mjs';
@@ -17,7 +17,7 @@ const escribe = (t) => new Promise((ok, mal) => process.stdout.write(t, (e) => (
 const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
 
 // La oficina en línea (enlinea-cli.mjs): el avatar del dueño y el chat común de la sala.
-//   node chat.mjs avatar <lobby|focus|studio|soporte|equipo> [--motivo "texto"]   lo mueve tu sesión     ·   node chat.mjs avatar --ver
+//   node chat.mjs avatar <lobby|focus|studio|soporte|equipo|patio|quincho> [--motivo "texto"]   lo mueve tu sesión     ·   node chat.mjs avatar --ver
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat de la sala   ·   node chat.mjs esperar --sala [--agente <id>]
 if (orden === 'avatar' || orden === 'sala' || (orden === 'esperar' && resto.includes('--sala'))) { await (await import('./enlinea-cli.mjs')).corre(orden, resto); process.exit(0); }
 
@@ -36,7 +36,7 @@ if (orden === 'conectar') {
     const P = conEstado(p, respuestas(con)), C = P.areas.flatMap((a) => a.cards), pend = C.filter((c) => c.estado === 'pendiente').length;
     console.log(`Tu panel, publicado ${String(p.publicado ?? '').slice(0, 16).replace('T', ' ')}: ${P.areas.length} ${P.areas.length === 1 ? 'área' : 'áreas'}, ${C.length} cards, ${pend} pendientes.`);
     for (const a of P.areas) { console.log(`\n${a.titulo} (${a.id})`); if (!a.cards.length) console.log('  (sin cards)');
-      for (const c of a.cards) { const r = c.respuesta; console.log(`  ${c.id.padEnd(12)} ${c.titulo.replace(/\s+/g, ' ').slice(0, 60)}\n  ${''.padEnd(12)} → ${c.estado === 'pendiente' ? 'pendiente' : `${c.estado === 'despues' ? 'después' : 'respondida'} ${String(r.cuando).slice(0, 16).replace('T', ' ')}: ${DECISION[r.decision]}${r.comentario ? `, ${r.comentario.replace(/\s+/g, ' ')}` : ''}`}`); } }
+      for (const c of a.cards) { const r = c.respuesta; console.log(`  ${c.id.padEnd(12)} ${c.titulo.replace(/\s+/g, ' ').slice(0, 60)}\n  ${''.padEnd(12)} → ${c.estado === 'pendiente' ? `pendiente${c.pidio ? ` (pidió más info ${String(c.pidio.cuando).slice(0, 16).replace('T', ' ')})` : ''}` : `${c.estado === 'despues' ? 'después' : 'respondida'} ${String(r.cuando).slice(0, 16).replace('T', ' ')}: ${DECISION[r.decision]}${r.comentario ? `, ${r.comentario.replace(/\s+/g, ' ')}` : ''}`}`); } }
     process.exit(0);
   }
   if (process.stdin.isTTY) sale(`${USO}\nEl panel entra por stdin, en JSON. Ejemplo en CONECTAR-UN-AGENTE.md, «Tu panel».`);
@@ -49,18 +49,18 @@ if (orden === 'conectar') {
   const linea = (m) => `${m.tipo === 'resultado' ? 'Resultado' : 'Proceso  '}  ${m.id.padEnd(14)} ${m.titulo} · ${m.n} de ${m.de}${m.unidad ? ` ${m.unidad}` : ''} (${Math.round((100 * Math.min(m.n, m.de)) / m.de)} %)${m.fuente ? ` · ${m.fuente}` : ''} · ${m.actualizado.slice(0, 16).replace('T', ' ')}`;
   if (ver || yt) {
     if (resto.length || (ver && yt)) sale(USO);
-    const L = M.leeMetas(); if (!L) { if (ver) { console.log('No hay metas publicadas: el dueño no ve la franja. Publícalas con: node chat.mjs meta --agente <id> < metas.json'); process.exit(0); } sale('No hay metas publicadas (o el archivo no pasa la revisión): publícalas primero con «node chat.mjs meta --agente <id> < metas.json».'); }
-    if (ver) { console.log(`Las metas de la franja (${M.METAS}):`); L.forEach((m) => console.log(`  ${linea(m)}`)); process.exit(0); }
-    const i = L.findIndex((m) => m.id === M.META_YT); if (i < 0) sale(`No hay una meta con id «${M.META_YT}»: no se tocó nada.`);
+    const G = M.leeMetas(), L = G?.metas; if (!L) { if (ver) { console.log('No hay metas publicadas: el dueño no ve ninguna arriba. Publícalas con: node chat.mjs meta --agente <id> < metas.json'); process.exit(0); } sale('No hay metas publicadas (o el archivo no pasa la revisión): publícalas primero con «node chat.mjs meta --agente <id> < metas.json».'); }
+    if (ver) { console.log(`Las metas de arriba (${M.METAS}):\n  ${G.sprint ? `Sprint${G.sprint.nombre ? ` «${G.sprint.nombre}»` : ''} hasta el ${G.sprint.hasta}` : 'Sin sprint (formato viejo): se muestran sin fecha meta.'}`); L.forEach((m) => console.log(`  ${linea(m)}`)); process.exit(0); }
+    const { i, error } = M.metaYoutube(L); if (error) sale(`${error} No se tocó nada.`);
     let n; try { n = await M.suscriptores(); } catch (e) { sale(`${e.message}. No se tocó nada.`); }
-    const antes = L[i].n, nuevas = L.map((m, j) => (j === i ? { ...m, n, actualizado: sello() } : m)), r = M.valida(nuevas); if (r.error) sale(`${r.error}\nNo se tocó nada.`);
-    M.guarda(r.metas); console.log(`YouTube: ${n} suscriptores (antes ${antes}). Meta «${L[i].titulo}»: ${n} de ${L[i].de}.`);
+    const antes = L[i].n, nuevas = L.map((m, j) => (j === i ? { ...m, n, actualizado: sello() } : m)), r = M.valida(G.sprint ? { sprint: G.sprint, metas: nuevas } : nuevas); if (r.error) sale(`${r.error}\nNo se tocó nada.`);
+    M.guarda(r); console.log(`YouTube: ${n} suscriptores (antes ${antes}). Meta «${L[i].titulo}»: ${n} de ${L[i].de}.`);
   } else {
     const con = opcion('agente'); if (!con || resto.length) sale(USO); if (!esCon(con) || !agentes().some((a) => a.id === con)) sale(`No hay un agente «${con}» anotado. Anótalo primero: node chat.mjs conectar ${esCon(con) ? con : '<id>'} "<Nombre>"`);
     if (process.stdin.isTTY) sale(`${USO}\nLas metas entran por stdin, en JSON. Ejemplo en CONECTAR-UN-AGENTE.md, «Metas».`);
     const p = []; let n = 0; for await (const d of process.stdin) { n += d.length; if (n > M.TOPE.bytes) sale(`Muy largo: el tope es ${M.TOPE.bytes / 1024} KB. No se guardó nada.`); p.push(d); }
     const r = M.valida(Buffer.concat(p).toString('utf8')); if (r.error) sale(`${r.error}\nNo se guardó nada: las metas anteriores siguen igual.`);
-    M.guarda(r.metas); console.log(`Metas publicadas. El dueño ya las ve arriba en Hoy, Agente y Oficina:`); r.metas.forEach((m) => console.log(`  ${linea(m)}`));
+    M.guarda(r); console.log(`Metas publicadas. El dueño ya las ve arriba en Hoy, Agente y Oficina${r.sprint ? `, con el sprint hasta el ${r.sprint.hasta}` : ' (sin sprint: van sin fecha meta)'}:`); r.metas.forEach((m) => console.log(`  ${linea(m)}`));
   }
 } else if (orden === 'esperar' || orden === 'responder') {
   const con = opcion('agente') ?? CON, yo = agentes().find((a) => a.id === con); if (!esCon(con) || !yo) sale(`No hay un agente «${con}» anotado. Anótalo primero: node chat.mjs conectar ${esCon(con) ? con : '<id>'} "<Nombre>"`);

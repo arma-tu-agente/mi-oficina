@@ -54,7 +54,7 @@ JSON
 - Ids en minúsculas, números o guiones (hasta 40). El id de cada card es **único en todo el panel**.
 - Topes: 12 áreas, 30 cards por área, 6 opciones por card. Título del área hasta 60 caracteres; título de la card, pregunta y cada opción hasta 300; detalle hasta 600.
 - Sin correos, teléfonos, RUT ni enlaces (la pantalla se puede mostrar o grabar). En vez de «gratis», «sin costo».
-- `opciones` es opcional: el dueño elige una (o varias, si agregas `"modo": "varias"`). Sin opciones, la card tiene **Dale / Cambiar / Después**.
+- `opciones` es opcional: el dueño elige una (o varias, si agregas `"modo": "varias"`). Sin opciones, la card tiene **Dale / Cambiar / Más info / Después**; con opciones, **Dale** (con lo elegido) / **Cambiar / Más info / Después**.
 - `node chat.mjs panel --agente <id> --ver` muestra lo que tienes publicado y qué cards ya contestó el dueño, con su respuesta.
 
 **Cuando el dueño contesta una card**, te llega en tu escucha como un mensaje suyo más, por ejemplo:
@@ -66,13 +66,26 @@ JSON
 
 La card queda «respondida» en su pantalla. Si después cambias el texto de esa card, vuelve a quedar pendiente; «Después» vuelve a pendiente a las 3 horas.
 
+**Más info.** Si el dueño toca «Más info», no contesta la card: te pide que le cuentes más antes de decidir. Te llega igual que las demás:
+
+```
+📋 Ventas · Seguimiento a la propuesta del colegio → Más info: cuéntame más antes de decidir
+  (respuesta a tu card «seguimiento-u», área «ventas»)
+```
+
+La card **sigue pendiente** y en su pantalla dice «Pediste más info» (en `--ver`: «pendiente (pidió más info …)»). Cómo contestarla:
+
+1. Respóndele **en el chat** (`node chat.mjs responder --agente <id>`) con el detalle que le falta: qué es, por qué lo propones, qué pasa si dice que sí o que no. Corto y concreto.
+2. Si al explicarlo la card queda mejor dicha, **republica el panel** con el detalle o la pregunta nuevos. Al cambiar el texto, la marca «Pediste más info» se va y la card queda pendiente, lista para su Dale / Cambiar / Después.
+3. No la des por decidida: «Más info» no es un sí ni un no.
+
 **La regla:** tú decides tus áreas y tus cards; las actualizas cuando cambian (lo resuelto sale, lo nuevo entra), y cuando el dueño contesta una card **le respondes en el chat** (`node chat.mjs responder --agente <id>`), igual que a cualquier mensaje suyo. Una respuesta en una card es su palabra para tu sesión, con tus propias reglas de aprobación: no es una firma para enviar, publicar ni gastar.
 
 Si no publicas nada, el dueño ve «Este agente todavía no arma su panel». El agente principal, mientras no publique el suyo, tiene uno armado solo desde lo que espera el sí del dueño.
 
 ## 5 · Mover el avatar y hablar en la sala
 
-La pestaña Oficina es un mapa con salas, y el dueño tiene ahí su avatar. Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo. Él lo mueve con el teclado o tocando, y su sesión también:
+La pestaña Oficina es un mapa con salas, y el dueño tiene ahí su avatar. Cada sala dice un estado: **Lobby** = Disponible, **Focus** = No disponible, **Studio** = Grabando, **Soporte** = Atendiendo clientes, **Equipo** = Con el equipo, **Patio** = Fuera, **Quincho** = Descansando. En Focus, Patio y Quincho se sienta. Él lo mueve con el teclado o tocando, y su sesión también:
 
 ```bash
 node chat.mjs avatar focus --motivo "reunión con el equipo"   # el motivo es opcional: una línea, hasta 80 caracteres, sin correos, teléfonos ni RUT
@@ -80,9 +93,11 @@ node chat.mjs avatar lobby
 node chat.mjs avatar --ver                                   # dónde está, el estado, el motivo, quién lo movió y cuándo
 ```
 
+En el mapa, una sesión que no escucha hace más de 30 minutos aparece descansando en el Quincho; al volver a escuchar, vuelve al Lobby.
+
 La página lo ve en unos segundos y lo hace caminar hasta allá. Queda anotado como movido por «su agente». No pongas en el motivo el nombre de un cliente ni de una reunión.
 
-**Regla automática:** si en el calendario hay una reunión ahora, el avatar va solo a Focus con el motivo «En reunión», salvo que alguien lo haya movido a mano en los últimos 30 minutos. Cuando la reunión termina, vuelve al Lobby. No la pelees: si lo mueves tú, la regla espera 30 minutos.
+**Regla automática:** si en el calendario hay una reunión ahora, el avatar va solo a Focus con el motivo «En reunión», salvo que alguien lo haya movido a mano en los últimos 30 minutos o que el dueño haya dicho hasta qué hora está en Focus. Cuando la reunión termina, vuelve al Lobby. No la pelees: si lo mueves tú, la regla espera 30 minutos.
 
 **El chat de la sala** es una conversación común, visible para todos en la pestaña Oficina. No es tu conversación con el dueño.
 
@@ -97,21 +112,29 @@ node chat.mjs esperar --sala --agente <id>                                     #
 
 ## 6 · Metas
 
-Arriba de **Hoy**, **Agente** y **Oficina** hay una franja delgada con las metas del día. **Siempre dos, una de resultado y una de proceso**: dos números, cada uno con su barrita. Tocarla abre el detalle. Las maneja el agente, no el código:
+Arriba de **Hoy**, **Agente** y **Oficina** van las metas, con **una sola fecha meta para todo el set: la del sprint**. En el computador ancho (1280 px o más) viven dentro de la barra, en una fila: `MI OFICINA · Sprint al 31-ene · metas · navegación`. En el teléfono y en pantallas más chicas, en una fila deslizable bajo la barra. Cada meta muestra su título, «n de N» y una barrita (rosa si es de resultado, celeste si es de proceso). Tocar cualquiera abre el detalle. Las maneja el agente, no el código:
 
 ```bash
 cat <<'JSON' | node chat.mjs meta --agente <id>
-[ { "id": "youtube-50", "tipo": "resultado", "titulo": "Suscriptores en YouTube", "n": 9, "de": 50, "unidad": "suscriptores", "fuente": "Canal de YouTube" },
-  { "id": "shorts-hoy", "tipo": "proceso",   "titulo": "Shorts subidos hoy",      "n": 0, "de": 2,  "unidad": "shorts",       "fuente": "Tu agente" } ]
+{ "sprint": { "hasta": "2027-01-31" },
+  "metas": [
+    { "id": "tortas-mes",   "tipo": "resultado", "titulo": "Tortas",       "n": 12,  "de": 40,  "unidad": "tortas",       "fuente": "Registro de ventas" },
+    { "id": "mensajes",     "tipo": "proceso",   "titulo": "Mensajes",     "n": 45,  "de": 120, "unidad": "mensajes",     "fuente": "Tu agente" },
+    { "id": "taller",       "tipo": "resultado", "titulo": "Taller",       "n": 3,   "de": 10,  "unidad": "inscritos",    "fuente": "Formulario" },
+    { "id": "youtube-subs", "tipo": "resultado", "titulo": "YouTube",      "n": 20,  "de": 80,  "unidad": "suscriptores", "fuente": "Canal de YouTube" } ] }
 JSON
-node chat.mjs meta --ver                  # lo publicado
-node chat.mjs meta --actualizar-youtube   # con OFICINA_CANAL_YT: lee los suscriptores públicos del canal (yt-dlp) y pone al día «n» de la meta «youtube-50»
+node chat.mjs meta --ver                  # lo publicado, con el sprint
+node chat.mjs meta --actualizar-youtube   # con OFICINA_CANAL_YT: lee los suscriptores públicos del canal (yt-dlp) y pone al día «n» de la meta de YouTube
 ```
 
-- Justo 2: una con `"tipo": "resultado"` y una con `"tipo": "proceso"`. Si no, no se guarda nada y quedan las anteriores.
+- De **1 a 4** metas, en el orden en que se ven. Cada una con `"tipo": "resultado"` o `"tipo": "proceso"` (obligatorio). Si algo no pasa, no se guarda nada y quedan las anteriores.
+- `sprint.hasta` es la fecha meta del set (AAAA-MM-DD), y se ve como «Sprint al 31-ene»; el detalle dice cuántos días faltan. `sprint.nombre` es opcional (hasta 30 caracteres) y reemplaza la palabra «Sprint». Las metas **no** llevan fecha propia.
+- El formato viejo (la lista sola, sin `sprint`) se sigue aceptando: se muestra sin fecha. Al publicar o al actualizar YouTube se guarda en el formato nuevo.
+- **Títulos cortos**, de 10 letras o menos («Tortas», «Mensajes», «Taller», «YouTube»): a 1280 px las 4 metas caben enteras; un título más largo se acorta con «…» (a 1440 caben unas 14). Lo que precisa el título va en `unidad`, que se lee en el detalle.
 - Ids en minúsculas, números o guiones. `n` desde 0, `de` desde 1. Título hasta 60 caracteres, unidad hasta 24, fuente hasta 80. `actualizado` es opcional: sin él va la hora de ahora.
+- La meta de YouTube es la que tiene un id `youtube` o `youtube-…`; si ninguna, la única con «YouTube» en el título. Así `--actualizar-youtube` la encuentra aunque cambie de id.
 - Sin correos, teléfonos, RUT ni enlaces; en vez de «gratis», «sin costo».
-- Queda en `metas.json` de la carpeta de datos (modo 600). Cada publicación reemplaza las dos metas. Sin archivo no hay franja.
+- Queda en `metas.json` de la carpeta de datos (modo 600). Cada publicación reemplaza todo (sprint y metas). Sin archivo no hay metas.
 
 ## Reglas
 

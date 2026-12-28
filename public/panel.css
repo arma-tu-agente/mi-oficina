@@ -1,6 +1,6 @@
 /* Panel del agente · la columna izquierda de la pestaña Agente (panel.js). Usa las clases comunes de la oficina (.boton, .opciones, .botonera, .escribe, .caja, .menor, .px, .nota)
    y sus colores (--noche, --consola, --consola2, --celeste, --amarillo, --rosa, --gris, --linea, --blanco). El ancho y la posición de .cm-panel los pone quien lo aloje. */
-.cm-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; } .cm-cab .px { font-size: 12px; color: var(--amarillo); } .cm-cab h2 { font-size: 20px; } .cm-cab .menor.vivo { color: #4fd18b; }
+.cm-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; } .cm-cab .px { font-size: 12px; color: var(--amarillo); } .cm-cab h2 { font-size: 20px; } .cm-cab .menor.cm-vivo { color: #4fd18b; }
 .cm-ini { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 8px; background: var(--celeste); color: var(--noche); font: 400 26px/1 var(--px); }
 .cm-tarjeta { padding: 14px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 6px; display: grid; gap: 8px; } .cm-tarjeta h3 { font-size: 19px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .cm-tarjeta .etq { display: flex; justify-content: space-between; gap: 10px; color: var(--celeste); font-weight: 800; font-size: 14px; } .cm-tarjeta .etq span:last-child { color: var(--gris); flex: none; }
 .cm-tarjeta > .menor { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -20,6 +20,9 @@
 .cm-card h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; } .cm-card .det { margin-top: 5px; font-size: 14px; line-height: 1.35; color: var(--blanco); white-space: pre-wrap; overflow-wrap: anywhere; } .cm-card .preg { margin: 9px 0 6px; font-weight: 900; font-size: 15px; color: var(--amarillo); }
 .cm-card .ya { margin: 8px 0 6px; font-weight: 800; font-size: 14px; color: #4fd18b; overflow-wrap: anywhere; } .cm-card .opciones { gap: 5px; } .cm-card .opciones button { min-height: 38px; padding: 6px 8px; font-size: 14px; grid-template-columns: 18px 1fr; gap: 7px; }
 .cm-card .botonera { gap: 6px; margin-top: 8px; } .cm-card .botonera .boton, .cm-card .botonera .boton:first-child { min-height: 40px; padding: 4px 6px; font-size: 15px; } .cm-card .botonera .boton:first-child { font-size: 17px; }
+.cm-card .botonera.cuatro { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; } .cm-card .botonera.cuatro .boton:not(:first-child) { padding-inline: 1px; font-size: 13px; letter-spacing: -.01em; white-space: nowrap; }
+.cm-card .pidio { margin: 6px 0 0; padding: 5px 8px; border-left: 3px solid var(--celeste); background: var(--consola2); font-size: 13.5px; font-weight: 800; color: var(--celeste); }
+.cm-c.pidio i { background: var(--celeste); } .cm-c.pidio small { color: var(--celeste); }
 .cm-card .escribe { margin-top: 8px; gap: 6px; } .cm-card .escribe textarea { min-height: 76px; padding: 8px; font-size: 15px; } .cm-card .nota { margin-top: 8px; font-size: 12px; } .cm-card .pz-abre { margin-top: 8px; }
 .cm-turnobar { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; } .cm-turnobar .px { font-size: 12px; color: var(--amarillo); }
 .cm-panel.andando .cm-card { margin: 0; } .cm-sin { padding: 4px 8px 2px 14px; } .cm-tarjeta.vacio { border-color: var(--linea); }
@@ -42,4 +45,4 @@
 @media (prefers-reduced-motion: reduce) { .cm-panel.cajon .cm-hoja { animation: none; } }
 .cm-panel.cajon .cm-cierra { min-height: 44px; } .cm-panel.cajon .cm-empieza { min-height: 54px; }
 .cm-panel.cajon .cm-area { min-height: 48px; font-size: 16px; } .cm-panel.cajon .cm-c { min-height: 44px; padding: 10px 8px; font-size: 15px; }
-.cm-panel.cajon .cm-card .botonera .boton, .cm-panel.cajon .cm-card .botonera .boton:first-child { min-height: 48px; } .cm-panel.cajon .cm-card .opciones button { min-height: 44px; }
+.cm-panel.cajon .cm-card .botonera .boton, .cm-panel.cajon .cm-card .botonera .boton:first-child { min-height: 48px; } .cm-panel.cajon .cm-card .botonera.cuatro .boton:not(:first-child) { font-size: 15px; } .cm-panel.cajon .cm-card .opciones button { min-height: 44px; }

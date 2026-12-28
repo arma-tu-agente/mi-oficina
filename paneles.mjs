@@ -8,7 +8,9 @@ import { DIR, CON, limpio, sello } from './mensajes.mjs'; import { filtra } from
 export const PANELES = path.join(DIR, 'paneles'), RESPUESTAS = path.join(PANELES, 'respuestas.jsonl');
 export const TOPE = { areas: 12, cards: 30, opciones: 6, area: 60, titulo: 300, detalle: 600, pregunta: 300, opcion: 300, bytes: 262144 };
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/, DESPUES = 3 * 36e5;
-export const DECISION = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después' };
+export const DECISION = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' };
+// «Más info» no contesta la card: se anota, la card sigue pendiente y muestra «Pediste más info» hasta que el agente cambie su texto (o el dueño conteste otra cosa)
+export const MASINFO = 'Más info: cuéntame más antes de decidir';
 
 // ---------- validar lo que manda el agente: o pasa entero o no se guarda nada
 export function valida(crudo, con) {
@@ -70,10 +72,11 @@ export function anota(linea) {
   try { if (fs.fstatSync(fd).mode & 0o077) fs.fchmodSync(fd, 0o600); fs.writeSync(fd, `${JSON.stringify(linea)}\n`); } finally { fs.closeSync(fd); }
 }
 const corta = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-// el panel con el estado de cada card: pendiente, respondida o después (vuelve a pendiente a las 3 horas)
+// el panel con el estado de cada card: pendiente, respondida o después (vuelve a pendiente a las 3 horas); «Más info» la deja pendiente con «pidio»
 export function conEstado(p, R) {
   return { ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => {
     const r = R.get(c.id); if (!r || r.huella !== huella(c) || (r.decision === 'despues' && Date.now() - Date.parse(r.cuando) > DESPUES)) return { ...c, estado: 'pendiente' };
+    if (r.decision === 'masinfo') return { ...c, estado: 'pendiente', pidio: { cuando: r.cuando, hora: corta(r.cuando) } };
     return { ...c, estado: r.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: r.decision, comentario: r.comentario ?? '', cuando: r.cuando, hora: corta(r.cuando) } };
   }) })) };
 }
@@ -90,6 +93,10 @@ export function delEstado(E) {
   const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items]]
     .map(([id, titulo, L]) => ({ id, titulo, cards: L.slice(0, TOPE.cards).map(card) })).filter((a) => a.cards.length);
   return { areas, armado: true, publicado: null };
+}
+// el de la marca armado desde el estado: sus cards pendientes también muestran si el dueño pidió más info (eso no va a decisiones.jsonl, que la daría por decidida)
+export function conPedidos(p, R) {
+  return { ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => { const r = R.get(c.id); return c.estado === 'pendiente' && r?.decision === 'masinfo' && r.huella === huella(c) ? { ...c, pidio: { cuando: r.cuando, hora: corta(r.cuando) } } : c; }) })) };
 }
 // para buscar la card que el dueño contestó
 export function busca(p, id) { for (const a of p.areas) { const c = a.cards.find((x) => x.id === id); if (c) return { area: a, card: c }; } return null; }

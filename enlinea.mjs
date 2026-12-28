@@ -1,5 +1,6 @@
 // La oficina en línea (pestaña Oficina): dónde está el avatar del dueño y el chat común de la sala. Lo usan servidor.mjs y chat.mjs.
-//   avatar.json   { sala, x, y, motivo, por: 'dueno' | 'agente', regla?, cuando }      modo 600, se reescribe entero (archivo temporal + rename)
+//   avatar.json   { sala, x, y, asiento, hasta, motivo, por: 'dueno' | 'agente', regla?, cuando }   asiento: en cuál está sentado (o null); hasta: ISO, solo en Focus
+//                    modo 600, se reescribe entero (archivo temporal + rename)
 //   sala.jsonl    { id, cuando, de: 'dueno' | 'agente', quien?, firma, texto }           modo 600, solo se agregan líneas
 // El chat de la sala va en un archivo aparte y no en mensajes.jsonl: así ninguna escucha de un agente («chat.mjs esperar»), ningún contador de
 // «sin leer» y ninguna llamada lo toma como un mensaje para ella. La sala tiene su propia escucha: «chat.mjs esperar --sala».
@@ -7,7 +8,7 @@
 // sin el nombre de la reunión). Al terminar, si sigue ahí por la regla, vuelve al Lobby. Lee agenda.mjs sin cambiarlo.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 import { DIR, agentes, esId, limpio, sello, CON } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs'; import { filtra } from './datos.mjs';
-import { SALAS, ESTADOS, LLEGADA, MAPA, salaEn, sala as laSala } from './public/iso-mapa.js';
+import { SALAS, ESTADOS, LLEGADA, ASIENTO_DE, MAPA, salaEn, sala as laSala, asiento as elAsiento } from './public/iso-mapa.js';
 export const AVATAR = path.join(DIR, 'avatar.json'), SALA = path.join(DIR, 'sala.jsonl'), LEIDOS = path.join(DIR, 'sala-leidos.json');
 export const MAX_SALA = 1000, MAX_MOTIVO = 80, MANO_MS = 30 * 60000;
 const ULTIMOS = 200;
@@ -17,16 +18,20 @@ export const sinDatos = (t) => { const s = String(t).replace(/https?:\/\/\S+/g, 
 export const motivoOk = (m) => typeof m === 'string' && limpio(m).length <= MAX_MOTIVO && !/\n/.test(limpio(m)) && sinDatos(m);
 
 // ---------- el avatar
-const INICIO = () => { const [x, y] = LLEGADA.lobby; return { sala: 'lobby', x, y, motivo: '', por: 'dueno', cuando: null }; };
+const INICIO = () => { const [x, y] = LLEGADA.lobby; return { sala: 'lobby', x, y, asiento: null, hasta: null, motivo: '', por: 'dueno', cuando: null }; };
 export function leeAvatar() { try { const a = JSON.parse(fs.readFileSync(AVATAR, 'utf8')); if (laSala(a.sala) && Number.isFinite(a.x) && Number.isFinite(a.y)) return { ...INICIO(), ...a }; } catch {} return INICIO(); }
 function escribe(f, o) { fs.mkdirSync(DIR, { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify(o)}\n`, { mode: 0o600 }); fs.renameSync(t, f); }
-// mueve el avatar. Sin x, y: al punto de llegada de la sala. Devuelve { error } o el estado nuevo.
-export function mueve({ sala, x, y, motivo = '', por, regla = null }) {
+export const vigente = (h) => Boolean(h) && Date.parse(h) > Date.now();
+// mueve el avatar. Sin x, y: al asiento de la sala (Focus, Quincho, Patio) o a su punto de llegada. Devuelve { error } o el estado nuevo.
+export function mueve({ sala, x, y, asiento = null, hasta = null, motivo = '', por, regla = null }) {
   const s = laSala(sala); if (!s) return { error: `No hay una sala «${String(sala).slice(0, 24)}». Hay: ${SALAS.map((z) => z.id).join(', ')}.` };
   if (!motivoOk(motivo)) return { error: `El motivo va en una línea, hasta ${MAX_MOTIVO} caracteres, sin correos, teléfonos ni RUT.` };
+  if (hasta != null) { const t = typeof hasta === 'string' ? Date.parse(hasta) : NaN; if (s.id !== 'focus' || !(t > Date.now() && t < Date.now() + 864e5)) return { error: 'La hora va solo en Focus y dentro de las próximas 24 horas.' }; hasta = new Date(t).toISOString(); }
+  if (x == null && y == null && asiento == null) asiento = ASIENTO_DE[s.id] ?? null;
+  if (asiento != null) { const q = elAsiento(asiento); if (q?.sala !== s.id) return { error: 'Ese asiento no está en la sala.' }; ({ x, y } = q); }
   if (x == null && y == null) [x, y] = LLEGADA[s.id];
   else if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= MAPA.ancho || y >= MAPA.largo || salaEn(x, y)?.id !== s.id) return { error: 'Esa posición no está dentro de la sala.' };
-  const a = { sala: s.id, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, motivo: limpio(motivo), por: por === 'agente' ? 'agente' : 'dueno', ...(regla ? { regla } : {}), cuando: sello() };
+  const a = { sala: s.id, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, asiento, hasta, motivo: limpio(motivo), por: por === 'agente' ? 'agente' : 'dueno', ...(regla ? { regla } : {}), cuando: sello() };
   escribe(AVATAR, a); return a;
 }
 export const paraPantalla = (a) => { const s = laSala(a.sala); return { ...a, nombre: s.nombre, estado: ESTADOS[s.estado] }; };
@@ -35,7 +40,7 @@ export const ejemploAvatar = () => paraPantalla({ ...INICIO(), cuando: '2000-01-
 // ---------- la regla de la reunión. reunionAhora: () => Promise<boolean>. Se revisa al leer y cada minuto mientras el servidor corre.
 export async function aplicaRegla(reunionAhora) {
   let hay; try { hay = await reunionAhora(); } catch { return null; } if (hay == null) return null;   // sin calendario no se adivina
-  const a = leeAvatar(), aMano = !a.regla && a.cuando && Date.now() - Date.parse(a.cuando) < MANO_MS;
+  const a = leeAvatar(), aMano = !a.regla && a.cuando && (Date.now() - Date.parse(a.cuando) < MANO_MS || a.sala === 'focus' && vigente(a.hasta));   // si dijo hasta qué hora está en Focus, se respeta
   if (hay && a.regla !== 'reunion' && !aMano) return mueve({ sala: 'focus', motivo: 'En reunión', por: 'agente', regla: 'reunion' });
   if (!hay && a.regla === 'reunion') return mueve({ sala: 'lobby', por: 'agente', regla: 'fin-reunion' });
   return null;
@@ -82,7 +87,7 @@ export const ejemploSala = () => ({ hasta: 6, reinicia: false, ejemplo: true, en
 
 // ---------- las rutas. La puerta de servidor.mjs ya pidió la clave; recibe() revisa tipo, origen, tamaño y campos.
 //   GET  /api/avatar[?grabar=1]       dónde está, su estado, el motivo, quién lo movió y cuándo
-//   POST /api/avatar {sala, x?, y?, motivo?}   lo mueve el dueño desde la página (por: 'dueno')
+//   POST /api/avatar {sala, x?, y?, asiento?, hasta?, motivo?}   lo mueve el dueño desde la página (por: 'dueno')
 //   GET  /api/sala?desde=N[&grabar=1]  los mensajes de la sala después de la línea N y quién está en línea
 //   POST /api/sala {id, texto}         un mensaje del dueño
 let reloj = null, ultimaRegla = 0, reunionFn = null;
@@ -92,9 +97,9 @@ export async function enLinea(req, res, u, ruta, { manda, recibe, reunionAhora }
   if (ruta === '/api/avatar') {
     if (req.method === 'GET') { if (grabar) return manda(res, 200, ejemploAvatar()); if (Date.now() - ultimaRegla > 20000) { ultimaRegla = Date.now(); await aplicaRegla(reunionFn).catch(() => {}); } return manda(res, 200, paraPantalla(leeAvatar())); }
     if (req.method !== 'POST') return manda(res, 405, { error: 'Solo GET o POST' });
-    const d = await recibe(req, res, ['sala', 'x', 'y', 'motivo'], 1024); if (!d) return;
-    if (typeof d.sala !== 'string' || (d.motivo != null && typeof d.motivo !== 'string') || ((d.x == null) !== (d.y == null))) return manda(res, 400, { error: 'Datos no válidos' });
-    const a = mueve({ sala: d.sala, x: d.x, y: d.y, motivo: d.motivo ?? '', por: 'dueno' }); return a.error ? manda(res, 400, { error: a.error }) : manda(res, 200, paraPantalla(a));
+    const d = await recibe(req, res, ['sala', 'x', 'y', 'asiento', 'hasta', 'motivo'], 1024); if (!d) return;
+    if (typeof d.sala !== 'string' || ['motivo', 'asiento', 'hasta'].some((k) => d[k] != null && typeof d[k] !== 'string') || ((d.x == null) !== (d.y == null))) return manda(res, 400, { error: 'Datos no válidos' });
+    const a = mueve({ sala: d.sala, x: d.x, y: d.y, asiento: d.asiento ?? null, hasta: d.hasta ?? null, motivo: d.motivo ?? '', por: 'dueno' }); return a.error ? manda(res, 400, { error: a.error }) : manda(res, 200, paraPantalla(a));
   }
   if (req.method === 'GET') { const n = u.searchParams.get('desde') ?? '0'; if (!/^\d{1,9}$/.test(n)) return manda(res, 400, { error: 'Datos no válidos' }); return manda(res, 200, grabar ? ejemploSala() : paraLaSala(Number(n))); }
   if (req.method !== 'POST') return manda(res, 405, { error: 'Solo GET o POST' });

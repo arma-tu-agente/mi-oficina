@@ -1,18 +1,20 @@
 # Mi oficina
 
+El detalle de todo. Para partir por primera vez, ve al [README](README.md).
+
 Una oficina en pixel art para trabajar con tus agentes de IA. Un sitio local, en tu computador, que junta en una sola pantalla lo que hacen tus agentes, lo que espera tu respuesta y tu día. Tiene cinco pestañas: **Hoy, Oficina, Operaciones, Studio y Agente**.
 
 - **Hoy:** tu calendario del día y de la semana, lo que espera tu sí, los interesados, las metas y un acceso rápido para grabar o subir.
-- **Oficina:** un mapa con salas y tu avatar; el estado de cada sala (Disponible, No disponible, Grabando…) y un chat común con tus agentes.
+- **Oficina:** un mapa con salas y tu avatar; el estado de cada sala (Disponible, No disponible, Grabando, Fuera, Descansando…) y un chat común con tus agentes. En Focus, Patio y Quincho tu avatar se sienta; en Focus puedes decir hasta qué hora. Se tocan la cafetera, la parrilla y la pizarra.
 - **Operaciones:** qué hizo cada agente hoy, qué le toca después y los números.
 - **Studio:** el tablero de piezas (reels, ideas, guiones) y lo que te falta grabar.
-- **Agente:** la conversación con cada agente y su panel de preguntas.
+- **Agente:** la conversación con cada agente y su panel de preguntas. En el computador, la manija entre el panel y el chat cambia el ancho (doble clic vuelve al de siempre); con clic derecho en la ficha de un agente, o dejándola apretada en el teléfono, le pones un color.
 
 La oficina **solo muestra y anota**: no publica, no envía y no gasta nada por sí sola. Lo que decides en ella queda escrito en archivos que tus agentes leen y ejecutan con sus propias reglas de aprobación.
 
 ## Instalar y correr
 
-Necesitas **Node 22** o más nuevo. No hay dependencias que instalar.
+Necesitas **Node 22.13** o más nuevo. No hay dependencias que instalar.
 
 ```bash
 git clone <este repositorio> mi-oficina && cd mi-oficina
@@ -80,13 +82,14 @@ La oficina **no se conecta a ningún calendario** ni guarda claves: tu agente le
   "semana":  { "1": [ ["10:00", "10:45", "Reunión de avance", "cliente", ["Ana"]] ] } }
 ```
 
-`origen` es una de las claves de `origenes` en tu `config/bloques.json` (le da el color). `semana` es una semana tipo por día (0 = domingo). Las notas del día se guardan en una base SQLite dentro de `OFICINA_DATOS` (usa `node:sqlite`, que viene con Node 22; al partir avisa una vez que es experimental).
+`origen` es una de las claves de `origenes` en tu `config/bloques.json` (le da el color). `semana` es una semana tipo por día (0 = domingo). Las notas del día se guardan en una base SQLite dentro de `OFICINA_DATOS` (usa `node:sqlite`, que viene sin opciones extra desde Node 22.13; al partir avisa una vez que es experimental).
 
-Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus («En reunión») y vuelve al Lobby al terminar, salvo que lo hayas movido a mano en los últimos 30 minutos.
+Si en el calendario hay una reunión ahora, tu avatar va solo a la sala Focus («En reunión») y vuelve al Lobby al terminar, salvo que lo hayas movido a mano en los últimos 30 minutos o hayas dicho hasta qué hora estás en Focus.
 
 ## Decidir y conversar
 
-- **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. Tu agente lee ese archivo.
+- **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. Tu agente lee ese archivo. En el panel de la pestaña Agente hay además «Más info»: le pide al agente que te cuente más en el chat, y la tarjeta sigue pendiente.
+- **Metas:** de 1 a 4, arriba en Hoy, Oficina y Agente, con una sola fecha para todas, la del sprint. Las publica tu agente (ver `CONECTAR-UN-AGENTE.md`, «Metas»).
 - **Chat:** una conversación por agente, en `mensajes.jsonl` (modo 600, solo se agregan líneas): `{id, cuando, de: 'dueno'|'agente', firma, texto}` y `{id, visto}`. El agente la lee y la responde con `chat.mjs` (ver `CONECTAR-UN-AGENTE.md`). «Enviado» es guardado en tu computador; «Visto», que el agente ya lo leyó.
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 
@@ -121,7 +124,7 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `datos.mjs` | lee las fuentes y arma el estado de las pantallas |
 | `agenda.mjs` | el calendario y las notas |
 | `mensajes.mjs`, `chat.mjs` | el chat con tus agentes y su línea de comandos |
-| `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas del día |
+| `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas |
 | `enlinea.mjs`, `enlinea-cli.mjs` | el avatar y el chat de la sala |
 | `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |

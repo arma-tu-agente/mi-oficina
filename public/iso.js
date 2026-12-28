@@ -1,11 +1,12 @@
 // Oficina · la oficina en línea: el mapa isométrico en pixel art con el avatar del dueño, y a la derecha el chat común de la sala.
 // El avatar camina con las flechas o WASD, o tocando una casilla o el letrero de una sala. Al entrar a una sala toma su estado.
+// En Focus, Patio y Quincho se sienta: tocando un asiento o el letrero. También se tocan la cafetera, la parrilla, la pizarra y los computadores de Focus.
 // Su sesión también lo mueve (node chat.mjs avatar <sala>): la página lo pregunta cada 3 segundos y lo hace caminar hasta allá.
 // Quién es quién y la hoja («Déjale una instrucción», «Abrir su conversación») siguen en edificio.js; acá solo cambia el dibujo y se suma el chat.
 // Datos del mapa: iso-mapa.js. Pintado: iso-cuadro.js. Todo texto que viene del servidor entra con textContent.
 import { creaEdificio } from './edificio.js';
 import { preparaMundo, componer, ANCHO, ALTO } from './iso-cuadro.js';
-import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
+import { SALAS, LIBRES, ESTADOS, PUESTOS, SITIOS, LLEGADA, ASIENTOS, ASIENTO_DE, DESCANSO, asiento as elAsiento, sala as laSala, salaEn, caminable, camino, celdaDe, centro, libreCerca, COLS, FILAS } from './iso-mapa.js';
 const EQUIPO = ['productor', 'revisor', 'conector', 'radar', 'contador', 'archivero'], OX = 124, OY = 92, VEL = 3.2;   // VEL: casillas por segundo
 const pc = (v, t) => `${((v / t) * 100).toFixed(3)}%`, enPantalla = (x, y, z = 0) => ({ left: pc(OX + (x - y) * 8, ANCHO), top: pc(OY + (x + y) * 4 - z, ALTO) });
 const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s: [1, 1], S: [1, 1], ArrowLeft: [-1, 1], a: [-1, 1], A: [-1, 1], ArrowRight: [1, -1], d: [1, -1], D: [1, -1] };   // arriba en la pantalla es hacia la esquina de atrás
@@ -13,9 +14,9 @@ const DIR = { ArrowUp: [-1, -1], w: [-1, -1], W: [-1, -1], ArrowDown: [1, 1], s:
 export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GRABAR }) {
   if (!document.querySelector('link[href="/iso.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: '/iso.css' }));
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let M = null, T = [], sel = null, abre = () => {}, libre = caminable(SITIOS);
+  let M = null, ocupados = new Map(), T = [], sel = null, abre = () => {}, libre = caminable(SITIOS);
   // el avatar: dónde se ve (x, y), su camino, y lo último que dijo el servidor
-  const av = { x: LLEGADA.lobby[0], y: LLEGADA.lobby[1], ruta: [], paso: 0, espejo: false, mio: false, t: 0 }; let servidor = null, guardando = null, cargado = false;
+  const av = { x: LLEGADA.lobby[0], y: LLEGADA.lobby[1], ruta: [], paso: 0, espejo: false, mio: false, t: 0, asiento: null, hasta: null, mano: null, despues: null }; let servidor = null, guardando = null, cargado = false;
 
   // ---------- los nodos: se crean una vez y se reusan en cada pintada (así no parpadea ni se corta la caminata)
   const lienzo = h('canvas', { class: 'iso-lienzo', width: ANCHO, height: ALTO, tabindex: '0', 'aria-label': 'Mapa de la oficina. Muévete con las flechas o WASD, o toca una sala.' });
@@ -26,8 +27,9 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   const titulo = h('span', { class: 'iso-cuantos' }), pastilla = h('p', { class: 'iso-estado', role: 'status' }, h('i', { class: 'iso-pto' }), h('span', null));
   const cab = h('div', { class: 'iso-cab' }, h('h1', null, h('span', null, 'Mi ', h('span', { class: 'px' }, 'oficina')), titulo), pastilla);
   // en el celular, la acción a un toque: una fila de chips, una por sala (el mapa queda chico para apuntar)
-  const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'studio', 'soporte', 'equipo'].map(laSala).map((s) => h('button', { type: 'button', 'data-sala': s.id, onclick: () => irASala(s.id) }, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('b', null, s.nombre), h('small', null, ESTADOS[s.estado].texto))));
-  const izq = h('section', { class: 'iso-izq', 'aria-label': 'La oficina' }, cab, mapa, atajos, h('p', { class: 'iso-ayuda' }, h('span', { class: 'con-teclado' }, 'Muévete con las flechas o WASD · '), 'toca una sala para ir'));
+  const atajos = h('nav', { class: 'iso-ir', 'aria-label': 'Ir a una sala' }, ['lobby', 'focus', 'quincho', 'patio', 'studio', 'soporte', 'equipo'].map(laSala).map((s) => h('button', { type: 'button', 'data-sala': s.id, onclick: () => irASala(s.id) }, h('i', { class: 'iso-pto', estilo: { background: ESTADOS[s.estado].color } }), h('b', null, s.nombre), h('small', null, ESTADOS[s.estado].texto))));
+  const pista = h('span', null), globo = h('div', { class: 'iso-globo', role: 'dialog', hidden: true });
+  const izq = h('section', { class: 'iso-izq', 'aria-label': 'La oficina' }, cab, mapa, atajos, h('p', { class: 'iso-ayuda' }, h('span', { class: 'con-teclado' }, 'Muévete con las flechas o WASD · '), pista), globo);
   const sala = creaSala();
   const raiz = h('div', { class: 'iso' }, izq, sala.nodo);
   // el espacio libre: un rótulo chico, sin botón (todavía no hay sala a la que ir)
@@ -36,19 +38,21 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   let botones = new Map();
 
   // ---------- quién aparece y dónde. El equipo en sus puestos de Equipo; Tu agente y las sesiones, de pie en el Lobby.
+  // Los que descansan de verdad (edificio.js dice quién: no escucha hace rato o ya terminó por hoy) van al Quincho.
   function gente() {
-    const L = [{ id: 'dueno', cual: 'dueno', x: av.x, y: av.y, paso: av.ruta.length ? av.paso : 0, espejo: av.espejo, saluda: !av.ruta.length && salaEn(av.x, av.y)?.id === 'lobby' }];
-    let k = 0;
+    const L = [av.asiento ? { ...av.asiento, id: 'dueno', cual: 'dueno' } : { id: 'dueno', cual: 'dueno', x: av.x, y: av.y, paso: av.ruta.length ? av.paso : 0, espejo: av.espejo, saluda: !av.ruta.length && salaEn(av.x, av.y)?.id === 'lobby', mano: av.mano }];
+    let k = 0; const lugares = DESCANSO.filter((d) => !d.asiento || d.asiento !== (av.asiento ?? av.voy)?.id); ocupados = new Map();
     for (const q of T) {
       const f = PUESTOS.find((p) => p.id === q.id), ojos = q.tipo === 'duerme' ? 'dormido' : ['conector', 'archivero'].includes(q.id) ? 'felices' : 'abiertos';
-      if (f) L.push({ ...f, cual: 'robot', ojos, q });
+      if (q.descansa && lugares.length) { const d = lugares.shift(); if (d.asiento) ocupados.set(d.asiento, q.nombre); L.push({ ...d, id: q.id, cual: f ? 'robot' : 'sesion', ojos, q }); }
+      else if (f) L.push({ ...f, cual: 'robot', ojos, q });
       else if (q.piso === 'empresas' && k < SITIOS.length) { const [x, y] = SITIOS[k++]; L.push({ id: q.id, cual: 'sesion', x, y, pose: 'parado', ojos, q }); }
     }
     return L;
   }
   function cuadro() {
-    M ??= preparaMundo(OX, OY);
-    const L = gente(), R = componer(M, L); g.putImageData(M.P.img, 0, 0);
+    if (!M) { M = preparaMundo(OX, OY); poneToques(); }
+    const L = gente(), R = componer(M, L, asando ? quieto ? 0.6 : (performance.now() - asando) / 1000 : null); g.putImageData(M.P.img, 0, 0);
     const yo = R.find((r) => r.id === 'dueno'); placa.style.left = pc(yo.x + yo.w / 2, ANCHO); placa.style.top = pc(yo.y - 3, ALTO);
     for (const r of R) { const b = botones.get(r.id); if (!b) continue; Object.assign(b.style, { left: pc(r.x - 2, ANCHO), top: pc(r.y, ALTO), width: pc(r.w + 4, ANCHO), height: pc(r.h - 2, ALTO) }); }
     return L;
@@ -61,21 +65,80 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
   // el estado: el de la sala donde está parado. El motivo, solo si el servidor lo dejó ahí con uno.
   function pintaEstado() {
     const s = salaEn(av.x, av.y) ?? laSala('lobby'), e = ESTADOS[s.estado], mot = servidor && servidor.sala === s.id && !av.mio && servidor.motivo ? servidor.motivo : '';
-    const t = `${e.texto}${mot ? ` · ${mot}` : ''}`;
+    const hs = av.hasta && Date.parse(av.hasta) > Date.now() && s.id === 'focus' ? ` · hasta las ${reloj(av.hasta)}` : '', t = `${e.texto}${hs}${mot ? ` · ${mot}` : ''}`;
     placa.lastChild.replaceChildren(h('i', { class: 'iso-pto', estilo: { background: e.color } }), t);
     pastilla.lastChild.textContent = `${t} · ${s.nombre}`; pastilla.firstChild.style.background = e.color; pastilla.style.borderColor = e.color;
     letreros.forEach((b) => b.classList.toggle('aqui', b.dataset.sala === s.id)); atajos.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sala === s.id)));
+    if (pista.dataset.sala !== s.id) { pista.dataset.sala = s.id; pista.textContent = PISTA[s.id] ?? 'toca una sala para ir'; accionesDe(s.id); }
+    toques.forEach((b, id) => { const de = ocupados.get(id); b.classList.toggle('ocupado', Boolean(de)); b.setAttribute('aria-disabled', String(Boolean(de))); });
     titulo.textContent = `${1 + T.filter((q) => PUESTOS.some((p) => p.id === q.id) || q.piso === 'empresas').length} en la oficina`;
   }
 
   // ---------- caminar
   const celdaLibre = (i, j) => i >= 0 && j >= 0 && i < COLS && j < FILAS && libre[j * COLS + i];
-  function irA(destino, mio) {
+  // despues: qué hacer al llegar (sentarse, servirse un café…). Si está sentado, primero se para al lado de su asiento.
+  function parate() { if (!av.asiento) return; const c = junto(av.asiento.x, av.asiento.y); av.asiento = null; if (c) [av.x, av.y] = centro(...c); }
+  function irA(destino, mio, despues = null) {
+    parate(); av.mano = null; av.voy = null; av.despues = null; asando = 0; if (!globo.hidden) cierraGlobo();
     const desde = celdaDe(av.x, av.y), fin = celdaLibre(...destino) ? destino : libreCerca(libre, ...destino); if (!fin) return;
-    const r = camino(libre, desde, fin); if (!r) return; av.mio = mio; if (quieto) { [av.x, av.y] = centro(...fin); av.ruta = []; llego(); return; }
+    const r = camino(libre, desde, fin); if (!r) return; av.mio = mio; av.despues = despues; if (quieto) { [av.x, av.y] = centro(...fin); av.ruta = []; llego(); return; }
     av.ruta = r; anda();
   }
-  function irASala(id) { irA(celdaDe(...LLEGADA[id]), true); lienzo.focus({ preventScroll: true }); }
+  function irASala(id) {
+    lienzo.focus({ preventScroll: true }); if (av.asiento?.sala === id) return;
+    if (ASIENTO_DE[id]) sienta(ASIENTO_DE[id], true); else irA(celdaDe(...LLEGADA[id]), true);
+  }
+  // la casilla libre más cercana a un punto a la que de verdad se llega desde el Lobby, dentro de la misma sala
+  const cerca = new Map();
+  function junto(x, y) {
+    const k = `${x},${y}`; if (cerca.has(k)) return cerca.get(k); const s = salaEn(x, y), L = [], lobby = libreCerca(libre, ...celdaDe(...LLEGADA.lobby));
+    for (let j = 0; j < FILAS; j++) for (let i = 0; i < COLS; i++) { if (!libre[j * COLS + i]) continue; const [a, b] = centro(i, j); if (salaEn(a, b) === s) L.push([Math.hypot(a - x, b - y), i, j]); }
+    const c = L.sort((a, b) => a[0] - b[0]).find(([, i, j]) => camino(libre, lobby, [i, j])), r = c ? [c[1], c[2]] : null; cerca.set(k, r); return r;
+  }
+  function sienta(id, mio, luego = null) {
+    const a = elAsiento(id); if (!a) return; if (av.asiento?.id === id) return luego?.();
+    if (ocupados.has(id)) return avisa(`Ese asiento está ocupado: ahí está ${ocupados.get(id)}`);
+    const c = junto(a.x, a.y); if (!c) return; irA(c, mio, () => { av.asiento = a; [av.x, av.y] = [a.x, a.y]; av.voy = null; luego?.(); }); if (!av.asiento) av.voy = a;
+  }
+
+  // ---------- las cosas que se tocan: los asientos, los computadores de Focus, la cafetera, la parrilla y la pizarra
+  const reloj = (s) => new Date(s).toTimeString().slice(0, 5);
+  const PISTA = { focus: 'toca un computador para decir hasta qué hora', quincho: 'toca la cafetera, la parrilla o una silla', patio: 'toca una reposera', equipo: 'toca la pizarra para ver lo de hoy' };
+  const COSAS = {
+    cafetera: { texto: 'Servirte un café', corto: 'Café', sala: 'quincho', hace: () => { const m = mueble('barra'); irA(junto(m.x + 0.6, m.y + 1.2), true, () => { av.mano = 'taza'; avisa('Un café para ti'); }); } },
+    parrilla: { texto: 'Dar vuelta la carne', corto: 'Parrilla', sala: 'quincho', hace: () => { const m = mueble('parrilla'); irA(junto(m.x + 0.8, m.y + 1.3), true, () => { av.mano = 'pinzas'; humea(); }); } },
+    pizarra: { texto: 'Ver lo de hoy', corto: 'Lo de hoy', sala: 'equipo', hace: verHoy },
+    hora: { texto: 'Decir hasta qué hora', corto: '¿Hasta qué hora?', sala: 'focus', hace: () => computador(av.asiento?.sala === 'focus' ? av.asiento.id : ASIENTO_DE.focus) },
+  };
+  const mueble = (t) => M.piezas.find((z) => z.m?.tipo === t).m, toques = new Map(); let asando = 0;
+  function poneToques() {
+    const pon = (z, id, texto, hace, clase = '') => { const b = h('button', { type: 'button', class: `iso-toque ${clase}`, 'aria-label': texto, title: texto, onclick: () => { hace(); lienzo.focus({ preventScroll: true }); }, estilo: { left: pc(z.x, ANCHO), top: pc(z.y, ALTO), width: pc(z.w, ANCHO), height: pc(z.hh, ALTO) } }); toques.set(id, b); capa.insertBefore(b, capa.firstChild); };
+    const de = (t) => M.piezas.filter((z) => z.m?.tipo === t), asientoDe = (z) => ASIENTOS.find((a) => a.x >= z.m.x && a.x < z.m.x + (z.m.tipo === 'reposera' ? 2.4 : 1.8) && Math.abs(a.y - z.m.y) < 0.9);
+    // los de más adelante quedan primero en capa: se ponen de adelante hacia atrás para que gane el que se ve encima
+    const L = [...de('respaldo'), ...de('reposera')].map((z) => [z, asientoDe(z)]).filter(([, a]) => a).map(([z, a]) => [z, a.id, a.sala === 'patio' ? 'Recostarte en la reposera' : 'Sentarte acá', () => sienta(a.id, true)]);
+    for (const z of de('puesto').filter((p) => p.m.y < 6)) { const a = ASIENTOS.find((q) => q.sala === 'focus' && Math.abs(q.x - 0.5 - z.m.x) < 0.1); L.push([z, `pc-${a.id}`, 'Computador: hasta qué hora estás en Focus', () => computador(a.id)]); }
+    L.push([de('barra')[0], 'cafetera', COSAS.cafetera.texto, COSAS.cafetera.hace], [de('parrilla')[0], 'parrilla', COSAS.parrilla.texto, COSAS.parrilla.hace], [de('pizarra')[0], 'pizarra', COSAS.pizarra.texto, COSAS.pizarra.hace]);
+    L.sort((a, b) => M.piezas.indexOf(b[0]) - M.piezas.indexOf(a[0])).forEach((x) => pon(...x));
+  }
+  // en el celular las cosas quedan chicas para el dedo: las de la sala donde está van también como chips, antes que las salas
+  function accionesDe(id) { atajos.querySelectorAll('.cosa').forEach((b) => b.remove()); atajos.prepend(...Object.values(COSAS).filter((c) => c.sala === id).map((c) => h('button', { type: 'button', class: 'cosa', 'aria-label': c.texto, onclick: c.hace }, h('b', null, c.corto)))); atajos.scrollLeft = 0; }
+  function humea() { asando = performance.now(); const sigue = () => { if (!asando) return; if (performance.now() - asando > 7000) asando = 0; if (!andando) cuadro(); if (asando) setTimeout(sigue, quieto ? 7100 : 80); }; sigue(); }
+  function abreGlobo(titulo, ...hijos) { globo.setAttribute('aria-label', titulo); globo.replaceChildren(h('button', { type: 'button', class: 'iso-cierra', 'aria-label': 'Cerrar', onclick: cierraGlobo }, ico('cruz')), h('h2', null, titulo), ...hijos); globo.hidden = false; }
+  function cierraGlobo() { globo.hidden = true; globo.replaceChildren(); }
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !globo.hidden) { cierraGlobo(); lienzo.focus({ preventScroll: true }); } });
+  function computador(id) { sienta(id, true, preguntaHora); }
+  function preguntaHora() {
+    const pon = (iso) => { av.hasta = iso; av.mio = true; cierraGlobo(); llego(); avisa(iso ? `Quedas en Focus hasta las ${reloj(iso)}` : 'Listo, sin hora'); };
+    const en = (min) => { const d = new Date(Date.now() + min * 60000); d.setSeconds(0, 0); return d.toISOString(); };
+    const campo = h('input', { type: 'time', 'aria-label': 'Hasta esta hora' });
+    const f = h('form', { onsubmit: (e) => { e.preventDefault(); if (!campo.value) return; const [H, m] = campo.value.split(':').map(Number), d = new Date(); d.setHours(H, m, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); pon(d.toISOString()); } }, campo, h('button', { type: 'submit', class: 'boton chico' }, 'Poner'));
+    abreGlobo('¿Hasta qué hora?', h('div', { class: 'iso-horas' }, [[30, '30 min'], [60, '1 hora'], [120, '2 horas']].map(([m, t]) => h('button', { type: 'button', onclick: () => pon(en(m)) }, t)), av.hasta && h('button', { type: 'button', onclick: () => pon(null) }, 'Sin hora')), f);
+  }
+  // la pizarra: lo que el equipo tiene anotado para hoy, lo mismo que dice la hoja de cada uno
+  function verHoy() {
+    const L = T.filter((q) => q.piso === 'marca'), hoy = L.filter((q) => /^hoy/i.test(q.luego?.cuando ?? '')).sort((a, b) => a.luego.cuando.localeCompare(b.luego.cuando));
+    abreGlobo('Lo de hoy', hoy.length ? h('ul', { class: 'iso-hoy' }, hoy.map((q) => h('li', null, h('b', null, q.luego.cuando.replace(/^hoy\s*/i, '') || 'Hoy'), h('span', null, `${q.nombre}: ${q.luego.texto}`)))) : h('p', null, 'El equipo no tiene nada más anotado para hoy.'));
+  }
   let andando = false, antes = 0;
   function anda() { if (andando) return; andando = true; antes = performance.now(); requestAnimationFrame(cuadroAnda); }
   function cuadroAnda(t) {
@@ -91,20 +154,21 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
     if (av.ruta.length) requestAnimationFrame(cuadroAnda); else { andando = false; llego(); }
   }
   // al detenerse: si lo movió el dueño, se guarda (medio segundo después, por si sigue caminando)
-  function llego() { cuadro(); pintaEstado(); if (!av.mio) return; clearTimeout(guardando); guardando = setTimeout(guarda, 500); }
+  function llego() { const d = av.despues; av.despues = null; d?.(); if (av.mio && salaEn(av.x, av.y)?.id !== 'focus') av.hasta = null; cuadro(); pintaEstado(); if (!av.mio) return; clearTimeout(guardando); guardando = setTimeout(guarda, 500); }
+  setInterval(() => { if (pantalla() === 'oficina') pintaEstado(); }, 30000);   // la hora de Focus se borra sola cuando pasa
   async function guarda() {
-    if (av.ruta.length || teclas.size) return; const s = salaEn(av.x, av.y); if (!s) return;
-    if (GRABAR) { servidor = { ...servidor, sala: s.id, x: av.x, y: av.y, motivo: '', por: 'dueno' }; av.mio = false; return pintaEstado(); }
+    if (av.ruta.length) return; if (teclas.size) { guardando = setTimeout(guarda, 500); return; } const s = salaEn(av.x, av.y); if (!s) return;
+    if (GRABAR) { servidor = { ...servidor, sala: s.id, x: av.x, y: av.y, asiento: av.asiento?.id ?? null, hasta: av.hasta, motivo: '', por: 'dueno' }; av.mio = false; return pintaEstado(); }
     try {
-      const r = await fetch('/api/avatar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sala: s.id, x: av.x, y: av.y }) });
+      const r = await fetch('/api/avatar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sala: s.id, x: av.x, y: av.y, asiento: av.asiento?.id ?? null, hasta: av.hasta && Date.parse(av.hasta) > Date.now() ? av.hasta : null }) });
       if (r.status === 401) return location.replace('/entrar'); if (!r.ok) throw new Error(String(r.status)); servidor = await r.json(); av.mio = false; pintaEstado();
     } catch { avisa('No pude guardar dónde quedaste. Reintento al moverte.'); }
   }
   // las teclas: un paso por celda; mantener apretado sigue caminando
   const teclas = new Set();
-  function paso() { const [di, dj] = DIR[[...teclas].at(-1)] ?? [0, 0], [i, j] = celdaDe(av.x, av.y); if (!celdaLibre(i + di, j + dj) || !celdaLibre(i + di, j) && !celdaLibre(i, j + dj)) return; av.mio = true; av.ruta = [[i + di, j + dj]]; }
+  function paso() { if (av.asiento || av.mano) { parate(); av.mano = null; asando = 0; av.mio = true; } av.despues = null; av.voy = null; const [di, dj] = DIR[[...teclas].at(-1)] ?? [0, 0], [i, j] = celdaDe(av.x, av.y); if (!celdaLibre(i + di, j + dj) || !celdaLibre(i + di, j) && !celdaLibre(i, j + dj)) return; av.mio = true; av.ruta = [[i + di, j + dj]]; }
   const escribiendo = (e) => e.target.closest?.('input, textarea, select, [contenteditable]');
-  addEventListener('keydown', (e) => { if (!DIR[e.key] || pantalla() !== 'oficina' || escribiendo(e) || !document.querySelector('#hoja').hidden || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); teclas.delete(e.key); teclas.add(e.key); if (!andando) { paso(); anda(); } });
+  addEventListener('keydown', (e) => { if (!DIR[e.key] || pantalla() !== 'oficina' || escribiendo(e) || !document.querySelector('#hoja').hidden || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); teclas.delete(e.key); teclas.add(e.key); if (!globo.hidden) cierraGlobo(); if (av.despues) { av.despues = null; av.voy = null; av.ruta = av.ruta.slice(0, 1); } if (!andando) { paso(); anda(); } });
   addEventListener('keyup', (e) => teclas.delete(e.key)); addEventListener('blur', () => teclas.clear());
   // tocar el mapa: de la pantalla a la casilla
   lienzo.addEventListener('click', (e) => {
@@ -119,8 +183,11 @@ export function creaIso({ h, ico, cara, avisa, estado, chat, pinta, pantalla, GR
       const r = await fetch(`/api/avatar${GRABAR ? '?grabar=1' : ''}`, { cache: 'no-store' }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) return; const a = await r.json();
       if (servidor && a.cuando === servidor.cuando) return; const primera = !cargado; servidor = a; cargado = true;
       if (av.mio || guardando && av.ruta.length) return pintaEstado();
+      av.hasta = a.hasta ?? null; const q = a.asiento ? elAsiento(a.asiento) : null;
+      if (primera && q) { av.asiento = q; [av.x, av.y] = [q.x, q.y]; cuadro(); return pintaEstado(); }
       if (primera) { const [i, j] = celdaDe(a.x, a.y), c = celdaLibre(i, j) ? [i, j] : libreCerca(libre, i, j); if (c) [av.x, av.y] = centro(...c); cuadro(); return pintaEstado(); }
-      if (Math.hypot(a.x - av.x, a.y - av.y) > 0.3) irA(celdaDe(a.x, a.y), false); else pintaEstado();
+      if (q) { if (av.asiento !== q) { ocupados.delete(q.id); sienta(q.id, false); } else pintaEstado(); return; }
+      if (av.asiento || Math.hypot(a.x - av.x, a.y - av.y) > 0.3) irA(celdaDe(a.x, a.y), false); else pintaEstado();
     } catch {}
   }
   setInterval(traeAvatar, 3000); document.addEventListener('visibilitychange', traeAvatar);

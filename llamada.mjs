@@ -4,7 +4,7 @@
 // Contesta el «recepcionista»: un proceso aparte de Claude Code, con un modelo rápido y SIN herramientas. Solo conversa.
 // Si pides trabajo o apruebas algo, el recepcionista lo marca y acá se agrega al chat (mensajes.jsonl) para la sesión principal.
 // El texto transcrito y lo que responde el modelo son datos: acá nunca se arma un comando ni una ruta con ellos.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn, execFile } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import crypto from 'node:crypto'; import { spawn, execFile } from 'node:child_process';
 import { DIR, agrega, limpio, sello, lee as leeChat } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { DUENO } from './ajustes.mjs';
 
 // ---------- lo que se puede ajustar
@@ -17,7 +17,7 @@ export const MODELO_RECEPCION = process.env.OFICINA_RECEPCION || 'claude-sonnet-
 const MAX_BYTES = 3 * 1024 * 1024, MAX_SEG = 30, MIN_SEG = 0.25;                    // una frase: hasta 3 MB y 30 segundos
 const MULETILLA_MS = 2000;                  // si a los 2 s de recibida la frase todavía no hay nada que decir, sale una muletilla
 const SIN_HABLAR = 5 * 6e4, SIN_LLAMADAS = 10 * 6e4, PLAZO_TURNO = 25000;
-const AQUI = path.dirname(new URL(import.meta.url).pathname), H = os.homedir();
+const AQUI = path.dirname(fileURLToPath(import.meta.url)), H = os.homedir();
 const FFMPEG = process.env.OFICINA_FFMPEG || ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((f) => fs.existsSync(f)) || 'ffmpeg', SAY = '/usr/bin/say', PY_KOKORO = process.env.OFICINA_PY_KOKORO || '';   // OFICINA_PY_KOKORO: el Python de un entorno con kokoro instalado (opcional)
 // Kokoro solo se prende si su modelo ya está bajado en este Mac (voz.py nunca baja nada): así no se pierden 6 segundos en cada intento
 const hayKokoro = () => !!PY_KOKORO && fs.existsSync(PY_KOKORO) && fs.existsSync(path.join(process.env.HF_HOME || path.join(H, '.cache/huggingface'), 'hub/models--hexgrad--Kokoro-82M/snapshots'));

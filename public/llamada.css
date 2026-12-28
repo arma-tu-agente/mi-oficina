@@ -56,3 +56,13 @@ body.en-llamada { overflow: hidden; }
 /* fichas que se ordenan arrastrando: con el mouse, al tiro; con el dedo, dejándola apretada un momento (deslizar de lado mueve la fila) */
 .quien .q[data-id] { touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .quien.ordenando .q { transition: none; } .quien .q.arrastra { position: relative; z-index: 2; cursor: grabbing; border-color: var(--amarillo); background: var(--consola2); box-shadow: 0 8px 18px #0008; opacity: .95; }
+/* el color de cada ficha: clic derecho o mantenerla apretada abre la paleta (chat.js). El borde y un fondo suave toman el color; el punto de «en línea» y el contador no cambian. */
+.quien .q.pintada { border-color: var(--ag); background: color-mix(in srgb, var(--ag) 14%, transparent); }
+.quien .q.pintada.on { color: var(--blanco); background: color-mix(in srgb, var(--ag) 30%, var(--noche)); box-shadow: inset 0 0 0 1px var(--ag); }
+.chat.pintado .suyo .firma { color: color-mix(in srgb, var(--ag) 75%, var(--blanco)); }
+.paleta { position: fixed; z-index: 60; display: grid; gap: 8px; padding: 10px 12px 12px; background: var(--consola); border: 2px solid var(--celeste); border-radius: 6px; box-shadow: 0 10px 26px #000a; }
+.paleta p { font-size: 13px; font-weight: 900; color: var(--blanco); max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paleta .tintas { display: grid; grid-template-columns: repeat(4, 32px); gap: 8px; }
+.paleta .tinta { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--noche); box-shadow: 0 0 0 2px #0000; } .paleta .tinta:hover { box-shadow: 0 0 0 2px var(--linea); } .paleta .tinta[aria-pressed=true] { box-shadow: 0 0 0 3px var(--blanco); }
+.paleta .sin { min-height: 32px; padding: 0 10px; background: none; border: 2px dashed var(--linea); border-radius: 5px; color: var(--gris); font-size: 13px; font-weight: 800; } .paleta .sin[aria-pressed=true] { border-style: solid; border-color: var(--blanco); color: var(--blanco); }
+@media (max-width: 899px) { .paleta .tintas { grid-template-columns: repeat(4, 44px); gap: 10px; } .paleta .tinta { width: 44px; height: 44px; } .paleta .sin { min-height: 44px; font-size: 15px; } .paleta p { font-size: 15px; max-width: none; } }

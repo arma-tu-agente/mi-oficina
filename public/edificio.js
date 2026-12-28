@@ -41,11 +41,13 @@ export function creaEdificio({ h, ico, cara, avisa, estado, chat, pinta, pantall
 
   // ---------- quién es quién: una sola forma para los tres tipos
   const hora = (s) => s?.slice(11, 16);
-  const deSesion = (a) => ({ id: a.id, con: a.id, nombre: a.nombre, oficio: a.de || 'Sesión conectada', cara: a.escucha ? 'agente' : null, tipo: a.escucha ? 'vivo' : 'duerme', estado: a.escucha ? 'Escuchando' : a.ultima ? `Última vez ${hora(a.ultima)}` : 'Sin conectar', ui: a.ui, piso: 'empresas' });
+  // descansa (lo usa iso.js para sentarlos en el Quincho): una sesión que no escucha hace más de 30 minutos (antes puede estar trabajando en algo), o alguien del equipo que ya terminó por hoy
+  const callado = (a) => !a.escucha && !(a.ultima && Date.now() - Date.parse(a.ultima) < 30 * 60000);
+  const deSesion = (a) => ({ id: a.id, con: a.id, nombre: a.nombre, oficio: a.de || 'Sesión conectada', cara: a.escucha ? 'agente' : null, tipo: a.escucha ? 'vivo' : 'duerme', estado: a.escucha ? 'Escuchando' : a.ultima ? `Última vez ${hora(a.ultima)}` : 'Sin conectar', ui: a.ui, piso: 'empresas', descansa: callado(a) });
   function delEquipo(a) {
     const [ej, luego] = GRABAR ? EJ_EQUIPO[a.id] ?? [{ tipo: 'fin' }, null] : [a.estado, a.luego], t = ej?.tipo ?? 'nada';
     const estado = { recien: 'Trabajando', toca: 'Le toca ahora', espera: ej?.texto?.startsWith('Libre') ? ej.texto : 'Libre', fin: 'Terminó por hoy', nada: 'Sin novedad hoy' }[t] ?? 'Sin novedad hoy';
-    return { id: a.id, con: 'marca', para: a.nombre, nombre: a.nombre, oficio: a.oficio, frase: a.frase, cara: a.id, tipo: { recien: 'vivo', toca: 'vivo', espera: 'libre' }[t] ?? 'duerme', estado, luego, piso: 'marca' };
+    return { id: a.id, con: 'marca', para: a.nombre, nombre: a.nombre, oficio: a.oficio, frase: a.frase, cara: a.id, tipo: { recien: 'vivo', toca: 'vivo', espera: 'libre' }[t] ?? 'duerme', estado, luego, piso: 'marca', descansa: t === 'fin' };
   }
   const tuAgente = () => ({ id: 'marca', con: 'marca', nombre: 'Tu agente', oficio: 'Coordina al equipo de tu marca', cara: 'agente', tipo: marca?.escucha ? 'vivo' : 'duerme', estado: marca?.escucha ? 'Escuchando' : marca?.ultima ? `Última vez ${hora(marca.ultima)}` : 'Sin conectar', piso: 'lobby' });
   function todos() {

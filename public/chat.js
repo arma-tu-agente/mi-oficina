@@ -155,16 +155,42 @@ export function creaChats(o) {
   }
   function suelta(e) {
     const A = arrastre; if (!A || e.pointerId !== A.id) return; arrastre = null; suelta0(A);
-    if (!A.va) return; A.el.dataset.movido = '1';   // el click que sigue al arrastre no cambia de conversación
+    if (!A.va) { if (A.toque && A.listo) paleta(A.el.dataset.id, A.el); return; }   // con el dedo: mantenerla apretada y soltar sin moverla abre los colores
+    A.el.dataset.movido = '1';   // el click que sigue al arrastre no cambia de conversación
     guarda([...A.cont.querySelectorAll('.q[data-id]')].map((b) => b.dataset.id)); pendiente = false; fichas();
   }
   addEventListener('pointermove', arrastra, { passive: false }); addEventListener('pointerup', suelta); addEventListener('pointercancel', (e) => { if (arrastre && e.pointerId === arrastre.id) { const A = arrastre; arrastre = null; suelta0(A); if (A.va) fichas(); } });
   addEventListener('touchmove', (e) => { if (arrastre?.toque && arrastre.listo) e.preventDefault(); }, { passive: false });   // ya agarrada: el dedo mueve la ficha, no la fila
+  // el color de cada ficha: clic derecho, o mantenerla apretada en el teléfono.
+  // Se guarda en el servidor (POST /api/agentes/color → colores.json), así se ve igual en todos los aparatos. También tiñe su nombre en las burbujas del chat.
+  const TINTA = { rosa: '#ff3d8e', amarillo: '#ffc23d', celeste: '#6ec6f2', verde: '#4fd18b', rojo: '#e5452f', magenta: '#c21e68', gris: '#96aac8', blanco: '#f3f6fb' };
+  const NOMBRE_TINTA = { rosa: 'Rosa', amarillo: 'Amarillo', celeste: 'Celeste', verde: 'Verde', rojo: 'Rojo', magenta: 'Magenta', gris: 'Gris', blanco: 'Blanco' };
+  let abierta = null;
+  const cierraPaleta = () => { abierta?.nodo.remove(); abierta = null; };
+  addEventListener('pointerdown', (e) => { if (abierta && !abierta.nodo.contains(e.target)) cierraPaleta(); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierta) { const el = abierta.el; cierraPaleta(); el?.focus(); } });
+  addEventListener('resize', cierraPaleta);
+  async function pon(id, color) {
+    const a = lista.find((x) => x.id === id); if (!a) return; const antes = a.color; if (color) a.color = color; else delete a.color; cierraPaleta(); fichas();
+    try { const r = await fetch('/api/agentes/color', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ con: id, color: color ?? null }) }); if (r.status === 401) return location.replace('/entrar'); if (!r.ok) throw 0; }
+    catch { if (antes) a.color = antes; else delete a.color; fichas(); o.avisa?.('No pude guardar el color. Prueba de nuevo.'); }
+  }
+  function paleta(id, el) {
+    const a = lista.find((x) => x.id === id); if (!a) return; if (abierta?.id === id) return; cierraPaleta();
+    const r = el.getBoundingClientRect(), ancho = innerWidth < 900 ? 4 * 44 + 3 * 10 + 28 : 4 * 32 + 3 * 8 + 28;
+    const nodo = h('div', { class: 'paleta', role: 'dialog', 'aria-label': `Color de ${a.nombre}` }, h('p', null, `Color de ${a.nombre}`),
+      h('div', { class: 'tintas' }, Object.keys(TINTA).map((k) => h('button', { type: 'button', class: 'tinta', 'aria-label': NOMBRE_TINTA[k], title: NOMBRE_TINTA[k], 'aria-pressed': String(a.color === k), estilo: { background: TINTA[k] }, onclick: () => pon(id, k) }))),
+      h('button', { type: 'button', class: 'sin', 'aria-pressed': String(!a.color), onclick: () => pon(id, null) }, 'Sin color'));
+    nodo.style.left = `${Math.max(8, Math.min(r.left, innerWidth - ancho - 8))}px`; nodo.style.top = `${r.bottom + 6}px`;
+    document.body.append(nodo); abierta = { id, el, nodo }; nodo.querySelector(a.color ? '.tinta[aria-pressed=true]' : '.sin')?.focus();
+  }
   function fichas() {
     if (arrastre?.va) { pendiente = true; return; }   // no repintar debajo del dedo
+    for (const [id, c] of inst) { const t = TINTA[lista.find((a) => a.id === id)?.color]; if (t) c.nodo.style.setProperty('--ag', t); else c.nodo.style.removeProperty('--ag'); c.nodo.classList.toggle('pintado', !!t); }
     for (const [id, c] of inst) c.fichas.replaceChildren(...(lista.length < 2 ? [] : [...ordenada(), lista.find((a) => a.id === id && a.ui) && { enlace: lista.find((a) => a.id === id).ui }].filter(Boolean).map((a) => { if (a.enlace) return h('a', { class: 'q ui', href: a.enlace, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir su pantalla ↗'); const n = cuenta.get(a.id) ?? 0;
-      const b = h('button', { type: 'button', class: `q${a.id === id ? ' on' : ''}`, role: 'tab', 'data-id': a.id, 'aria-selected': String(a.id === id), title: `${estado(a)} · arrástrala para ordenar`, 'aria-label': `${a.nombre}. ${estado(a)}${n ? `. ${n} sin leer` : ''}. Alt y flechas para moverla`, onclick: () => { if (b.dataset.movido) { delete b.dataset.movido; return; } elige(a.id); },
-        onpointerdown: (e) => agarra(e, b, c.fichas), onkeydown: (e) => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); mueve(a.id, e.key === 'ArrowLeft' ? -1 : 1, c.fichas); } } }, h('i', { class: a.escucha ? 'pto escucha' : 'pto', 'aria-hidden': 'true' }), a.nombre, n ? h('b', null, String(n)) : null); return b; })));
+      const b = h('button', { type: 'button', class: `q${a.id === id ? ' on' : ''}${TINTA[a.color] ? ' pintada' : ''}`, role: 'tab', 'data-id': a.id, 'aria-selected': String(a.id === id), title: `${estado(a)} · arrástrala para ordenar · clic derecho: su color`,
+        oncontextmenu: (e) => { e.preventDefault(); paleta(a.id, b); }, 'aria-label': `${a.nombre}. ${estado(a)}${n ? `. ${n} sin leer` : ''}. Alt y flechas para moverla`, onclick: () => { if (b.dataset.movido) { delete b.dataset.movido; return; } elige(a.id); },
+        onpointerdown: (e) => agarra(e, b, c.fichas), onkeydown: (e) => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); mueve(a.id, e.key === 'ArrowLeft' ? -1 : 1, c.fichas); } } }, h('i', { class: a.escucha ? 'pto escucha' : 'pto', 'aria-hidden': 'true' }), a.nombre, n ? h('b', null, String(n)) : null); if (TINTA[a.color]) b.style.setProperty('--ag', TINTA[a.color]); return b; })));
   }
   function crea(a) {
     const f = h('div', { class: 'quien', role: 'tablist', 'aria-label': 'Con quién hablas' });

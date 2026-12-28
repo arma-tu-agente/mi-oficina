@@ -1,4 +1,6 @@
-[
-  { "id": "ventas-taller", "tipo": "resultado", "titulo": "Inscritos al taller", "n": 3, "de": 10, "unidad": "inscritos", "fuente": "Registro de ventas", "actualizado": "{{HOY}}T08:00:00-03:00" },
-  { "id": "reels-semana", "tipo": "proceso", "titulo": "Reels programados", "n": 9, "de": 14, "unidad": "reels", "fuente": "Tablero de reels", "actualizado": "{{HOY}}T08:00:00-03:00" }
-]
+{ "sprint": { "hasta": "{{HOY+30}}" },
+  "metas": [
+    { "id": "tortas-mes", "tipo": "resultado", "titulo": "Tortas", "n": 12, "de": 40, "unidad": "tortas vendidas", "fuente": "Registro de ventas", "actualizado": "{{HOY}}T08:00:00-03:00" },
+    { "id": "reels-semana", "tipo": "proceso", "titulo": "Reels", "n": 9, "de": 14, "unidad": "reels programados", "fuente": "Tablero de reels", "actualizado": "{{HOY}}T08:00:00-03:00" },
+    { "id": "taller-enero", "tipo": "resultado", "titulo": "Taller", "n": 3, "de": 10, "unidad": "inscritos", "fuente": "Registro de ventas", "actualizado": "{{HOY}}T08:00:00-03:00" }
+  ] }

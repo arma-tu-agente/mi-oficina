@@ -1,11 +1,11 @@
 // Los comandos de la oficina en línea, para las sesiones. Los llama chat.mjs; los datos y las reglas viven en enlinea.mjs.
-//   node chat.mjs avatar <sala> [--motivo "texto"]        mueve el avatar del dueño (queda «por: agente»). Salas: lobby, focus, studio, soporte, equipo
+//   node chat.mjs avatar <sala> [--motivo "texto"]        mueve el avatar del dueño (queda «por: agente»). Salas: lobby, focus, studio, soporte, equipo, patio, quincho
 //   node chat.mjs avatar --ver                            dónde está, su estado, el motivo, quién lo movió y cuándo
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat común; firma con el nombre del agente (--firma, solo el de la marca)
 //   node chat.mjs esperar --sala [--agente <id>]          espera mensajes nuevos de la sala que no sean tuyos, los imprime y termina
 import { agentes, dormir, esCon, late, CON, FIRMAS } from './mensajes.mjs'; import { DUENO } from './ajustes.mjs';
 import { SALAS, ESTADOS, sala as laSala } from './public/iso-mapa.js';
-import { leeAvatar, mueve, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA } from './enlinea.mjs';
+import { leeAvatar, vigente, mueve, escribeSala, leeSala, leidos, marcaLeido, MAX_SALA } from './enlinea.mjs';
 const sale = (t) => { console.error(t); process.exit(2); };
 const USO = `Uso:\n  node chat.mjs avatar <${SALAS.map((s) => s.id).join('|')}> [--motivo "texto"]\n  node chat.mjs avatar --ver\n  echo "texto" | node chat.mjs sala [--agente <id>] [--firma ${FIRMAS.slice(1).join('|')}]\n  node chat.mjs esperar --sala [--agente <id>]`;
 const hhmm = (s) => String(s ?? '').slice(11, 16);
@@ -17,7 +17,7 @@ export async function corre(orden, resto) {
   if (orden === 'avatar') {
     if (bandera('ver')) {
       if (resto.length) sale(USO); const a = leeAvatar(), s = laSala(a.sala), e = ESTADOS[s.estado];
-      console.log(`${s.nombre} · ${e.texto}${a.motivo ? ` · «${a.motivo}»` : ''}\n${a.cuando ? `Lo movió ${a.por === 'dueno' ? DUENO : a.regla ? 'la regla del calendario' : 'su agente'} a las ${hhmm(a.cuando)} (${a.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`);
+      console.log(`${s.nombre} · ${e.texto}${vigente(a.hasta) ? ` · hasta las ${new Date(a.hasta).toTimeString().slice(0, 5)}` : ''}${a.motivo ? ` · «${a.motivo}»` : ''}\n${a.cuando ? `Lo movió ${a.por === 'dueno' ? DUENO : a.regla ? 'la regla del calendario' : 'su agente'} a las ${hhmm(a.cuando)} (${a.cuando.slice(0, 10)}).` : 'Todavía nadie lo mueve: parte en el Lobby.'}`);
       return;
     }
     const motivo = opcion('motivo') ?? ''; if (resto.length !== 1) sale(USO);

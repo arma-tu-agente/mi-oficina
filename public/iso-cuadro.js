@@ -1,10 +1,9 @@
 // Oficina en línea · el pintado del mapa isométrico, en pixel art. Solo dibuja: recibe las personas y dónde están (iso-mapa.js da salas, muros y muebles).
 // Todo se rasteriza a mano sobre un cuadro chico (ANCHO × ALTO) que después se agranda sin suavizar: bordes limpios, sin medio píxel.
 // Cada caja se pinta con 5 tonos: la cara de arriba, la izquierda, la derecha, el canto con luz y el contorno oscuro (Pixel Story Art 2.0).
-import { MAPA, MUROS, MUEBLES, salaEn, libreEn, huella } from './iso-mapa.js';
+import { MAPA, MUROS, MUEBLES, salaEn, libreEn, huella, FIN_MURO } from './iso-mapa.js';
 
-// El cuadro creció a la derecha y abajo para el espacio libre (antes 292 × 266). El de antes queda tal cual en la esquina de arriba a la izquierda:
-// el teléfono muestra solo ese pedazo (iso.css), así allá nada cambia.
+// El cuadro creció a la derecha y abajo (antes 292 × 266) para el Patio y el Quincho; el computador y el teléfono lo muestran entero.
 export const ANCHO = 348, ALTO = 270, ANCHO_SALAS = 292, ALTO_SALAS = 266;
 const TX = 8, TY = 4;   // media casilla: 16 × 8 píxeles
 
@@ -69,13 +68,18 @@ function planoLibre(gx, gy) {
   if (a % 1 < 0.07 || b % 1 < 0.07) return '#1f3361';   // la cuadrícula, una línea por casilla
   return '#18284b';
 }
+// el piso de afuera: pasto cortado en franjas con sus matas, y baldosas de greda
+const PISO_AFUERA = {
+  pasto: (gx, gy, a, b) => { const n = (Math.floor(gx * 8) * 73 + Math.floor(gy * 8) * 151) % 97; if (Math.hypot((gx - 24.7) / 0.42, (gy % 1.2 - 0.6) / 0.34) < 1 && gy > 2.4) return n % 5 ? '#b9c3d8' : '#9aa7c2'; return n === 0 ? '#7fdc9a' : n < 5 ? '#4fae78' : n < 9 ? '#276b48' : Math.floor(gx) % 2 ? a : b; },
+  baldosa: (gx, gy, a, b) => (gx % 1 < 0.09 || gy % 1 < 0.09 ? '#6b4035' : (Math.floor(gx) + Math.floor(gy)) % 2 ? a : b),
+};
 // ---------- el piso: madera por sala, tablas de media casilla con juntas de 1 píxel
 function piso(P) {
   const { ancho: W, largo: L } = MAPA;
   const tabla = (gx, gy) => [Math.floor(gy * 2), Math.floor(gx / 2.5 + (Math.floor(gy * 2) % 3) * 0.37)];
   caja(P, 0, 0, W, L, -7, 0, { c: '#22355E', izqC: '#1c2c50', derC: '#15223f', contorno: '#070c1c', canto: false,
     arriba: (gx, gy) => {
-      const s = salaEn(gx, gy); if (!s) return planoLibre(gx, gy); const [a, b] = s.piso, [t, e] = tabla(gx, gy), [t2] = tabla(gx + 0.0625, gy - 0.0625 * 2), [, e2] = tabla(gx - 0.125, gy);
+      const s = salaEn(gx, gy); if (!s) return planoLibre(gx, gy); const [a, b] = s.piso; if (s.afuera) return PISO_AFUERA[s.afuera](gx, gy, a, b); const [t, e] = tabla(gx, gy), [t2] = tabla(gx + 0.0625, gy - 0.0625 * 2), [, e2] = tabla(gx - 0.125, gy);
       if (t !== t2) return sombra(a, 0.35); if (e !== e2) return sombra(a, 0.25);   // la junta entre tablas
       return (t + e) % 2 ? a : b;
     },
@@ -84,10 +88,10 @@ function piso(P) {
 
 // ---------- los muros del fondo: paneles, zócalo, ventanas con estrellas y un canto celeste
 function murosFondo(P) {
-  const { ancho: W, largo: L, alto: H } = MAPA, base = '#1b2a52';
+  const { largo: L, alto: H } = MAPA, base = '#1b2a52';
   const ventana = (a, b, n) => { const f = (a % n) / n; if (b < 15 || b > 33 || f < 0.18 || f > 0.82) return null; if (b < 16 || b > 32 || f < 0.21 || f > 0.79) return '#6EC6F2'; const s = (Math.floor(a * 7) * 31 + Math.floor(b) * 17) % 53; return s === 0 ? '#ffffff' : s === 7 ? '#8fa6d8' : mezcla('#0B1630', '#16285a', (b - 16) / 16); };
   const panel = (a, b, n) => { if (b < 3) return '#101a36'; if (b > H - 3) return '#2c4682'; const v = ventana(a, b, n); if (v) return v; return Math.abs(((a * 2) % 1)) < 0.07 ? '#15224a' : base; };
-  caja(P, -0.35, -0.35, W, 0, 0, H, { c: base, top: '#6EC6F2', izq: (a, b) => panel(a, b, 3.4), der: () => '#121d3d', canto: false, contorno: '#070c1c' });
+  caja(P, -0.35, -0.35, FIN_MURO, 0, 0, H, { c: base, top: '#6EC6F2', izq: (a, b) => panel(a, b, 3.4), der: () => '#121d3d', canto: false, contorno: '#070c1c' });
   caja(P, -0.35, 0, 0, L, 0, H, { c: base, top: '#6EC6F2', der: (a, b) => panel(a, b, 3.4), izq: () => '#121d3d', canto: false, contorno: '#070c1c' });
 }
 
@@ -123,6 +127,20 @@ const DIBUJA = {
   sillon: (P, m) => { caja(P, m.x, m.y, m.x + 1.2, m.y + 2.6, 0, 6, { c: '#FF3D8E', top: '#ff6aa8' }); caja(P, m.x - 0.05, m.y, m.x + 0.35, m.y + 2.6, 6, 14, { c: '#e0307c' }); caja(P, m.x, m.y - 0.05, m.x + 1.2, m.y + 0.3, 6, 10, { c: '#e0307c' }); caja(P, m.x, m.y + 2.3, m.x + 1.2, m.y + 2.65, 6, 10, { c: '#e0307c' }); },
   mesita: (P, m) => { caja(P, m.x + 0.2, m.y + 0.2, m.x + 1.0, m.y + 0.6, 0, 5, { c: MADERA_OSC }); caja(P, m.x, m.y, m.x + 1.2, m.y + 0.8, 5, 7, { c: MADERA }); caja(P, m.x + 0.3, m.y + 0.25, m.x + 0.55, m.y + 0.5, 7, 10, { c: '#e8ecf5' }); },
   cafe: (P, m) => { caja(P, m.x, m.y, m.x + 0.8, m.y + 2, 0, 11, { c: MADERA_OSC }); caja(P, m.x - 0.05, m.y - 0.05, m.x + 0.85, m.y + 2.05, 11, 12.5, { c: '#dfe6f2' }); caja(P, m.x + 0.1, m.y + 0.3, m.x + 0.7, m.y + 0.9, 12.5, 23, { c: '#b9c3d8', der: (a, b) => (b > 6 && b < 8.5 && a > 0.12 && a < 0.42 ? '#FFC23D' : b > 8.5 ? '#9aa7c2' : '#2a2f45') }); caja(P, m.x + 0.1, m.y + 0.3, m.x + 0.7, m.y + 0.9, 23, 25, { c: '#E5452F' }); caja(P, m.x + 0.25, m.y + 1.3, m.x + 0.5, m.y + 1.55, 12.5, 15.5, { c: '#e8ecf5' }); },
+  // ---- Focus, Patio y Quincho
+  respaldo: (P, m) => { const c = m.color ?? '#3d4a7a'; caja(P, m.x + 0.38, m.y + 0.2, m.x + 0.52, m.y + 0.34, 0, 6, { c: '#2a2f45' }); caja(P, m.x, m.y, m.x + 0.9, m.y + 0.5, 6, 8, { c }); caja(P, m.x, m.y - 0.05, m.x + 0.9, m.y + 0.12, 8, 18, { c }); },
+  cerca: (P, m) => caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 15, { c: '#b98550', top: '#e0b27c', izq: (a, b) => (a % 0.5 < 0.08 ? '#6f4527' : (b > 4 && b < 6) || (b > 10 && b < 12) ? '#8f5f38' : '#b98550') }),
+  arbol: (P, m) => { caja(P, m.x + 0.2, m.y + 0.2, m.x + 0.5, m.y + 0.5, 0, 16, { c: MADERA_OSC }); for (const [r, z, k, c] of [[0.95, 13, 9, '#2f8a56'], [0.8, 21, 8, '#3fae6a'], [0.5, 28, 7, '#55c47e']]) caja(P, m.x + 0.35 - r, m.y + 0.35 - r, m.x + 0.35 + r, m.y + 0.35 + r, z, z + k, { c, izq: (a, b) => ((Math.floor(a * 6) * 7 + Math.floor(b) * 5) % 11 === 0 ? luz(c, 0.25) : c), arriba: (a, b) => ((Math.floor(a * 6) * 5 + Math.floor(b * 6) * 7) % 9 === 0 ? luz(c, 0.45) : luz(c, 0.18)), derC: sombra(c, 0.3) }); },
+  quitasol: (P, m) => { caja(P, m.x + 0.15, m.y + 0.15, m.x + 0.27, m.y + 0.27, 0, 40, { c: '#dfe6f2', canto: false }); const f = (a) => (Math.floor(a * 2) % 2 ? '#FF3D8E' : '#f4f7fb'); caja(P, m.x - 1, m.y - 1, m.x + 1.4, m.y + 1.4, 38, 41, { c: '#FF3D8E', izq: f, der: (a) => (Math.floor(a * 2) % 2 ? '#c42a6a' : '#c9d6e8'), arriba: (a, b) => (Math.floor(Math.max(Math.abs(a - 1.2), Math.abs(b - 1.2)) * 2.6) % 2 ? '#FF3D8E' : '#f4f7fb'), canto: false, contorno: '#5a1030' }); caja(P, m.x - 0.3, m.y - 0.3, m.x + 0.7, m.y + 0.7, 41, 43, { c: '#ff6aa8', contorno: '#5a1030' }); },
+  reposera: (P, m) => { for (const [a, b] of [[0.3, 0.05], [0.3, 0.75], [2.15, 0.05], [2.15, 0.75]]) caja(P, m.x + a, m.y + b, m.x + a + 0.12, m.y + b + 0.12, 0, 5, { c: MADERA_OSC, canto: false }); for (let i = 5; i >= 0; i--) caja(P, m.x + 0.45 - i * 0.11, m.y, m.x + 0.6 - i * 0.11, m.y + 0.9, 6 + i * 2.4, 10 + i * 2.4, { c: '#6EC6F2', contorno: i === 5 ? undefined : false, canto: false, derC: i % 2 ? '#e8f4fc' : '#6EC6F2' }); caja(P, m.x + 0.5, m.y, m.x + 2.4, m.y + 0.9, 5, 7, { c: '#6EC6F2', arriba: (a) => (Math.floor(a * 4) % 2 ? '#e8f4fc' : '#8fd4f7') }); },
+  jugo: (P, m) => { caja(P, m.x + 0.22, m.y + 0.22, m.x + 0.38, m.y + 0.38, 0, 6, { c: MADERA_OSC }); caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 6, 8, { c: MADERA }); caja(P, m.x + 0.18, m.y + 0.18, m.x + 0.42, m.y + 0.42, 8, 13, { c: '#FFC23D' }); },
+  flores: (P, m) => { caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 0, 5, { c: '#3fae6a', derC: '#2a7a4a', arriba: (a, b) => ['#FF3D8E', '#62d08a', '#FFC23D', '#62d08a'][(Math.floor(a * 6) + Math.floor(b * 6) * 3) % 4] }); },
+  barra: (P, m) => { caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 11, { c: MADERA_OSC, izq: (a, b) => (a % 0.7 < 0.07 ? '#4d2e1a' : b > 9 ? '#FFC23D' : MADERA_OSC) }); caja(P, m.x - 0.05, m.y - 0.05, m.x + m.w + 0.05, m.y + m.h + 0.05, 11, 13, { c: '#dfe6f2' }); caja(P, m.x + 0.25, m.y + 0.1, m.x + 1.05, m.y + 0.55, 13, 24, { c: '#b9c3d8', izq: (a, b) => (b > 8 ? (a > 0.5 && a < 0.65 ? '#5BE08A' : '#9aa7c2') : a > 0.2 && a < 0.6 ? (b < 3.5 ? '#f4f7fb' : '#2a2f45') : '#b9c3d8') }); caja(P, m.x + 0.25, m.y + 0.1, m.x + 1.05, m.y + 0.55, 24, 26, { c: '#E5452F' }); for (const a of [1.3, 1.65]) caja(P, m.x + a, m.y + 0.3, m.x + a + 0.22, m.y + 0.52, 13, 16, { c: a > 1.5 ? '#FF3D8E' : '#6EC6F2' }); },
+  parrilla: (P, m) => { caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 0, 11, { c: '#a34a34', izq: (a, b) => { const f = Math.floor(b / 2.75); if (a > 0.45 && a < 1.25 && b < 6) return b < 2 && a > 0.6 && a < 1.1 ? '#FFC23D' : '#2a1410'; return b % 2.75 < 0.9 || (a + (f % 2) * 0.25) % 0.5 < 0.08 ? '#7c3525' : '#b5573e'; } }); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 11, 13, { c: '#3a3f55', arriba: (a, b) => { const c = Math.floor(a * 3.2), en = (a * 3.2) % 1; if (b > 0.25 && b < 0.68 && en > 0.25 && en < 0.8 && c < 5) return c % 2 ? '#c4623c' : '#7a3420'; return Math.floor(a * 8) % 2 ? '#ff8a3d' : '#2a2f45'; } }); for (const [x, z] of [[0.7, 19], [0.95, 23], [0.6, 27], [0.85, 32], [0.5, 37]]) { const X = Math.round(P.sx(m.x + x, m.y + 0.4)), Y = Math.round(P.sy(m.x + x, m.y + 0.4, z)), c = z > 30 ? '#33456f' : '#5a6c98'; P.pon(X, Y, c); P.pon(X + 1, Y, c); P.pon(X + 1, Y - 1, c); if (z < 25) P.pon(X, Y - 1, c); } },
+  poste: (P, m) => caja(P, m.x, m.y, m.x + 0.15, m.y + 0.15, 0, 34, { c: MADERA_OSC, canto: false }),
+  luces: (P, m) => { const X0 = P.sx(m.x + 0.07, m.y), X1 = P.sx(m.x + m.w - 0.07, m.y); for (let X = Math.round(X0); X <= X1; X++) { const t = (X - X0) / (X1 - X0), Y = Math.round(P.sy(m.x + t * m.w, m.y, 33 - 28 * t * (1 - t))); P.pon(X, Y, '#2a2036'); if ((X - Math.round(X0)) % 7 === 4) { P.pon(X, Y + 1, '#FFC23D'); P.pon(X, Y + 2, '#fff2c6'); P.pon(X - 1, Y + 2, '#FFC23D'); P.pon(X + 1, Y + 2, '#FFC23D'); P.pon(X, Y + 3, '#FFC23D'); } } },
+  mesa: (P, m) => { for (const a of [0.1, m.w - 0.25]) caja(P, m.x + a, m.y + 0.1, m.x + a + 0.15, m.y + m.h - 0.1, 0, 8, { c: MADERA_OSC }); caja(P, m.x, m.y, m.x + m.w, m.y + m.h, 8, 10, { c: MADERA, arriba: (a, b) => (b % 0.36 < 0.06 ? MADERA_OSC : luz(MADERA, 0.1)) }); caja(P, m.x + 1.65, m.y + 0.35, m.x + 2.15, m.y + 0.8, 10, 11.5, { c: '#e8ecf5', arriba: (a, b) => (a > 0.1 && a < 0.4 && b > 0.1 && b < 0.35 ? '#5BE08A' : '#e8ecf5') }); for (const a of [0.55, 2.95]) caja(P, m.x + a, m.y + 0.6, m.x + a + 0.2, m.y + 0.8, 10, 13, { c: a < 1 ? '#FFC23D' : '#6EC6F2' }); },
+  'piso-bajo': (P, m) => { caja(P, m.x + 0.2, m.y + 0.2, m.x + 0.4, m.y + 0.4, 0, 5, { c: '#2a2f45', canto: false }); caja(P, m.x, m.y, m.x + 0.6, m.y + 0.6, 5, 7, { c: '#3f8f8a' }); },
   entrada: (P, m) => caja(P, m.x, m.y, m.x + 2.6, m.y + 0.7, 0, 1, { c: '#FFC23D', canto: false, arriba: (a, b) => (a < 0.15 || a > 2.45 || b < 0.1 || b > 0.6 ? '#c99520' : '#FFC23D') }),
 };
 
@@ -138,7 +156,25 @@ const blit = (P, s, x, y, espejo = false) => { for (let j = 0; j < s.h; j++) for
 
 // El dueño: una persona genérica (pelo corto, polera amarilla, pantalón azul). Cámbiala a tu gusto. 16 × 30, los pies en la fila 29.
 const PIEL = '#e0a87c', PIEL_O = '#c48a60', PELO = '#4a3424', POLERA = '#FFC23D', POLERA_O = '#d9a020', JEAN = '#5b84c4', JEAN_O = '#3f63a0';
-export function dueno(paso = 0, saluda = false) {
+// la cabeza sola (filas 2 a 13), para las poses sentadas; descansa: con los ojos cerrados
+const CABEZA = (descansa = false) => [
+  [4, 3, 8, 3, PELO], [5, 2, 6, 1, PELO], [4, 6, 8, 8, PIEL], [3, 8, 1, 2, PIEL_O], [12, 8, 1, 2, PIEL_O], [4, 5, 1, 2, PELO], [11, 5, 1, 2, PELO],
+  ...(descansa ? [[5, 9, 2, 1, '#1a1226'], [9, 9, 2, 1, '#1a1226']] : [[6, 8, 1, 2, '#1a1226'], [9, 8, 1, 2, '#1a1226']]), [6, 11, 4, 1, '#7a3b3b'], [7, 12, 2, 1, '#7a3b3b'],
+];
+const TORSO = [[4, 15, 8, 9, POLERA], [10, 15, 2, 9, POLERA_O], [6, 15, 4, 1, PIEL_O], [2, 15, 2, 3, POLERA], [12, 15, 2, 3, POLERA_O]];
+// el dueño sentado. ancla: el píxel del dibujo que cae justo sobre el asiento.
+//   escritorio: audífonos puestos y los brazos al teclado · mesa: un café en la mano · reposera: recostado, piernas estiradas y un jugo
+export function duenoSentado(pose) {
+  if (pose === 'reposera') {
+    const piernas = []; for (let t = 0; t < 15; t++) piernas.push([9 + t, 18 + (t >> 1), 1, 4, JEAN], [6 + t, 20 + (t >> 1), 1, 4, JEAN_O]);
+    return { ...sprite(30, 34, [...TORSO.map(([x, y, w, h, c]) => [x, y, w, Math.min(h, 6), c]), ...piernas, [24, 23, 3, 6, '#ffffff'], [21, 26, 3, 6, '#e3e9f3'], ...CABEZA(true), [1, 17, 3, 5, PIEL], [12, 17, 3, 3, PIEL], [14, 15, 2, 3, PIEL], [14, 11, 3, 4, '#6EC6F2'], [16, 9, 1, 2, '#FF3D8E']]), ancla: [8, 23] };
+  }
+  const mesa = pose === 'mesa';
+  return { ...sprite(18, 25, [...CABEZA(), ...TORSO, [1, 18, 3, 4, PIEL], [3, 21, 4, 2, PIEL],
+    ...(mesa ? [[12, 18, 3, 3, PIEL], [13, 15, 2, 3, PIEL], [13, 11, 4, 4, '#FF3D8E'], [13, 11, 4, 1, '#7a4c2c'], [17, 12, 1, 2, '#e0307c']] : [[12, 18, 3, 4, PIEL], [9, 21, 4, 2, PIEL], [3, 4, 1, 3, '#FF3D8E'], [12, 4, 1, 3, '#FF3D8E'], [2, 7, 2, 4, '#FF3D8E'], [12, 7, 2, 4, '#FF3D8E'], [4, 2, 8, 1, '#FF3D8E']])]), ancla: [8, 28] };
+}
+// mano: 'taza' (el café del Quincho) o 'pinzas' (en la parrilla)
+export function dueno(paso = 0, saluda = false, mano = null) {
   const pierna = paso % 2 ? [1, -1] : [0, 0];
   return sprite(16, 31, [
     [4, 3, 8, 3, PELO], [5, 2, 6, 1, PELO],                        // el pelo, corto
@@ -151,6 +187,7 @@ export function dueno(paso = 0, saluda = false) {
     ...(saluda ? [[13, 7, 3, 9, PIEL], [13, 3, 3, 4, PIEL], [13, 3, 1, 1, PIEL_O], [15, 3, 1, 1, PIEL_O]] : [[12, 18, 3, 5, PIEL], [12, 23, 3, 1, PIEL_O]]),
     [1, 18, 3, 5, PIEL], [1, 23, 3, 1, PIEL_O],                    // los brazos
     [5, 23 + pierna[0], 3, 5, JEAN], [8, 23 + pierna[1], 3, 5, JEAN_O], [5, 23, 6, 1, JEAN_O],   // el pantalón
+    ...(mano === 'taza' ? [[12, 20, 4, 4, '#FF3D8E'], [12, 20, 4, 1, '#7a4c2c']] : mano === 'pinzas' ? [[13, 12, 1, 7, '#dfe6f2'], [15, 12, 1, 7, '#b9c3d8'], [13, 18, 3, 2, PIEL], [13, 10, 3, 2, '#c4623c']] : []),
     [4, 28 + pierna[0], 4, 2, '#ffffff'], [8, 28 + pierna[1], 4, 2, '#e3e9f3'],               // las zapatillas
   ]);
 }
@@ -186,7 +223,7 @@ export function pintaMundo(P, personas = []) {
   for (const m of MUEBLES) { const d = DIBUJA[m.tipo]; if (!d) continue; const w = m.w ?? 1, hh = m.h ?? 1; cosas.push({ p: m.tipo === 'alfombra' || m.tipo === 'entrada' ? -100 : m.x + w + m.y + hh * 0.5, f: () => d(P, m) }); }
   for (const [x0, y0, x1, y1] of MUROS) cosas.push({ p: x1 + y1 - (y1 - y0 > x1 - x0 ? (y1 - y0) * 0.5 : (x1 - x0) * 0.5), f: () => caja(P, x0, y0, x1, y1, 0, 12, { c: '#2a3f73', top: '#6EC6F2', izqC: '#2a3f73', derC: '#1f3060', contorno: '#0a1230' }) });
   for (const q of personas) cosas.push({ p: q.x + q.y + (q.pose === 'parado' || q.cual === 'dueno' ? 0.3 : -0.2), f: () => {
-    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda) : robot(q.id, q.pose !== 'parado', q.ojos), x = Math.round(P.sx(q.x, q.y) - s.w / 2), base = Math.round(P.sy(q.x, q.y));
+    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano) : robot(q.id, q.pose !== 'parado', q.ojos), x = Math.round(P.sx(q.x, q.y) - s.w / 2), base = Math.round(P.sy(q.x, q.y));
     if (q.pose === 'parado' || q.cual === 'dueno') sombraPiso(P, q.x, q.y, 6);
     blit(P, s, x, base - s.h + (q.pose !== 'parado' && q.cual !== 'dueno' ? 0 : 1), q.espejo);
   } });
@@ -201,32 +238,38 @@ export function preparaMundo(ox = 124, oy = 92) {
   const P = creaLienzo(ox, oy); cielo(P); piso(P); murosFondo(P);
   const planos = MUEBLES.filter((m) => m.tipo === 'alfombra' || m.tipo === 'entrada'); planos.forEach((m) => DIBUJA[m.tipo](P, m));
   const fondo = P.px.slice(), piezas = [];
-  const recorta = (h, dibuja) => {
+  const recorta = (h, dibuja, m = null) => {
     P.px.fill(0); dibuja(); let x0 = ANCHO, y0 = ALTO, x1 = -1, y1 = -1;
     for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) if (P.px[y * ANCHO + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) return; const w = x1 - x0 + 1, hh = y1 - y0 + 1, d = new Uint32Array(w * hh); for (let y = 0; y < hh; y++) d.set(P.px.subarray((y0 + y) * ANCHO + x0, (y0 + y) * ANCHO + x0 + w), y * w);
-    piezas.push({ h, p: h[2] + h[3], x: x0, y: y0, w, hh, d });
+    piezas.push({ m, h, p: h[2] + h[3], x: x0, y: y0, w, hh, d });
   };
-  for (const m of MUEBLES) { if (planos.includes(m) || !DIBUJA[m.tipo]) continue; const h = huella(m); recorta(h, () => DIBUJA[m.tipo](P, m)); }
+  for (const m of MUEBLES) { if (planos.includes(m) || !DIBUJA[m.tipo]) continue; const h = huella(m); recorta(h, () => DIBUJA[m.tipo](P, m), m); }
   // los muros largos van en tramos de una casilla: así quien pasa por delante o por detrás queda bien ordenado
   for (const [a, b, c, d] of MUROS) { const largo = c - a > d - b; for (let t = largo ? a : b, fin = largo ? c : d; t < fin - 0.001; t += 1) { const u = Math.min(fin, t + 1), r = largo ? [t, b, u, d] : [a, t, c, u]; recorta(r, () => caja(P, r[0], r[1], r[2], r[3], 0, 12, MURO)); } }
   piezas.sort((a, b) => a.p - b.p);
   P.px.set(fondo); return { P, fondo, piezas };
 }
 // personas: [{ id, cual: 'dueno' | 'robot', x, y, pose, paso, saluda, ojos, espejo }]. Devuelve dónde quedó cada sprite (para las placas y los botones).
-export function componer(M, personas) {
+// humo: segundos desde que el dueño da vuelta la carne (o null): la parrilla echa más humo (hacia la derecha, para que la placa no lo tape) y las brasas parpadean.
+export function componer(M, personas, humo = null) {
   const { P, fondo, piezas } = M; P.px.set(fondo);
   const S = personas.map((q) => {
-    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda) : robot(q.cual === 'sesion' ? 'sesion' : q.id, q.pose !== 'parado', q.ojos), sentado = q.pose !== 'parado' && q.cual !== 'dueno';
-    const x = Math.round(P.sx(q.x, q.y) - s.w / 2), y = Math.round(P.sy(q.x, q.y)) - s.h + (sentado ? 0 : 1);
-    return { q, s, x, y, sentado };
+    if (q.cual === 'dueno' && q.pose) { const s = duenoSentado(q.pose); return { q, s, x: Math.round(P.sx(q.x, q.y)) - s.ancla[0], y: Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.ancla[1], sentado: true }; }
+    const s = q.cual === 'dueno' ? dueno(q.paso ?? 0, q.saluda, q.mano) : robot(q.cual === 'sesion' ? 'sesion' : q.id, q.pose !== 'parado', q.ojos), sentado = q.pose !== 'parado' && q.cual !== 'dueno';
+    const x = Math.round(P.sx(q.x, q.y) - s.w / 2), y = Math.round(P.sy(q.x, q.y, q.z ?? 0)) - s.h + (sentado ? 0 : 1);
+    return { q, s, x, y, sentado: sentado || Boolean(q.z) };
   }).sort((a, b) => a.q.x + a.q.y - (b.q.x + b.q.y));
   // cada persona va justo después de la última pieza que queda detrás de ella y que se le cruza en la pantalla
-  const tras = S.map(({ q, s, x, y }) => { let k = -1; piezas.forEach((z, i) => { const [a, b, c, d] = z.h, detras = c <= q.x + 0.05 || d <= q.y + 0.05, cruza = z.x < x + s.w && z.x + z.w > x && z.y < y + s.h && z.y + z.hh > y; if (detras && cruza) k = i; }); return k; });
+  const tras = S.map(({ q, s, x, y }) => { let k = -1; piezas.forEach((z, i) => { const [a, b, c, d] = z.h, [qx, qy] = q.tras ?? [q.x, q.y], detras = c <= qx + 0.05 || d <= qy + 0.05, cruza = z.x < x + s.w && z.x + z.w > x && z.y < y + s.h && z.y + z.hh > y; if (detras && cruza) k = i; }); return k; });
   const pon = (z) => { for (let j = 0; j < z.hh; j++) for (let i = 0; i < z.w; i++) { const v = z.d[j * z.w + i]; if (v) P.px[(z.y + j) * ANCHO + z.x + i] = v; } };
   const dibujaPersona = ({ q, s, x, y, sentado }) => { if (!sentado) sombraPiso(P, q.x, q.y, 6); blit(P, s, x, y, q.espejo); };
   let n = 0; const orden = S.map((v, i) => [tras[i], v]).sort((a, b) => a[0] - b[0]);
   for (let i = -1; i < piezas.length; i++) { if (i >= 0) pon(piezas[i]); while (n < orden.length && orden[n][0] <= i) dibujaPersona(orden[n++][1]); }
   while (n < orden.length) dibujaPersona(orden[n++][1]);
+  if (humo != null) { const m = MUEBLES.find((z) => z.tipo === 'parrilla'); for (let i = 0; i < 16; i++) {
+    const v = (humo * 0.45 + i / 16) % 1, X = Math.round(P.sx(m.x + 0.4 + (i % 4) * 0.3, m.y + 0.45) + Math.sin(v * 7 + i) * 2 + 3 + v * 26), Y = Math.round(P.sy(m.x + 0.8, m.y + 0.45, 15 + v * 38)), r = v < 0.2 ? 2 : 3;
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.abs(a) + Math.abs(b) <= r) P.mezcla(X + a, Y + b, '#cfd8ea', 0.8 * (1 - v * 0.7)); if (i < 5 && (Math.floor(humo * 6) + i) % 3 === 0) P.pon(Math.round(P.sx(m.x + 0.3 + i * 0.27, m.y + 0.7)), Math.round(P.sy(m.x + 0.3 + i * 0.27, m.y + 0.7, 13)), '#FFC23D');
+  } }
   return S.map(({ q, s, x, y }) => ({ id: q.id, x, y, w: s.w, h: s.h }));
 }

@@ -317,6 +317,33 @@ function pintaLector() {
 let mando = null, panel = null;
 const tarjetasE = () => (E ? [...E.espera.items, ...E.tarjetasReel, ...E.interesados.items, ...E.ideas.items, ...E.studio.guiones.items] : []);
 function pintaMando() { panel.pinta(); }
+// la manija entre el panel y el chat (solo en computador): se arrastra para ensanchar o achicar el panel, de 220 px al 60 % del ancho.
+// El ancho se guarda en localStorage y vuelve al recargar; doble clic, ancho por defecto. Con el teclado: flechas ←/→ de a 24 px, Inicio vuelve al de por defecto.
+const ANCHO = 'mi-oficina-panel-ancho', ANCHO_MIN = 220, ANCHO_MAX = 0.6;
+function ponAncho(m, w) {
+  if (w == null) { m.style.removeProperty('--cm-ancho'); m.style.removeProperty('--cm-ancho-turno'); return; }
+  m.style.setProperty('--cm-ancho', `${w}px`); m.style.setProperty('--cm-ancho-turno', `${Math.max(w, 300)}px`);
+}
+function creaManija() {
+  const tope = (m, w) => Math.round(Math.min(Math.max(w, ANCHO_MIN), Math.max(ANCHO_MIN, m.clientWidth * ANCHO_MAX)));
+  const guarda = (w) => { try { if (w == null) localStorage.removeItem(ANCHO); else localStorage.setItem(ANCHO, String(w)); } catch {} };
+  const actual = (m) => panel.nodo.getBoundingClientRect().width || ANCHO_MIN;
+  const fija = (m, w) => { const x = w == null ? null : tope(m, w); ponAncho(m, x); guarda(x); manija.setAttribute('aria-valuenow', String(Math.round(x ?? actual(m)))); };
+  let arrastra = null;
+  const manija = h('div', { class: 'cm-manija', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Ancho del panel: arrastra, o usa las flechas; doble clic vuelve al ancho de siempre', tabindex: '0', title: 'Arrastra para cambiar el ancho del panel · doble clic: ancho de siempre',
+    onpointerdown: (e) => { if (e.button !== 0) return; e.preventDefault(); const m = manija.parentNode; arrastra = { x0: e.clientX, w0: actual(m) }; manija.setPointerCapture(e.pointerId); m.classList.add('arrastrando'); },
+    onpointermove: (e) => { if (!arrastra) return; const m = manija.parentNode; ponAncho(m, tope(m, arrastra.w0 + e.clientX - arrastra.x0)); },
+    onpointerup: (e) => { if (!arrastra) return; const m = manija.parentNode; fija(m, arrastra.w0 + e.clientX - arrastra.x0); arrastra = null; m.classList.remove('arrastrando'); },
+    onpointercancel: () => { arrastra = null; manija.parentNode?.classList.remove('arrastrando'); },
+    ondblclick: () => fija(manija.parentNode, null),
+    onkeydown: (e) => { const m = manija.parentNode, d = { ArrowLeft: -24, ArrowRight: 24 }[e.key]; if (d) { e.preventDefault(); fija(m, actual(m) + d); } else if (e.key === 'Home') { e.preventDefault(); fija(m, null); } } });
+  return manija;
+}
+function creaMando() {
+  const m = h('div', { class: 'mando' }, panel.nodo, creaManija(), h('div', { class: 'cm-charla' }, chat.nodo));
+  let w = null; try { w = Number(localStorage.getItem(ANCHO)) || null; } catch {} if (w) ponAncho(m, Math.max(ANCHO_MIN, w));   // el 60 % lo pone el CSS (min(…, 60%)), así una ventana más angosta no lo deja enorme
+  return m;
+}
 
 // ---------- pintar y refrescar
 const NOMBRES = { hoy: 'Hoy', oficina: 'Oficina', operaciones: 'Operaciones', studio: 'Studio', chat: 'Agente' };
@@ -328,7 +355,7 @@ function pintaBarra() {
 }
 function pinta() {
   pintaBarra(); const p = pantalla(), casa = $('#pantalla'); franja.muestra(['hoy', 'oficina', 'chat'].includes(p)); document.title = `${NOMBRES[p] ?? 'Agenda'} · Mi oficina`;
-  if (p === 'chat') { mando ??= h('div', { class: 'mando' }, panel.nodo, h('div', { class: 'cm-charla' }, chat.nodo)); if (!casa.contains(mando)) casa.replaceChildren(mando); pintaMando(); pintaModulo(); return chat.muestra(true); }   // el chat se actualiza solo: rehacerlo cerraría el teclado
+  if (p === 'chat') { mando ??= creaMando(); if (!casa.contains(mando)) casa.replaceChildren(mando); pintaMando(); pintaModulo(); return chat.muestra(true); }   // el chat se actualiza solo: rehacerlo cerraría el teclado
   chat.muestra(false);
   // Provisorio: #agenda aloja el calendario (agenda.js) mientras no vive dentro de Hoy. Sin entrada en la barra. ?dia=AAAA-MM-DD y ?vista=semana lo abren ahí.
   if (p === 'agenda') { if (!casa.querySelector('.agenda')) { const c = h('div', { class: 'cal-prueba' }); casa.replaceChildren(c); montaAgenda(c, { ejemplo: GRABAR, dia: Q.get('dia'), vista: Q.get('vista') }); } return; }
@@ -349,11 +376,11 @@ addEventListener('keydown', (e) => { if (leyendo) { if (e.key === 'Escape') cier
 const cambia = (k, v) => { const u = new URL(location.href); if (v == null) u.searchParams.delete(k); else u.searchParams.set(k, v); location.href = u; };
 $('#btn-noche').addEventListener('click', () => { Q.set('noche', noche() ? '0' : '1'); history.replaceState(null, '', `?${Q}${location.hash}`); pinta(); }); $('#btn-grabar').addEventListener('click', () => cambia('grabar', GRABAR ? null : '1'));
 ancho.addEventListener('change', () => { hoja(); pinta(); });
-const franja = creaFranja({ h, ejemplo: GRABAR, alTocar: () => abreModulo({ tipo: 'metas' }) }); $('#barra').append(franja.nodo);   // las 2 metas del día, arriba en Hoy, Agente y Oficina (metas.js)
+const franja = creaFranja({ h, ejemplo: GRABAR, alTocar: () => abreModulo({ tipo: 'metas' }) }); $('#barra .marca').after(franja.nodo);   // las metas (1 a 4) y el sprint, en la barra entre la marca y la navegación, en Hoy, Agente y Oficina (metas.js, metas.css)
 const subidor = creaSubidor({ h, ejemplo: GRABAR, avisa });
 const pz = creaPieza({ h, ico, cara, cab, avisa, manda, trae, estado: () => E, GRABAR, alCambiar: () => { if (E && pantalla() === 'studio' && !document.activeElement?.id?.startsWith('t-')) pinta(); } });
 const fono = creaLlamada({ h, ico, ejemplo: GRABAR, fijo: GRABAR ? Q.get('llamada') : null });   // en Modo Grabar, ?llamada=escucha|piensa|habla la deja quieta en ese estado
-chat = creaChats({ h, ico, ejemplo: GRABAR, llamar: () => fono.abre(), alCard: (c) => panel.abreCard(c), alElegir: (id) => panel?.alElegir(id), alCambiar: (n) => { if (n !== porLeer) { if (n > porLeer && Date.now() - partida > 8000) brota('Mensaje', n - porLeer === 1 ? 'Un agente te escribió' : `${n - porLeer} mensajes nuevos`, () => { location.hash = '#chat'; }); porLeer = n; if (E && pantalla() === 'hoy' && !document.activeElement?.id?.startsWith('t-')) pinta(); else pintaBarra(); } } });
+chat = creaChats({ h, ico, avisa: (t) => avisa(t), ejemplo: GRABAR, llamar: () => fono.abre(), alCard: (c) => panel.abreCard(c), alElegir: (id) => panel?.alElegir(id), alCambiar: (n) => { if (n !== porLeer) { if (n > porLeer && Date.now() - partida > 8000) brota('Mensaje', n - porLeer === 1 ? 'Un agente te escribió' : `${n - porLeer} mensajes nuevos`, () => { location.hash = '#chat'; }); porLeer = n; if (E && pantalla() === 'hoy' && !document.activeElement?.id?.startsWith('t-')) pinta(); else pintaBarra(); } } });
 if (GRABAR && Q.get('llamada')) fono.abre();
 panel = creaPanel({ h, chat, avisa, cara, caja, ejemplo: GRABAR, cajon: '(max-width: 759px)', visible: () => pantalla() === 'chat' && !!mando?.isConnected, alResponder: (con) => { if (con === 'marca') trae(true); },
   engancha: (art, con, c, P) => { if (con !== 'marca' || !P?.armado || GRABAR) return; const x = tarjetasE().find((t) => t.id === c.id); if (x) pz.engancha(art, x); } });   // la del agente de la marca abre su pieza, como en Hoy

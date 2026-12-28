@@ -50,14 +50,24 @@ export function delDueno(id, texto, con = CON, card = null) {
 export const esUi = (x) => { try { const u = new URL(x); return Boolean(DOMINIO_UI) && u.protocol === 'https:' && !u.username && !u.password && !u.port && (u.hostname === DOMINIO_UI || u.hostname.endsWith(`.${DOMINIO_UI}`)) && x.length < 200; } catch { return false; } };
 // agentes.json, forma completa: presencia/<id>: un archivo vacío que la espera de cada agente toca mientras escucha.
 const REGISTRO = path.join(DIR, 'agentes.json'), PRESENCIA = path.join(DIR, 'presencia'), ESCUCHA = 120000;
+// colores.json: { <id>: "rosa" | … }. El color de la ficha de cada agente lo elige el dueño en la pestaña Agente y se guarda acá, no en agentes.json
+// (que reescribe «conectar»), para que se vea igual en todos sus aparatos. Solo estos 8; sin color, el agente no aparece.
+export const COLORES = ['rosa', 'amarillo', 'celeste', 'verde', 'rojo', 'magenta', 'gris', 'blanco'];
+const PINTURA = path.join(DIR, 'colores.json');
+const colores = () => { try { const o = JSON.parse(fs.readFileSync(PINTURA, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+export function pinta(id, color) {
+  const o = colores(); if (color) o[id] = color; else delete o[id];
+  fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(`${PINTURA}.${process.pid}.tmp`, `${JSON.stringify(o, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${PINTURA}.${process.pid}.tmp`, PINTURA);
+}
 export function agentes() {
   let L = []; try { L = JSON.parse(fs.readFileSync(REGISTRO, 'utf8')).agentes; } catch {}
   const todos = [{ id: CON, nombre: 'Tu agente', de: 'Tu marca' }, ...(Array.isArray(L) ? L : []).filter((a) => a && esCon(a.id) && a.id !== CON && typeof a.nombre === 'string' && a.nombre.trim()).slice(0, 12).map((a) => ({ id: a.id, nombre: limpio(a.nombre).slice(0, 24), de: limpio(a.de ?? '').slice(0, 40), ...(esUi(a.ui) ? { ui: a.ui } : {}) }))];
-  return todos.map((a) => { let t = 0; try { t = fs.statSync(path.join(PRESENCIA, a.id)).mtimeMs; } catch {} return { ...a, escucha: Date.now() - t < ESCUCHA, ultima: t ? sello(new Date(t)) : null }; });
+  const C = colores();
+  return todos.map((a) => { let t = 0; try { t = fs.statSync(path.join(PRESENCIA, a.id)).mtimeMs; } catch {} return { ...a, ...(COLORES.includes(C[a.id]) ? { color: C[a.id] } : {}), escucha: Date.now() - t < ESCUCHA, ultima: t ? sello(new Date(t)) : null }; });
 }
 export function conecta(id, nombre, de = '', ui = null) {
   let L = []; try { L = JSON.parse(fs.readFileSync(REGISTRO, 'utf8')).agentes ?? []; } catch {}
   L = L.filter((a) => a && a.id !== id); L.push({ id, nombre: limpio(nombre).slice(0, 24), de: limpio(de).slice(0, 40), ...(ui ? { ui } : {}), cuando: sello() });
-  fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(`${REGISTRO}.tmp`, `${JSON.stringify({ agentes: L }, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${REGISTRO}.tmp`, REGISTRO);
+  fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(`${REGISTRO}.${process.pid}.tmp`, `${JSON.stringify({ agentes: L }, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(`${REGISTRO}.${process.pid}.tmp`, REGISTRO);
 }
 export function late(id) { try { fs.mkdirSync(PRESENCIA, { recursive: true, mode: 0o700 }); const f = path.join(PRESENCIA, id), a = new Date(); try { fs.utimesSync(f, a, a); } catch { fs.writeFileSync(f, '', { mode: 0o600 }); } } catch {} }
