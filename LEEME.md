@@ -103,6 +103,10 @@ En la pestaña Agente hay un botón «Llamar»: hablas sin tocar nada y un «rec
 - **Registro:** cada llamada deja su transcripción en `llamadas/` dentro de `OFICINA_DATOS`, con correos, teléfonos y RUT tapados.
 - Sin Claude Code, whisper o ffmpeg, la oficina funciona igual: solo la llamada no parte.
 
+## Para un equipo (opcional)
+
+Con `node equipo.mjs iniciar "Nombre" --lider "Tu nombre"` la oficina pasa a ser de varias personas: cada una con su clave, su avatar y su chat privado con sus agentes, que se conectan por la dirección de la oficina (`conexion.mjs`). Mientras no lo corras, nada cambia. Guías: [GUIA-LIDER.md](GUIA-LIDER.md) y [GUIA-PERSONA.md](GUIA-PERSONA.md); diseño, permisos y modelo de amenazas: [EQUIPO.md](EQUIPO.md). Pruebas: `node --test pruebas/*.test.mjs`.
+
 ## En internet (opcional)
 
 Por defecto la oficina solo se abre desde tu computador. Para verla desde el teléfono, exponla con un túnel (por ejemplo, Cloudflare Tunnel) y pon el dominio en `OFICINA_PUBLICO`. Desde ese dominio pide clave:
@@ -126,6 +130,8 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `mensajes.mjs`, `chat.mjs` | el chat con tus agentes y su línea de comandos |
 | `paneles.mjs`, `metas.mjs` | los paneles de cada agente y las metas |
 | `enlinea.mjs`, `enlinea-cli.mjs` | el avatar y el chat de la sala |
+| `equipo.mjs`, `equipo-rutas.mjs`, `vivo.mjs` | la oficina de equipo: personas, permisos, rutas y lo que pasa en vivo |
+| `conexion.mjs` | el cliente con que un agente se conecta por la dirección (va copiado en mi-agente) |
 | `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |
 | `candado.mjs` | la clave para entrar desde internet |

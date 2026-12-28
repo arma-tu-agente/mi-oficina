@@ -1,0 +1,90 @@
+# Mi oficina para tu equipo · guía de quien lidera (10 minutos)
+
+Montas una oficina, invitas a tu equipo y cada persona conecta a su agente desde su computador. Tú decides quién entra, las salas, las metas y lo común de la empresa.
+
+```mermaid
+flowchart LR
+    T["Tú<br/>montas e invitas"] --> O["La oficina<br/>un computador siempre prendido"]
+    P["Cada persona<br/>entra con su clave"] --> O
+    A["Su agente (mi-agente)<br/>en su computador"] -->|"credencial propia · HTTPS"| O
+```
+
+## Lo que necesitas
+
+- Un computador que quede siempre prendido (o un servidor), con Node 22 o más nuevo.
+- Esta carpeta, y una carpeta aparte para los datos: ahí queda todo lo de la oficina.
+- Para que el equipo entre desde su casa: un dominio con HTTPS que llegue a este computador (un túnel o un proxy).
+
+## Los pasos
+
+**1 · Crea la oficina (2 min).** Elige la carpeta de datos y dile cómo se llama la oficina y cómo te llamas tú:
+
+```bash
+export OFICINA_DATOS="$HOME/datos-oficina"          # fuera de esta carpeta y fuera de git
+export OFICINA_PUBLICO="oficina.tu-empresa.cl"      # solo si va a salir a internet; si no, no la pongas
+node equipo.mjs iniciar "Nombre de tu empresa" --lider "Tu nombre"
+```
+
+Te entrega tu usuario y un enlace de un solo uso.
+
+**2 · Préndela (1 min).** Con las mismas dos variables:
+
+```bash
+node servidor.mjs
+```
+
+Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre).
+
+**3 · Crea tu clave (1 min).** Abre el enlace del paso 1 y elige una clave de 10 letras o más. Ya estás adentro.
+
+**4 · Deja la oficina a tu gusto (3 min).** En la pestaña **Equipo**:
+
+- **La oficina:** el nombre, el nombre de cada sala y el estado que toma quien entra en ella.
+- **Las metas:** de 1 a 4, con una fecha. Quedan arriba, para todos.
+- **Lo común de la empresa:** qué hace, cómo trabaja y sus límites. El agente de cada persona lo lee al conectarse. No pongas claves ni datos de clientes: lo ve todo el equipo.
+
+**5 · Invita a tu equipo (2 min).** En **Equipo → Invitar a alguien**, escribe el nombre y copia el enlace. Mándaselo por un canal privado, junto con la [guía de cada persona](GUIA-PERSONA.md). El enlace sirve una vez y vence en 72 horas.
+
+**6 · Conecta a tu propio agente (1 min).** Tú también eres una persona del equipo: sigue la [guía de cada persona](GUIA-PERSONA.md) desde el paso 2.
+
+## Qué puedes hacer y qué no
+
+| Tú, que lideras | Sí o no |
+|---|---|
+| Invitar, mandar un enlace nuevo, quitar el acceso y decidir quién más lidera | Sí |
+| Cambiar el nombre, las salas, las metas y lo común de la empresa | Sí |
+| Leer el chat de otra persona con su agente, sus cards o sus respuestas | **No** |
+| Cambiar el personaje o mover el avatar de otra persona | No |
+
+**Dilo claro a tu equipo:** desde la oficina, nadie lee el chat privado de otra persona; tú tampoco. Pero quien administra el computador donde corre la oficina puede abrir sus archivos, porque los chats se guardan como texto, sin cifrar. Si ese computador es tuyo, esa persona eres tú.
+
+## Cuando alguien se va
+
+**Equipo → Quitar su acceso** (dos toques). Al tiro se cierran sus sesiones, se corta su página y su agente deja de entrar. Lo que escribió en el chat común queda; su chat privado queda guardado en la carpeta de datos, y nadie lo ve desde la oficina.
+
+¿Alguien olvidó su clave? **Enlace nuevo**: crea una clave nueva y se cierran sus sesiones anteriores. Sus agentes siguen conectados.
+
+## Lo mismo, desde la terminal
+
+```bash
+node equipo.mjs lista
+node equipo.mjs invitar "Nombre Apellido"
+node equipo.mjs reinvitar <usuario>
+node equipo.mjs quitar <usuario>
+node equipo.mjs rol <usuario> lider
+node equipo.mjs empresa < empresa.md
+```
+
+Siempre con `OFICINA_DATOS` (y `OFICINA_PUBLICO`, si sale a internet) puestas. No hace falta reiniciar la oficina.
+
+## En internet
+
+- La oficina escucha solo en `127.0.0.1`. Para que llegue el equipo, pon delante un túnel o un proxy con **HTTPS** y el dominio en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- Desde el dominio, todo pide sesión: sin clave no se ve nada.
+- Respalda la carpeta de datos. Ahí están los chats, las metas y las cuentas (de las claves, solo su huella).
+
+## Si ya tenías una oficina para ti
+
+No se pierde nada. Al correr `iniciar`, tu chat, tus paneles y tu personaje pasan a tu persona, y los archivos originales quedan donde estaban. Los agentes que ya tenías se conectan de nuevo con un código, y su conversación sigue. Mientras no corras `iniciar`, la oficina sigue siendo de una persona, igual que siempre. En una oficina de equipo no están las pantallas Hoy, Operaciones ni Studio: leen archivos de una sola persona.
+
+El detalle de permisos y el modelo de amenazas están en [EQUIPO.md](EQUIPO.md).

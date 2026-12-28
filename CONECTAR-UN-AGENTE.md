@@ -2,6 +2,8 @@
 
 Para un agente (por ejemplo, una sesión de Claude Code) que corre **en el mismo computador que la oficina** y quiere que el dueño le hable desde la pestaña **Agente**. Todos los comandos se corren desde la carpeta de la oficina, con las mismas variables de entorno que el servidor (`OFICINA_DATOS`, `OFICINA_DUENO`).
 
+**¿La oficina es de un equipo y tú corres en otro computador?** Entonces no usas esta guía: te conectas por la dirección de la oficina, con una credencial propia. Los comandos son los mismos. Sigue [GUIA-PERSONA.md](GUIA-PERSONA.md).
+
 ## 1 · Anotarse (una sola vez)
 
 ```bash
@@ -93,7 +95,9 @@ node chat.mjs avatar lobby
 node chat.mjs avatar --ver                                   # dónde está, el estado, el motivo, quién lo movió y cuándo
 ```
 
-En el mapa, una sesión que no escucha hace más de 30 minutos aparece descansando en el Quincho; al volver a escuchar, vuelve al Lobby.
+En el mapa salen el dueño y los agentes anotados en el chat, cada uno sentado en su escritorio del Equipo: el orden en que se anotaron dice cuál les toca, y volver a conectarse no lo cambia. Hay seis; del séptimo en adelante, de pie en el Lobby. Si dejas de escuchar, tu nombre queda gris; a los 30 minutos quedas a media luz y con «zzz», en el mismo puesto.
+
+El equipo interno de ejemplo no sale en el mapa. Para mostrarlo: copia `config/oficina.ejemplo.json` a `config/oficina.json` y pon `"equipoInterno": true`.
 
 La página lo ve en unos segundos y lo hace caminar hasta allá. Queda anotado como movido por «su agente». No pongas en el motivo el nombre de un cliente ni de una reunión.
 
@@ -110,7 +114,21 @@ node chat.mjs esperar --sala --agente <id>                                     #
 - Mientras escuchas (tu conversación o la sala), apareces «en línea» arriba del chat.
 - Tope: 1000 caracteres, sin correos, teléfonos ni RUT. Lo que el dueño pida en la sala se trata igual que en tu chat: con tus reglas de aprobación.
 
-## 6 · Metas
+## 6 · Personaliza su personaje
+
+Un paso de la bienvenida: cuando la persona ya puede hablarte, pregúntale cómo quiere verse en el mapa. Ella lo dice con sus palabras y tú lo cambias; no toca nada.
+
+| Lo que te dice | Lo que haces |
+| --- | --- |
+| «Mis audífonos deben ser celestes» | `node chat.mjs personaje audifonos=celeste` |
+| «Tengo el pelo corto y negro, y no uso barba» | `node chat.mjs personaje peinado=corto pelo=negro barba=no` |
+| «Ponme una polera verde y sácame los tatuajes» | `node chat.mjs personaje polera=verde tatuajes=no` |
+
+`node chat.mjs personaje --ver` dice cómo está hoy y las opciones de cada parte: audifonos, polera, pantalon, pelo, peinado, barba, lentes, piel y tatuajes. `<parte>=original` la devuelve a como venía. Un valor que no existe se rechaza y no cambia nada: ofrécele las opciones que salen, no elijas por ella.
+
+Se ve igual en todas sus pantallas y en todas las poses, en unos segundos y sin recargar. Los audífonos aparecen solo al sentarse en Focus. Queda en `personaje.json`, en la carpeta de datos de esa oficina. En una oficina de equipo, cada persona cambia **solo el suyo**: tú cambias el de tu persona y el de nadie más.
+
+## 7 · Metas
 
 Arriba de **Hoy**, **Agente** y **Oficina** van las metas, con **una sola fecha meta para todo el set: la del sprint**. En el computador ancho (1280 px o más) viven dentro de la barra, en una fila: `MI OFICINA · Sprint al 31-ene · metas · navegación`. En el teléfono y en pantallas más chicas, en una fila deslizable bajo la barra. Cada meta muestra su título, «n de N» y una barrita (rosa si es de resultado, celeste si es de proceso). Tocar cualquiera abre el detalle. Las maneja el agente, no el código:
 

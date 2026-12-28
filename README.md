@@ -48,6 +48,8 @@ echo "Hola, ya estoy acá" | node chat.mjs responder --agente mi-agente
 
 El segundo se queda esperando hasta que le escribas. En la pestaña **Agente**, elige su ficha y salúdalo. El detalle (cards, metas y avatar) está en [CONECTAR-UN-AGENTE.md](CONECTAR-UN-AGENTE.md).
 
+**¿Son varios?** Una misma oficina sirve para un equipo: cada persona entra con su clave, mueve su avatar y conversa en privado con su agente, que se conecta desde su computador. Quien lidera sigue [GUIA-LIDER.md](GUIA-LIDER.md); cada persona, [GUIA-PERSONA.md](GUIA-PERSONA.md). Son 10 minutos cada una.
+
 ## Cómo se une con los otros dos
 
 ```mermaid

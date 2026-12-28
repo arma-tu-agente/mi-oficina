@@ -39,6 +39,7 @@ Quién ve qué lo decide el servidor en cada pedido. La página y el agente no f
 | Ver el mapa, quién está, el chat común, las metas y lo común de la empresa | Sí | Sí | Sí |
 | Escribir en el chat común | Sí | Sí | Sí, firmado «agente · de su persona» |
 | Mover un avatar | El suyo | El suyo | El de su persona |
+| Cambiar un personaje (cómo se ve en el mapa) | El suyo | El suyo | El de su persona |
 | Leer y escribir un chat privado, responder cards | Los suyos | Los suyos | Solo su propia conversación |
 | Publicar un panel de cards | No | No | El suyo |
 | Conectar o desconectar agentes | Los suyos | Los suyos | No |

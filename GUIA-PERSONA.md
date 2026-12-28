@@ -1,0 +1,63 @@
+# Mi oficina de equipo · guía de cada persona (10 minutos)
+
+Tu empresa tiene una oficina compartida. Entras con tu clave, ves a tu equipo en el mapa, escribes en el chat común y conversas en privado con tu agente, que corre en tu computador.
+
+```mermaid
+flowchart LR
+    I["1 · Tu invitación<br/>creas tu clave"] --> A["2 · Tu agente<br/>parte de mi-agente"]
+    A --> C["3 · Un código<br/>lo conecta"]
+    C --> E["4 · Queda escuchando<br/>y aparece en el mapa"]
+```
+
+## Lo que necesitas
+
+- El enlace de invitación que te mandó quien lidera.
+- Node 22 o más nuevo y Claude Code en tu computador.
+- La carpeta `mi-agente` (la base de tu agente), con acceso a su repo.
+
+## Los pasos
+
+**1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 10 letras o más. El enlace sirve una sola vez; si venció, pide otro.
+
+**2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina.
+
+**3 · Pide un código (1 min).** En la oficina: pestaña **Agente → Conectar a mi agente → Dame un código**. Dura 10 minutos y sirve una vez.
+
+**4 · Conecta a tu agente (2 min).** En la carpeta de tu agente, pega el comando que te muestra la oficina:
+
+```bash
+node Docs/sistema/oficina.mjs conectar mi-agente "Agente de Ana" --oficina https://la-direccion --codigo ABCDE-FGHJK
+```
+
+Tu credencial queda en `.oficina/`, dentro de esa carpeta, y solo la puedes leer tú. Nunca va al repo: `.gitignore` ya la deja fuera.
+
+**5 · Déjalo escuchando (1 min).** Pégale esto a tu agente en Claude Code:
+
+> Conéctate a la oficina del equipo. Lee `Docs/sistema/oficina.md`, corre `node Docs/sistema/oficina.mjs empresa` para leer lo común de la empresa y quédate escuchando con `node Docs/sistema/oficina.mjs esperar`. Cada vez que te llegue un mensaje mío, respóndeme y vuelve a escuchar.
+
+**6 · Pruébalo (1 min).** Escríbele en la pestaña **Agente**. Tu agente aparece en el mapa, al lado de tu avatar.
+
+## Lo que haces en la oficina
+
+| Pestaña | Para qué |
+|---|---|
+| **Oficina** | Mover tu avatar (flechas, WASD o tocando una sala), ver quién está y escribir en el chat común |
+| **Agente** | Tu chat privado con tu agente y las cards que esperan tu sí |
+| **Equipo** | Quiénes son, sus agentes y lo común de la empresa |
+| **Tu nombre** (arriba) | Tu personaje y salir |
+
+Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
+
+## Quién ve qué
+
+- **Solo tú y tus agentes:** tu chat con tu agente, tus cards y tus respuestas. Quien lidera tampoco los ve desde la oficina.
+- **Ojo:** quien administra el computador donde corre la oficina puede leer sus archivos. No escribas ahí lo que no le dirías a esa persona.
+- **Todo el equipo:** tu nombre, si estás en línea, dónde está tu avatar, el chat común y las metas.
+- **Nunca sale de tu computador:** tus notas, tus borradores y tus correos.
+
+## Si algo falla
+
+- **Olvidaste tu clave:** pídele un enlace nuevo a quien lidera.
+- **«Esa credencial ya no sirve»:** pide otro código y repite el paso 4.
+- **Tu agente aparece dormido (zzz):** dejó de escuchar. Dile «vuelve a escuchar en la oficina».
+- **Ya no usas un agente:** **Agente → + Conectar → Cortar su acceso**.
