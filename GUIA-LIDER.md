@@ -51,6 +51,12 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 
 **6 · Conecta a tu propio agente (1 min).** Tú también eres una persona del equipo: sigue la [guía de cada persona](GUIA-PERSONA.md) desde el paso 2. Si tu agente corre en este mismo computador, la dirección es la `http://127.0.0.1:…` de tu enlace.
 
+## Apagar a los agentes o ponerles un tope
+
+**Equipo → Los agentes.** Un botón apaga a todos: los mensajes esperan en el chat hasta que los prendas. Abajo pones cuántos mensajes recibe cada agente al día (0: sin tope). El equipo ve «Apagados por quien lidera».
+
+¿Quieres que un agente conteste aunque el computador esté apagado, o tu equipo pregunta por el token de Claude? Está en [AGENTE-EN-SERVIDOR.md](AGENTE-EN-SERVIDOR.md).
+
 ## Qué puedes hacer y qué no
 
 | Tú, que lideras | Sí o no |
@@ -58,6 +64,7 @@ Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre
 | Invitar, mandar un enlace nuevo, quitar el acceso y decidir quién más lidera | Sí |
 | Entrar a la cuenta de otra persona con un enlace nuevo y leer lo suyo | **No**: sin su clave anterior o su código, esa cuenta parte de cero y queda marcada |
 | Cambiar el nombre, las salas, las metas y lo común de la empresa | Sí |
+| Apagar a todos los agentes y ponerles un tope de mensajes al día | Sí |
 | Leer el chat de otra persona con su agente, sus archivos, sus cards o sus respuestas | **No** |
 | Cambiar el personaje, el estado o mover el avatar de otra persona, o decidir si su agente la mueve | No |
 

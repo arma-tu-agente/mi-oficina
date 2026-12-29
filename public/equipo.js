@@ -59,9 +59,9 @@ const panel = creaPanel({ h, ico, chat: chats, avisa, cajon: '(max-width: 759px)
 const mando = h('div', { class: 'mando' }, panel.nodo, h('div', { class: 'cm-charla' }, chats.nodo));
 function creaMisChats() {
   const caja = h('div', { class: 'chats' }), inst = new Map(), cuenta = new Map(), K = `mi-oficina-equipo-con-${yo.id}`; let lista = [], actual = memoria.lee(K, null), aLaVista = false, cargado = false;
-  const total = () => [...cuenta.values()].reduce((a, b) => a + b, 0), estado = (a) => (a.escucha ? 'Escuchando ahora' : !a.conectado ? 'Todavía no se conecta' : a.ultima ? `Última vez: ${a.ultima.slice(11, 16)}` : 'Conectado, sin escuchar');
+  const total = () => [...cuenta.values()].reduce((a, b) => a + b, 0), estado = (a) => (oficina.uso?.pausa ? 'Apagado por quien lidera' : a.escucha ? 'Escuchando ahora' : !a.conectado ? 'Todavía no se conecta' : a.ultima ? `Última vez: ${a.ultima.slice(11, 16)}` : 'Conectado, sin escuchar');
   function fichas() {
-    for (const [id, c] of inst) c.fichas.replaceChildren(...lista.map((a) => { const n = cuenta.get(a.id) ?? 0; return h('button', { type: 'button', class: `q${a.id === id ? ' on' : ''}`, role: 'tab', 'aria-selected': String(a.id === id), title: estado(a), 'aria-label': `${a.nombre}. ${estado(a)}${n ? `. ${n} sin leer` : ''}`, onclick: () => elige(a.id) }, h('i', { class: a.escucha ? 'pto escucha' : 'pto', 'aria-hidden': 'true' }), a.nombre, n ? h('b', null, String(n)) : null); }),
+    for (const [id, c] of inst) c.fichas.replaceChildren(...(oficina.uso?.pausa ? [h('span', { class: 'eq-apagado', role: 'status' }, 'Apagados por quien lidera')] : []), ...lista.map((a) => { const n = cuenta.get(a.id) ?? 0; return h('button', { type: 'button', class: `q${a.id === id ? ' on' : ''}`, role: 'tab', 'aria-selected': String(a.id === id), title: estado(a), 'aria-label': `${a.nombre}. ${estado(a)}${n ? `. ${n} sin leer` : ''}`, onclick: () => elige(a.id) }, h('i', { class: a.escucha ? 'pto escucha' : 'pto', 'aria-hidden': 'true' }), a.nombre, n ? h('b', null, String(n)) : null); }),
       h('button', { type: 'button', class: 'q eq-mas', onclick: abreConectar }, '+ Conectar'));
   }
   function crea(a) {
@@ -181,7 +181,16 @@ function creaEquipo() {
     const nomOf = h('input', { id: 't-of-nombre', type: 'text', maxlength: 40, value: oficina.nombre }), filas = Object.entries(oficina.salas).map(([id, s]) => ({ id, n: h('input', { type: 'text', maxlength: 16, value: s.nombre, 'aria-label': `Nombre de la sala ${id}` }), e: h('input', { type: 'text', maxlength: 24, value: s.estado, 'aria-label': `Estado al entrar a ${id}` }) }));
     const ofi = h('form', { class: 'eq-caja', onsubmit: async (e) => { e.preventDefault(); const r = await pide('/api/oficina', { nombre: nomOf.value, salas: Object.fromEntries(filas.map((f) => [f.id, { nombre: f.n.value, estado: f.e.value }])) }); avisa(r.ok ? 'Guardado: todos lo ven al tiro.' : r.d.error ?? 'No se pudo guardar.'); } },
       h('h2', null, 'La ', h('span', { class: 'px' }, 'oficina')), h('label', { for: 't-of-nombre' }, 'Nombre'), nomOf, h('p', { class: 'eq-rot' }, 'Salas: nombre y el estado que toma quien entra'), h('div', { class: 'eq-salas' }, filas.map((f) => [f.n, f.e])), h('button', { class: 'boton linea', type: 'submit' }, 'Guardar la oficina'));
-    admin.replaceChildren(invitar, ofi, armaMetas()); armaEmpresa();
+    admin.replaceChildren(invitar, armaUso(), ofi, armaMetas()); armaEmpresa();
+  }
+  // apagar a todos los agentes y ponerles un tope al día: dos controles, sin entrar al servidor
+  function armaUso() {
+    const caja = h('div', { class: 'eq-caja', id: 'eq-uso' }), tope = h('input', { id: 't-tope', type: 'number', min: 0, max: 200, inputmode: 'numeric', value: oficina.uso?.tope ?? 0 });
+    const pon = async (d, listo) => { const r = await pide('/api/equipo/uso', d); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); oficina = { ...oficina, uso: r.d.uso }; pinta(); chats.trae(); avisa(listo); };
+    const pinta = () => { const p = oficina.uso?.pausa === true; caja.replaceChildren(h('h2', null, 'Los ', h('span', { class: 'px' }, 'agentes')), h('p', { class: 'menor' }, p ? 'Están apagados. Lo que les escriban queda guardado y lo ven cuando los prendas.' : 'Están prendidos. Al apagarlos dejan de recibir mensajes; el que corre en un servidor corta además lo que esté haciendo.'),
+      h('button', { type: 'button', class: p ? 'boton' : 'boton linea', id: 't-pausa', onclick: () => pon({ pausa: !p }, p ? 'Listo: los agentes están prendidos.' : 'Listo: los agentes están apagados.') }, p ? 'Volver a prender a los agentes' : 'Apagar a todos los agentes'),
+      h('form', { onsubmit: (e) => { e.preventDefault(); const n = Number(tope.value || 0); pon({ tope: n }, n ? `Guardado: cada agente recibe hasta ${n} mensajes al día.` : 'Guardado: sin tope diario.'); } }, h('label', { for: 't-tope' }, 'Mensajes al día por agente (0: sin tope)'), tope, h('button', { type: 'submit', class: 'boton linea' }, 'Guardar el tope'))); };
+    pinta(); armaUso.pinta = () => { tope.value = oficina.uso?.tope ?? 0; pinta(); }; return caja;
   }
   function armaMetas() {
     const hasta = h('input', { id: 't-sprint', type: 'date' }), F = [0, 1, 2, 3].map((i) => ({ tipo: h('select', { 'aria-label': `Meta ${i + 1}: tipo` }, h('option', { value: 'resultado' }, 'Resultado'), h('option', { value: 'proceso' }, 'Proceso')), titulo: h('input', { type: 'text', maxlength: 60, placeholder: `Meta ${i + 1}`, 'aria-label': `Meta ${i + 1}: título` }), n: h('input', { type: 'number', min: 0, placeholder: 'Llevan', 'aria-label': `Meta ${i + 1}: cuánto llevan` }), de: h('input', { type: 'number', min: 1, placeholder: 'De', 'aria-label': `Meta ${i + 1}: de cuánto` }) }));
@@ -201,7 +210,7 @@ function creaEquipo() {
   }
   // alguien cambió lo común: quien lo está editando no pierde lo que escribe (solo se le avisa); a los demás se les actualiza
   const empresaCambio = () => { if (!(lidera() && document.activeElement?.id === 't-empresa')) armaEmpresa(); };
-  return { nodo, trae, pintaPersonas, empresaCambio, rearma: () => { armado = null; } };
+  return { nodo, trae, pintaPersonas, empresaCambio, rearma: () => { armado = null; }, uso: () => armaUso.pinta?.() };
 }
 
 // ---------- la barra y las pantallas
@@ -230,7 +239,7 @@ function conecta() {
   con('fuera', (d) => { mapa.fuera(d.id); if (pantalla() === 'equipo') equipo.trae(); });
   con('sala', (d) => { mapa.sala(d.mensaje); if (pantalla() !== 'oficina' || document.hidden) { if (d.mensaje?.persona !== yo.id || d.mensaje?.de === 'agente') porLeerSala++; pintaBarra(); } });
   con('metas', () => franja.trae());
-  con('oficina', async () => { const r = await pide('/api/yo'); if (!r.ok) return; oficina = r.d.oficina; mapa.oficina(oficina); pintaBarra(); if (pantalla() === 'equipo') equipo.pintaPersonas(); });
+  con('oficina', async () => { const r = await pide('/api/yo'); if (!r.ok) return; oficina = r.d.oficina; mapa.oficina(oficina); pintaBarra(); equipo.uso(); chats.trae(); if (pantalla() === 'equipo') equipo.pintaPersonas(); });
   con('equipo', () => { if (pantalla() === 'equipo') equipo.trae(); });
   con('empresa', (d) => { if (d.por !== yo.id) avisa(`${corto(d.nombre)} cambió lo común de la empresa. Está en Equipo.`); equipo.empresaCambio(); });
   con('mio', (d) => { if (d.que === 'agentes') chats.trae(); else if (d.que === 'panel') panel.trae(d.con, true); else if (d.que === 'cuenta') pide('/api/yo').then((r) => { if (!r.ok || !r.d.oficina) return; const antes = JSON.stringify(yo.aviso); yo = { ...yo, aviso: r.d.yo.aviso, segundo: r.d.yo.segundo }; if (JSON.stringify(yo.aviso) !== antes && $('#modulo').hidden) avisoDeCuenta(); }); else chats.refresca(d.con); });

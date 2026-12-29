@@ -266,7 +266,8 @@ ${r.mensajes.map((m) => `${linea(m)}\n`).join('')}${r.faltan ? `Ojo: quedan ${r.
   if (orden === 'esperar') {
     if (resto.length) fin(USO);
     // lo que ya se imprimió y la oficina todavía no sabe (se cortó la red justo ahí): se avisa primero, y no se imprime de nuevo
-    const avisaVistos = async (intentos) => { const E = leeEstado(c); if (!E.pendientes.length) return true; try { await insiste(() => pide(c, '/api/agente/visto', { metodo: 'POST', cuerpo: { ids: E.pendientes.slice(-300) } }), { intentos, avisa: false }); escribe(estadoDe(c), { ...leeEstado(c), pendientes: [] }); return true; } catch (e) { if (e instanceof No) fin(e.message); return false; } };
+    // de a 300, que es lo que recibe la oficina
+    const avisaVistos = async (intentos) => { const E = leeEstado(c); if (!E.pendientes.length) return true; try { for (let P = E.pendientes; P.length;) { const van = P.slice(0, 300); await insiste(() => pide(c, '/api/agente/visto', { metodo: 'POST', cuerpo: { ids: van } }), { intentos, avisa: false }); P = P.slice(300); escribe(estadoDe(c), { ...leeEstado(c), pendientes: P }); } return true; } catch (e) { if (e instanceof No) fin(e.message); return false; } };
     for (;;) {
       if (!(await avisaVistos(Infinity))) continue;
       let r; try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=25', { plazo: 40000 })); } catch (e) { fin(e.message); }

@@ -90,7 +90,12 @@ function usuarioPara(nombre, L) {
 export function oficina() {
   const o = base()?.oficina ?? {}, salas = {};
   for (const s of SALAS) { const x = o.salas?.[s.id]; salas[s.id] = { nombre: x?.nombre || s.nombre, estado: x?.estado || ESTADOS[s.estado].texto }; }
-  return { nombre: o.nombre || 'Mi oficina', salas };
+  return { nombre: o.nombre || 'Mi oficina', salas, uso: { pausa: o.uso?.pausa === true, tope: Number.isInteger(o.uso?.tope) ? o.uso.tope : 0 } };
+}
+// el uso de los agentes, para toda la oficina: apagarlos (los mensajes esperan) y cuántos mensajes recibe cada uno al día (0: sin tope). Lo maneja quien lidera.
+export function ponUso({ pausa, tope }) {
+  if ((pausa != null && typeof pausa !== 'boolean') || (tope != null && !(Number.isInteger(tope) && tope >= 0 && tope <= 200))) return { error: 'El tope va de 1 a 200 mensajes al día (0: sin tope).' };
+  return cambia((b) => { b.oficina = { ...b.oficina, uso: { ...b.oficina?.uso, ...(pausa != null ? { pausa } : {}), ...(tope != null ? { tope } : {}) } }; });
 }
 export function ponNombre(nombre) { const n = limpio(nombre); if (!n || n.length > TOPE.oficina) return { error: `El nombre va de 1 a ${TOPE.oficina} caracteres.` }; return cambia((b) => { b.oficina = { ...b.oficina, nombre: n }; }); }
 export function ponSala(id, nombre, estado) {
