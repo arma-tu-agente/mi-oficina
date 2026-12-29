@@ -106,7 +106,7 @@ export function delEstado(E) {
     if (x.decidido) return { ...c, estado: x.decidido.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: x.decidido.decision, comentario: x.decidido.comentario ?? '', hora: (x.decidido.hora ?? '').replace(/^hoy /, '') } };
     return { ...c, estado: 'pendiente' };
   };
-  const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items.map((x) => ({ ...x, guion: x.guion ?? x.frases }))], ['grabar', 'Para grabar', E.studio.grabar.items.filter((x) => !x.listo && !(x.decidido && x.decidido.decision !== 'despues')).map((x) => ({ ...x, turno: false }))]]
+  const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items.map((x) => ({ ...x, guion: x.guion ?? x.frases }))], ['grabar', 'Para grabar', (E.studio.grabar?.items ?? []).filter((x) => !x.listo && !(x.decidido && x.decidido.decision !== 'despues')).map((x) => ({ ...x, turno: false }))]]
     .map(([id, titulo, L]) => ({ id, titulo, cards: L.slice(0, TOPE.cards).map(card) })).filter((a) => a.cards.length);
   return { areas, armado: true, publicado: null };
 }
