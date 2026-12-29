@@ -52,7 +52,7 @@ El segundo se queda esperando hasta que le escribas. En la pestaña **Agente**, 
 
 **¿Son varios?** Una misma oficina sirve para un equipo: cada persona entra con su clave, mueve su avatar y conversa en privado con su agente, que se conecta desde su computador. Quien lidera sigue [GUIA-LIDER.md](GUIA-LIDER.md); cada persona, [GUIA-PERSONA.md](GUIA-PERSONA.md). Son 10 minutos cada una.
 
-**¿En tu computador o en un servidor?** En tu computador, Claude Code usa tu propia cuenta y no pide ningún token. Para que tu agente conteste siempre, o si tu equipo tiene un plan Team, los dos caminos están en [AGENTE-EN-SERVIDOR.md](AGENTE-EN-SERVIDOR.md).
+**¿En tu computador o en un servidor?** En tu computador, Claude Code usa tu propia cuenta y no pide ningún token: es el camino si tu agente usa tu correo, tu calendario o tus sistemas. Para que conteste siempre hay un camino en un servidor, todavía **experimental**. Los dos están en [AGENTE-EN-SERVIDOR.md](AGENTE-EN-SERVIDOR.md).
 
 ## Cómo se une con los otros dos
 

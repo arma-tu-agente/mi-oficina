@@ -1,6 +1,8 @@
 # Conectar a tu agente · en tu computador o en un servidor
 
-Hay dos caminos. Parte por el A: no pide ningún token y tu agente puede hacer todo lo que ya hace en tu computador.
+> **El camino B es experimental: no probado en Railway ni en Linux. Solo con datos de ejemplo hasta correr `agente-permisos` dentro del contenedor** ([cómo](#5--antes-de-meter-datos-reales)).
+
+Hay dos caminos. **Parte por el A.** No pide ningún token y tu agente puede hacer todo lo que ya hace en tu computador. **Si necesitas correo, calendario, Drive o los sistemas de tu empresa, tu camino es el A:** en el B el agente no los tiene.
 
 | | A · En tu computador | B · En un servidor |
 |---|---|---|
@@ -30,7 +32,7 @@ Si cierras Claude Code o el computador se duerme, tus mensajes esperan en el cha
 
 Es un servicio aparte de la oficina, **uno por persona**. Tiene su propio disco y su propio token.
 
-**Ojo antes de partir:** no se ha probado todavía en Railway ni con Docker. Está probado en un Mac (al final dice qué). Parte con una sola persona y sin datos delicados.
+**Ojo antes de partir:** está probado en un Mac, no en un servidor (al final dice qué). Parte con una sola persona y con datos de ejemplo.
 
 ### 1 · Saca tu token (tú, en tu computador)
 
@@ -54,7 +56,11 @@ Desde la carpeta de la oficina:
 node agente-servidor/empaca.mjs ../mi-agente ../mi-agente-servidor
 ```
 
-Copia tu agente sin git, sin lo que git ignora, sin credenciales y sin los ajustes de Claude Code. Si encuentra algo que parece una llave, dice en qué archivo y no arma nada. Después abre `../mi-agente-servidor/carpeta` y mira: **todo lo que está ahí sube**.
+Copia tu agente sin git, sin lo que git ignora, sin credenciales y sin la carpeta `.claude`. Después abre `../mi-agente-servidor/carpeta` y mira: **todo lo que está ahí sube**.
+
+- **Si reconoce una llave**, dice en qué archivo y línea, y no arma nada. Reconoce las formas más comunes, no todas.
+- **Lo que no pudo leer por dentro** (planillas, documentos, archivos de más de 20 MB) sale en una lista. Ábrelos tú.
+- **Si tus guías nombran un skill o un subagente**, te avisa, porque viven en `.claude` y no suben. Agrega `--copia-tareas` al final y los lleva como texto a `Docs/tareas`, sin permisos, hooks ni programas.
 
 ### 3 · Crea el servicio (tú)
 
@@ -80,9 +86,19 @@ Copia tu agente sin git, sin lo que git ignora, sin credenciales y sin los ajust
 3. Ponlo en la variable `OFICINA_CODIGO` y vuelve a publicar. En los registros sale «Escuchando en la oficina».
 4. Borra `OFICINA_CODIGO` y escríbele a tu agente.
 
+### 5 · Antes de meter datos reales
+
+Hay que comprobar, **dentro del contenedor**, que Claude Code de verdad respeta los límites. La prueba usa un token inventado y un modelo de mentira: no gasta.
+
+```bash
+railway ssh -- su -s /bin/sh node -c "cd /app && PRUEBA_CLAUDE_REAL=1 node --test pruebas/agente-permisos.test.mjs"
+```
+
+Tiene que terminar con `pass 1` y `fail 0`. Si falla, o si dice `skipped 1`, detén el servicio y no metas nada tuyo. Este comando tampoco se ha probado en Railway: si no abre, cuéntaselo a tu agente antes de seguir.
+
 ### Lo de todos los días
 
-- **Darle una regla nueva:** escríbele `Nueva instrucción: …`. Queda en su `Agente.md`. El agente no puede cambiar ese archivo por su cuenta.
+- **Darle una regla nueva:** escríbele `Nueva instrucción: …`. Queda en su `Agente.md`. El agente no puede cambiar ese archivo por su cuenta. Si no cabe (el tope son 100 KB) o trae una clave, te dice que no la anotó.
 - **Cambiar su carpeta completa:** la copia del paso 2 se usa solo la primera vez. Después manda la del servidor, y lo que cambies en tu computador no llega solo.
 - **Un `CLAUDE.md` o tus skills no se cargan solos.** Lo importante va en `Agente.md`.
 - **Cada día parte una conversación nueva.** Lo que tenga que recordar, pídele que lo escriba en su carpeta.
@@ -116,7 +132,7 @@ La lista completa está en un solo archivo: [`agente-servidor/herramientas.json`
 
 Ese archivo solo puede achicar la lista. Si alguien le agrega otra herramienta, el servicio no parte.
 
-Ninguna llave de otro sistema viene en la imagen ni en la plantilla. Al partir, el servicio busca llaves que no espera, en sus variables y en su carpeta. Si encuentra una te avisa en el chat, sin mostrarla, y no deja que el agente la lea. Reconoce las formas más comunes, no todas.
+Ninguna llave de otro sistema viene en la imagen ni en la plantilla. El servicio busca llaves que no espera: en sus variables, al partir, y en la carpeta, antes de cada trabajo. Si encuentra una te avisa en el chat, sin mostrarla. El archivo sale de la carpeta y queda aparte en el disco, donde el agente no llega. Reconoce las formas más comunes, no todas.
 
 ## Si alguien entra: qué alcanza
 
@@ -126,12 +142,14 @@ Ninguna llave de otro sistema viene en la imagen ni en la plantilla. Al partir, 
 | **Cambiar** | Los archivos de esa carpeta, y sus instrucciones con `Nueva instrucción:` | Lo mismo, en todas las carpetas | Puede engañarlo para que te conteste mal o cambie un archivo de su carpeta. No sus instrucciones |
 | **Correr comandos** | No | En el contenedor de la oficina, sí. En el del agente, no | No |
 | **Ver el token de Claude** | No | No | No |
+| **Quitar la pausa y el tope de la oficina** | No, salvo que sea quien lidera | **Sí.** Siguen los topes del servicio, que no dependen de la oficina | No |
 | **Gastar tu cupo** | Sí, hasta tus topes | Sí, hasta los topes del servicio | Sí, hasta las vueltas y los minutos de ese mensaje |
 | **Qué lo frena** | El segundo paso y «Cortar su acceso» | Detener los servicios de los agentes en Railway, no desde la oficina | Leer con ojo lo que te conteste |
 
 **Lo que no se puede evitar:**
 
 - **Quien administra el proyecto en Railway puede llegar al token.** Sellarlo lo esconde en la pantalla, pero quien publica código nuevo en ese servicio puede leerlo.
+- **El agente y su servicio corren con el mismo usuario.** Lo único que separa al agente del token son los permisos de Claude Code: por eso el paso 5 no es opcional.
 - **El token vive en la memoria del servicio** mientras corre. Queda fuera de lo que el agente puede leer, de los registros, de los errores y del disco. Una falla de Claude Code o del sistema podría saltarse eso.
 - **Un enlace en una respuesta puede ser una trampa.** El agente no abre internet, pero tú sí: no toques un enlace raro que venga de un documento.
 - **Los archivos y las conversaciones quedan sin cifrar** en el disco del servicio y en sus respaldos.
@@ -173,7 +191,8 @@ Leído el 29-dic-2026. Las citas van en inglés, tal cual.
 
 ## Qué está probado
 
-- **Con un Claude de mentira** (`pruebas/agente-servidor.test.mjs`): escuchar, contestar, retomar tras una caída, rechazar a otra persona, topes, apagado, token vencido, aviso de llaves y las dos primeras columnas de la tabla.
+- **Con un Claude de mentira** (`pruebas/agente-servidor.test.mjs`): escuchar, contestar, retomar tras una caída, rechazar a otra persona, topes, apagado, token vencido, aviso de llaves, las dos primeras columnas de la tabla y cada hallazgo de la revisión de seguridad.
+- **Una revisión de seguridad aparte** (29-dic-2026) no logró sacar el token, salir de la carpeta ni usar otra herramienta. Encontró 4 problemas medios y 4 bajos, ya arreglados. Los arreglos no han pasado por una segunda revisión.
 - **Con Claude Code 2.1.358 de verdad y un modelo de mentira** (`pruebas/agente-permisos.test.mjs`): la tercera columna. El «modelo» pidió comandos, internet, la credencial, un atajo hacia afuera y cambiar sus instrucciones; Claude Code le negó todo. Se corrió en un Mac, no en Linux.
 - **Sin probar:** un token real, la imagen de Docker, Railway, y cuánta memoria y cupo gasta. Anthropic pide 4 GB de RAM para Claude Code: revisa que tu plan los dé.
 

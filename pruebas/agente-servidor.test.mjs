@@ -1,25 +1,25 @@
 // El agente en un servidor (agente-servidor/): una oficina de verdad, personas inventadas y un Claude de mentira. No usa cuentas ni tokens reales.
 import { test, describe, before, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { spawn, execFileSync } from 'node:child_process';
-import { oficinaDeEquipo, suma, corre, atado, dormir, RAIZ } from './ayuda.mjs';
-import { configura, herramientas, argumentos, ambienteClaude, ambienteOficina, esDeSuPersona, tapa, parte, PERMITIDAS } from '../agente-servidor/servicio.mjs'; import { enCarpeta, enVariables, pareceLlave } from '../agente-servidor/llaves.mjs';
+import { oficinaDeEquipo, suma, agente, corre, atado, dormir, RAIZ } from './ayuda.mjs';
+import { configura, herramientas, argumentos, ambienteClaude, ambienteOficina, esDeSuPersona, tapa, parte, PERMITIDAS } from '../agente-servidor/servicio.mjs'; import { enCarpeta, enVariables, pareceLlave, mira, sinLlaves } from '../agente-servidor/llaves.mjs';
 const TOKEN = `sk-ant-${'oat01'}-${'inventado'.repeat(4)}`, hasta = async (f, que, plazo = 20000) => { for (const t = Date.now(); ;) { const v = await f(); if (v) return v; if (Date.now() - t > plazo) throw new Error(`no pasó: ${que}`); await dormir(80); } };
 let nro = 0; const uuid = () => crypto.randomUUID();
 
 describe('el agente en un servidor', { timeout: 240000 }, () => {
-  let o, ana, beto; const S = [];
-  before(async () => { o = await oficinaDeEquipo(); ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333'); });
+  let o, ana, beto, carla; const S = [];
+  before(async () => { o = await oficinaDeEquipo(); ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333'); carla = await suma(o, 'Carla Ficticia', 'clave-de-farol-azul'); });
   after(async () => { for (const s of S) await s.para(); await o?.borra(); });
   // prende el servicio de una persona, en su propia carpeta
   async function servicio(nav, mas = {}, { datos = path.join(o.tmp, `agente-${++nro}`), codigo = true, semilla = null } = {}) {
     const cod = codigo ? (await nav.post('/api/agentes/codigo', {})).json.codigo : '', id = mas.AGENTE_ID ?? 'mi-agente';
-    const env = { PATH: process.env.PATH, HOME: o.tmp, NODE_NO_WARNINGS: '1', AGENTE_DATOS: datos, AGENTE_PERSONA: nav.usuario ?? 'marta', AGENTE_ID: id, OFICINA_URL: o.base, OFICINA_CODIGO: cod, CLAUDE_CODE_OAUTH_TOKEN: TOKEN, AGENTE_PRUEBA_CLAUDE: path.join(RAIZ, 'pruebas/claude-de-mentira.mjs'), AGENTE_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '50', ...(semilla ? { AGENTE_PRUEBA_SEMILLA: semilla } : {}), ...mas };
+    const env = { PATH: process.env.PATH, HOME: o.tmp, NODE_NO_WARNINGS: '1', AGENTE_DATOS: datos, AGENTE_PERSONA: nav.usuario ?? 'marta', AGENTE_ID: id, OFICINA_URL: o.base, OFICINA_CODIGO: cod, CLAUDE_CODE_OAUTH_TOKEN: TOKEN, AGENTE_ES_UNA_PRUEBA: 'si', AGENTE_PRUEBA_CLAUDE: path.join(RAIZ, 'pruebas/claude-de-mentira.mjs'), AGENTE_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '50', ...(semilla ? { AGENTE_PRUEBA_SEMILLA: semilla } : {}), ...mas };
     const s = { datos, id, reg: '', nav, carpeta: path.join(datos, 'carpeta') }, h = atado(spawn('node', ['agente-servidor/servicio.mjs'], { cwd: RAIZ, env })); h.stdout.on('data', (d) => { s.reg += d; }); h.stderr.on('data', (d) => { s.reg += d; });
     s.para = async (senal = 'SIGTERM') => { if (h.exitCode == null && h.signalCode == null) { const f = new Promise((ok) => h.once('exit', ok)); h.kill(senal); await f; } }; s.hijo = h;
     s.dice = async (texto) => { const r = await nav.post('/api/mensajes', { id: uuid(), texto, con: id }); assert.equal(r.status, 200, r.texto); return r; };
     s.chat = async () => (await nav.get(`/api/mensajes?con=${id}&desde=0`)).json.mensajes; s.contesta = (x) => hasta(async () => (await s.chat()).find((m) => m.de === 'agente' && x.test(m.texto)), `que conteste ${x}`).catch((e) => { throw new Error(`${e.message}: ${s.reg}`); });
     s.llamadas = () => { try { return fs.readFileSync(path.join(datos, 'claude/llamadas.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } }; S.push(s); return s;
   }
-  const lista = (s) => hasta(() => /Escuchando en la oficina/.test(s.reg), `que escuche: ${s.reg}`);
+  const lista = (s) => hasta(() => /Escuchando en la oficina/.test(s.reg), `que escuche`).catch((e) => { throw new Error(`${e.message}: ${s.reg}`); });
 
   test('escucha, contesta y vuelve a escuchar; sigue la misma conversación; vuelve solo después de una caída en seco', async () => {
     const s = await servicio(ana); await lista(s); await s.dice('Hola'); await s.contesta(/^Hecho 1$/); await s.dice('¿Y ahora?'); await s.contesta(/^Hecho 2$/);
@@ -53,7 +53,7 @@ describe('el agente en un servidor', { timeout: 240000 }, () => {
 
   test('una respuesta que la oficina no muestra queda en la carpeta y se avisa; una nueva instrucción la escribe el servicio', async () => {
     const s = await servicio(beto); await lista(s); await s.dice('CON CORREO'); await s.contesta(/Quedó en Respuestas\//); assert.equal(fs.readdirSync(path.join(s.carpeta, 'Respuestas')).length, 1);
-    await s.dice('Nueva instrucción: responde siempre en verso'); await s.contesta(/Anotado en mis instrucciones/); await s.dice('hola'); await s.contesta(/^Hecho 2$/); const a = s.llamadas()[1].args; assert.match(a[a.indexOf('--append-system-prompt') + 1], /responde siempre en verso/); await s.para();
+    await s.dice('Nueva instrucción: responde siempre en verso'); await s.contesta(/Anotado en mis instrucciones/); await s.dice('hola'); await s.contesta(/^Hecho 2$/); const a = s.llamadas()[1].args; assert.match(fs.readFileSync(a[a.indexOf('--append-system-prompt-file') + 1], 'utf8'), /responde siempre en verso/); await s.para();
   });
 
   test('quien lidera apaga a todos los agentes y les pone tope desde la página; nadie más puede', async () => {
@@ -65,17 +65,74 @@ describe('el agente en un servidor', { timeout: 240000 }, () => {
     await o.marta.post('/api/equipo/uso', { tope: 3 }); await s.dice('tercero'); await s.contesta(/^Hecho 3$/); await s.dice('cuarto'); await dormir(700); assert.equal(s.llamadas().length, 3); await o.marta.post('/api/equipo/uso', { tope: 0 }); await s.contesta(/^Hecho 4$/); await s.para();
   });
 
-  test('llaves de otros sistemas: avisa al partir sin mostrar el valor, no se las pasa a Claude y le esconde los archivos', async () => {
+  test('llaves de otros sistemas: avisa al partir sin mostrar el valor, no se las pasa a Claude y saca los archivos de su carpeta', async () => {
     const sem = path.join(o.tmp, 'semilla'); fs.mkdirSync(sem); fs.writeFileSync(path.join(sem, 'Agente.md'), 'Soy de prueba'); fs.writeFileSync(path.join(sem, '.env'), 'X=1'); fs.writeFileSync(path.join(sem, 'notas.md'), `la clave es gh${'p_'}${'a1B2'.repeat(9)}`);
-    const s = await servicio(beto, { AGENTE_ID: 'llavero', CORREO_API_KEY: 'valor-secreto-9' }, { semilla: sem }); await lista(s); await s.contesta(/encontré llaves.*CORREO_API_KEY.*\.env, notas\.md/s); assert.match(s.reg, /AVISO.*CORREO_API_KEY/); assert.ok(!/valor-secreto-9|a1B2/.test(s.reg));
-    await s.dice('hola'); await s.contesta(/^Hecho 1$/); const l = s.llamadas()[0]; assert.equal(l.env.CORREO_API_KEY, undefined); assert.ok(l.args.some((x) => /^Read\(\/\/.*\/carpeta\/\.env\)$/.test(x)) && l.args.some((x) => /^Read\(.*notas\.md\)$/.test(x))); await s.para();
+    const s = await servicio(beto, { AGENTE_ID: 'llavero', CORREO_API_KEY: 'valor-secreto-9' }, { semilla: sem }); await lista(s); await s.contesta(/llaves que no uso: CORREO_API_KEY/); await s.contesta(/Saqué de mi carpeta estos 2 archivos.*\.env, notas\.md/); assert.match(s.reg, /AVISO.*CORREO_API_KEY/); assert.ok(!/valor-secreto-9|a1B2/.test(s.reg));
+    await s.dice('hola'); await s.contesta(/^Hecho 1$/); const l = s.llamadas()[0]; assert.equal(l.env.CORREO_API_KEY, undefined); assert.deepEqual(fs.readdirSync(s.carpeta), ['Agente.md']); assert.equal(fs.readdirSync(path.join(s.datos, 'privado/apartados')).length, 2, 'no se borran: quedan aparte'); await s.para();
   });
 
   test('empacar: copia la carpeta sin git, credenciales ni ajustes, y se niega si hay una llave', async () => {
     const d = path.join(o.tmp, 'agente-de-ana'), a = path.join(o.tmp, 'para-subir'); for (const x of ['.git', '.oficina', '.claude', 'Docs']) fs.mkdirSync(path.join(d, x), { recursive: true }); for (const x of ['Agente.md', '.oficina/mi-agente.json', '.claude/settings.json', 'Docs/uno.md', 'privado.txt']) fs.writeFileSync(path.join(d, x), 'texto'); execFileSync('git', ['init', '-q', d]); fs.writeFileSync(path.join(d, '.gitignore'), 'privado.txt\n');
     fs.writeFileSync(path.join(d, 'Docs/mala.md'), `token = "abc123${'xyz9'.repeat(5)}"`); let r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 2); assert.match(r.error, /Docs\/mala\.md/); assert.ok(!/abc123/.test(r.error) && !fs.existsSync(a));
-    fs.writeFileSync(path.join(d, 'Docs/mala.md'), 'nada'); r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 0, r.error); assert.deepEqual(fs.readdirSync(a).sort(), ['Dockerfile', 'agente-servidor', 'carpeta', 'conexion.mjs', 'privilegios.mjs']); assert.deepEqual(fs.readdirSync(path.join(a, 'carpeta')).sort(), ['Agente.md', 'Docs']);
+    fs.writeFileSync(path.join(d, 'Docs/mala.md'), 'nada'); r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 0, r.error); assert.deepEqual(fs.readdirSync(a).sort(), ['Dockerfile', 'agente-servidor', 'carpeta', 'conexion.mjs', 'privilegios.mjs', 'pruebas']); assert.deepEqual(fs.readdirSync(path.join(a, 'carpeta')).sort(), ['Agente.md', 'Docs']);
     r = await corre(['-e', `import(${JSON.stringify(path.join(a, 'agente-servidor/servicio.mjs'))}).then((m)=>console.log(m.herramientas().usa.join()))`]); assert.equal(r.salida.trim(), PERMITIDAS.join(','));
+  });
+
+  // ---------- los hallazgos de la revisión de seguridad (29-dic-2026), uno por prueba
+  test('hallazgo 1 · reconoce las llaves comunes, también cortas y en español; dice qué no pudo revisar y no arma nada si no alcanzó', async () => {
+    const h = 'a1B2c3D4e5F6'.repeat(6), hx = '0a1b2c3d'.repeat(8), J = (...x) => x.join(''), L = [J('sk_', 'live_', h.slice(0, 24)), J('rk_', 'test_', h.slice(0, 24)), J('SG', '.', h.slice(0, 22), '.', h.slice(0, 43)), J('re', '_', h.slice(0, 8), '_', h.slice(0, 24)), J('glpat', '-', h.slice(0, 20)), J('npm', '_', h.slice(0, 36)), J('hf', '_', h.slice(0, 34)), J('gsk', '_', h.slice(0, 50)), J('GOCSPX', '-', h.slice(0, 28)), J('https://hooks.slack', '.com/services/T0000/B0000/', h.slice(0, 24)), J('123456789', ':', h.slice(0, 35)), J('APP_USR', '-1234567890-', h.slice(0, 30)), J('ntn', '_', h.slice(0, 46)), J('shpat', '_', hx.slice(0, 32)), J('dop', '_v1_', hx), J('sbp', '_', hx.slice(0, 40)), J('aws_secret_access_key = ', h.slice(0, 40)), J('AIza', h.slice(0, 35)), J('AKIA', 'ABCDEFGH23456789'), J('xoxb', '-', h.slice(0, 30)), J('ghp', '_', h.slice(0, 36)), J('postgres://ana:', 'secreta9@base/x'), 'clave: lobo77', 'Contraseña: Verano2026', '**Clave:** `Lobo-7788`', '| clave | lobo778 |', 'la clave del wifi es lobo778', 'password="abc12345"', 'token = 998877665544', 'pwd: h0la.mundo'];
+    for (const l of L) assert.ok(pareceLlave(`hola\n${l}\nchao`), l.slice(0, 14)); for (const l of ['Usa `CLAUDE_CODE_OAUTH_TOKEN` con tu token', 'clave: tu-clave-aqui-1', 'Una clave de 12 letras o más', 'La clave es responder rápido', 'Palabra clave: tortas de cumpleaños', 'token: <pega-el-tuyo-9>', 'clave: https://ejemplo.test/ayuda1', 'La llave está en `Docs/sistema/LEEME2.md`', 'contraseña: {tu contraseña 1}']) assert.ok(!pareceLlave(l), l);
+    const d = path.join(o.tmp, 'h1'), a = path.join(o.tmp, 'h1-sale'); fs.mkdirSync(d); const pon = (n, x) => fs.writeFileSync(path.join(d, n), x); pon('Agente.md', 'hola'); for (const n of ['.envrc', '.git-credentials', 'service_account.json', 'secrets.yml', 'servidor.ppk', 'casa.ovpn']) pon(n, 'x'); pon('dieciseis.txt', Buffer.from('\ufeffclave: lobo778', 'utf16le')); pon('sin-marca.txt', Buffer.from('mi password: lobo778 y más texto', 'utf16le'));
+    assert.equal(mira(d).llaves.length, 8); let r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 2); assert.match(r.error, /dieciseis\.txt, línea 1/); assert.ok(!/lobo778/.test(r.error)); for (const n of fs.readdirSync(d)) if (n !== 'Agente.md') fs.unlinkSync(path.join(d, n));
+    pon('planilla.xlsx', Buffer.from([80, 75, 3, 4, 0, 0, 0, 1, 2, 0, 9])); pon('pesado.csv', Buffer.alloc(21 * 1024 * 1024, 'a,')); r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 0, r.error); assert.match(r.salida, /No reconocí llaves\./); assert.match(r.salida, /No pude revisar por dentro 2 archivo\(s\).*pesado\.csv\n\s+planilla\.xlsx/s); assert.ok(!/No encontré llaves/.test(r.salida));
+    assert.equal(mira(d, { tope: 2 }).tope, true); fs.mkdirSync(path.join(d, 'm')); for (let i = 0; i < 20001; i++) fs.writeFileSync(path.join(d, 'm', `${i}`), ''); r = await corre(['agente-servidor/empaca.mjs', d, `${a}2`]); assert.equal(r.codigo, 2); assert.match(r.error, /20\.000/); assert.ok(!fs.existsSync(`${a}2`));
+  });
+
+  test('hallazgo 2 · un archivo con el nombre de una carpeta del servicio no lo tumba, ni al volver a partir', async () => {
+    const sem = path.join(o.tmp, 'h2'); fs.mkdirSync(sem); for (const n of ['Agente.md', 'Respuestas', 'Recibidos']) fs.writeFileSync(path.join(sem, n), 'texto'); const s = await servicio(carla, { AGENTE_ID: 'tropiezo' }, { semilla: sem }); await lista(s); await s.dice('CON CORREO'); await s.contesta(/Quedó en Respuestas\//); await s.dice('hola'); await s.contesta(/^Hecho 2$/); assert.equal(s.hijo.exitCode, null);
+    assert.ok(fs.readdirSync(s.carpeta).some((n) => /^Respuestas-[0-9a-f]{6}\.txt$/.test(n)), 'el archivo no se pierde');
+    // y si algo falla de verdad (no se puede escribir en la carpeta), sigue vivo y vuelve a intentar
+    fs.chmodSync(s.carpeta, 0o500); fs.chmodSync(path.join(s.carpeta, 'Respuestas'), 0o500); await s.dice('CON CORREO otra vez'); await hasta(() => /Tropecé/.test(s.reg), 'que tropiece'); assert.equal(s.hijo.exitCode, null); fs.chmodSync(path.join(s.carpeta, 'Respuestas'), 0o700); fs.chmodSync(s.carpeta, 0o700); await hasta(async () => (await s.chat()).filter((m) => /Quedó en Respuestas/.test(m.texto)).length === 2, 'que se recupere'); await s.para();
+  });
+
+  test('hallazgo 3 · con 150 archivos con llaves, ninguno queda al alcance de Claude; las líneas con llave de Agente.md tampoco le llegan', async () => {
+    const sem = path.join(o.tmp, 'h3'); fs.mkdirSync(path.join(sem, 'Docs'), { recursive: true }); for (let i = 0; i < 150; i++) fs.writeFileSync(path.join(sem, 'Docs', `n${i}.md`), `clave: lobo77${i}`); fs.writeFileSync(path.join(sem, 'Agente.md'), 'Soy de prueba\nclave: lobo77\nfin del guion');
+    const s = await servicio(carla, { AGENTE_ID: 'muchas' }, { semilla: sem }); await lista(s); await s.contesta(/estos 150 archivos/); await s.contesta(/En Agente\.md hay líneas|en Agente\.md hay líneas/); await s.dice('hola'); await s.contesta(/^Hecho 1$/); assert.deepEqual(fs.readdirSync(path.join(s.carpeta, 'Docs')), []); const a = s.llamadas()[0].args, g = fs.readFileSync(a[a.indexOf('--append-system-prompt-file') + 1], 'utf8'); assert.ok(/fin del guion/.test(g) && !/lobo77/.test(g)); assert.ok(a.some((x) => /^Read\(.*Agente\.md\)$/.test(x)));
+    // una que aparece después, también sale antes del siguiente trabajo
+    fs.writeFileSync(path.join(s.carpeta, 'nueva.md'), 'password: lobo778'); await s.dice('otra'); await s.contesta(/^Hecho 2$/); assert.ok(!fs.existsSync(path.join(s.carpeta, 'nueva.md'))); await s.para(); assert.equal(sinLlaves(`a\n-----BEGIN ${'PRIVATE'} KEY-----\nabc\n-----END PRIVATE KEY-----\nb`).texto, 'a\nb');
+  });
+
+  test('hallazgos 4 y 6 · una regla que no cabe no se anota y lo dice; unas instrucciones largas llegan igual', async () => {
+    const sem = path.join(o.tmp, 'h4'); fs.mkdirSync(sem); fs.writeFileSync(path.join(sem, 'Agente.md'), `${'año nuevo, ñandú\n'.repeat(4800)}`); const largo = fs.statSync(path.join(sem, 'Agente.md')).size; assert.ok(largo > 90000 && largo < 100000); const s = await servicio(carla, { AGENTE_ID: 'lleno' }, { semilla: sem }); await lista(s);
+    await s.dice('Nueva instrucción: NUNCA borres archivos'); await s.contesta(/Anotado/); await s.dice('hola'); await s.contesta(/^Hecho 1$/); const g = () => { const a = s.llamadas().at(-1).args; return fs.readFileSync(a[a.indexOf('--append-system-prompt-file') + 1], 'utf8'); }; assert.match(g(), /NUNCA borres archivos/); assert.ok(s.llamadas()[0].args.every((x) => Buffer.byteLength(x) < 4096), 'ningún argumento largo');
+    await s.dice(`Nueva instrucción: ${'x y '.repeat(400)}`); fs.appendFileSync(path.join(s.carpeta, 'Agente.md'), 'relleno\n'.repeat(900)); await s.dice('Nueva instrucción: OTRA regla que no cabe'); await s.contesta(/NO la anoté/); assert.ok(!/OTRA regla/.test(fs.readFileSync(path.join(s.carpeta, 'Agente.md'), 'utf8'))); await s.dice('Nueva instrucción: la clave es lobo778'); await s.contesta(/parece traer una clave/); await s.para();
+    fs.appendFileSync(path.join(s.carpeta, 'Agente.md'), 'relleno\n'.repeat(4000)); const s2 = await servicio(carla, { AGENTE_ID: 'lleno' }, { datos: s.datos, codigo: false }); await lista(s2); await s2.contesta(/pasan de 100 KB/); await s2.para();
+  });
+
+  test('hallazgo 5 · con 320 mensajes en espera, cada uno se entrega una sola vez', async () => {
+    const id = 'atrasado', cod = (await ana.post('/api/agentes/codigo', {})).json.codigo, cred = path.join(o.tmp, 'h5', 'c.json'), env = { OFICINA_CREDENCIAL: cred, OFICINA_PRUEBA_PASO_MS: '20', OFICINA_PRUEBA_JUNTA_MS: '20' }; let r = await corre(['conexion.mjs', 'conectar', id, 'Atrasado', '--oficina', o.base, '--codigo', cod], { env }); assert.equal(r.codigo, 0, r.error);
+    const f = path.join(o.datos, 'personas', ana.usuario, 'mensajes.jsonl'); fs.appendFileSync(f, Array.from({ length: 320 }, (_, i) => `${JSON.stringify({ id: uuid(), cuando: '2026-12-29T10:00:00-03:00', de: 'dueno', firma: 'Ana Inventada', texto: `mensaje ${i}`, con: id })}\n`).join(''));
+    const veo = (x) => [...x.matchAll(/"texto":"(mensaje \d+)"/g)].map((m) => m[1]); r = await corre(['conexion.mjs', 'esperar'], { env }); const uno = veo(r.salida); assert.equal(uno.length, 320); await ana.post('/api/mensajes', { id: uuid(), texto: 'mensaje 999', con: id }); r = await corre(['conexion.mjs', 'esperar'], { env }); assert.deepEqual(veo(r.salida), ['mensaje 999']);
+  });
+
+  test('hallazgo 7 · las variables de prueba no sirven en un servidor', () => {
+    const b = { CLAUDE_CODE_OAUTH_TOKEN: TOKEN, AGENTE_PERSONA: 'ana', AGENTE_PRUEBA_CLAUDE: '/malo' }; assert.match(configura(b).error, /AGENTE_PRUEBA_CLAUDE/); assert.equal(configura({ ...b, AGENTE_ES_UNA_PRUEBA: 'si' }).error, undefined); assert.match(configura({ ...b, AGENTE_ES_UNA_PRUEBA: 'si', RAILWAY_PROJECT_ID: 'x' }).error, /solo para las pruebas/); assert.match(configura({ ...b, AGENTE_PRUEBA_CLAUDE: undefined, OFICINA_PRUEBA_PASO_MS: '1' }).error, /OFICINA_PRUEBA/);
+  });
+
+  test('hallazgo 8 · el tope del día de la oficina no se reinicia cuando el chat se archiva', async () => {
+    const p = await oficinaDeEquipo({ mas: { OFICINA_PRUEBA_TOPE_CHAT: '12000' } }); try {
+      const luz = await suma(p, 'Luz Inventada', 'clave-de-pincel-22'), g = await agente(p, luz, 'mio', 'Ayudante'), manda = async (t) => (await luz.post('/api/mensajes', { id: uuid(), texto: t, con: 'mio' })).json.mensaje.id; await p.marta.post('/api/equipo/uso', { tope: 3 });
+      for (let i = 0; i < 3; i++) await g.post('/api/agente/visto', { ids: [await manda(`uno ${i}`)] }); assert.equal((await g.get('/api/agente/yo')).json.uso.quedan, 0);
+      for (let i = 0; i < 12; i++) await g.post('/api/agente/responder', { id: uuid(), texto: 'relleno '.repeat(220) }); await manda('cuarto'); assert.ok(!(await luz.get('/api/mensajes?con=mio&desde=0')).json.mensajes.some((m) => m.texto === 'uno 0'), 'el chat se archivó'); assert.equal((await g.get('/api/agente/yo')).json.uso.quedan, 0); assert.deepEqual((await g.get('/api/agente/esperar?espera=0')).json.mensajes, []);
+    } finally { await p.borra(); }
+  });
+
+  test('empacar: avisa lo que Agente.md nombra y no sube, y lo lleva como texto si se le pide', async () => {
+    const d = path.join(o.tmp, 'con-tareas'), a = path.join(o.tmp, 'con-tareas-sale'); for (const x of ['.claude/skills/pedidos', '.claude/agents', '.claude/hooks', 'Docs']) fs.mkdirSync(path.join(d, x), { recursive: true }); const pon = (n, x) => fs.writeFileSync(path.join(d, n), x); const guia = '| Pedidos | `.claude/skills/pedidos/SKILL.md` |\n- `revisor` revisa\n- `privado/lista.md`'; pon('Agente.md', guia); fs.mkdirSync(path.join(d, 'privado')); pon('privado/lista.md', 'x'); pon('.gitignore', 'privado/\n'); execFileSync('git', ['init', '-q', d]);
+    pon('.claude/skills/pedidos/SKILL.md', '---\nname: pedidos\ndescription: Responder pedidos\nallowed-tools: Bash(*)\nhooks:\n  Stop: algo\n---\nPaso uno'); pon('.claude/skills/pedidos/corre.sh', 'echo'); pon('.claude/agents/revisor.md', '---\nname: revisor\ntools: Bash\n---\nReviso'); pon('.claude/settings.json', '{}'); pon('.claude/hooks/h.md', 'x');
+    let r = await corre(['agente-servidor/empaca.mjs', d, a]); assert.equal(r.codigo, 0, r.error); assert.match(r.salida, /Agente\.md nombra «pedidos».*Agente\.md nombra «revisor».*Agente\.md nombra «privado\/lista\.md»/s); assert.match(r.salida, /--copia-tareas/); assert.ok(!fs.existsSync(path.join(a, 'carpeta/Docs/tareas')));
+    r = await corre(['agente-servidor/empaca.mjs', d, `${a}2`, '--copia-tareas']); assert.equal(r.codigo, 0, r.error); const c = path.join(`${a}2`, 'carpeta'); assert.deepEqual(fs.readdirSync(path.join(c, 'Docs/tareas'), { recursive: true }).sort(), ['agents', 'agents/revisor.md', 'pedidos', 'pedidos/SKILL.md']); assert.equal(fs.readFileSync(path.join(c, 'Docs/tareas/pedidos/SKILL.md'), 'utf8'), 'Para qué sirve: Responder pedidos\n\nPaso uno'); assert.match(fs.readFileSync(path.join(c, 'Agente.md'), 'utf8'), /`Docs\/tareas\/pedidos\/SKILL\.md`.*`revisor`: lee `Docs\/tareas\/agents\/revisor\.md`/s); assert.equal(fs.readFileSync(path.join(d, 'Agente.md'), 'utf8'), guia, 'la del computador no cambia'); assert.ok(/privado\/lista/.test(r.salida) && !/nombra «pedidos»/.test(r.salida));
+    pon('.claude/agents/revisor.md', 'clave: lobo778'); r = await corre(['agente-servidor/empaca.mjs', d, `${a}3`, '--copia-tareas']); assert.equal(r.codigo, 2); assert.match(r.error, /agents\/revisor\.md/);
   });
 
   // ---------- la tabla de la guía: qué alcanza alguien en cada caso

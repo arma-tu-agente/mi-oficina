@@ -14,7 +14,7 @@ import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
 import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import * as ES from './estados.mjs'; import { MAX_MOTIVO } from './enlinea.mjs'; import * as LL from './llamada-equipo.mjs'; import * as X from './espacio.mjs';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
-const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json'), adjDe = (pid) => path.join(E.carpetaDe(pid), 'adjuntos');
+const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json'), adjDe = (pid) => path.join(E.carpetaDe(pid), 'adjuntos'), usoDe = (pid) => path.join(E.carpetaDe(pid), 'uso.json');
 const LOCALES = new Set([`http://127.0.0.1:${PUERTO}`, `http://localhost:${PUERTO}`]);
 const LIBRES = new Set(['/candado.css', '/candado.js', '/unirse.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
 const HTML = 'text/html; charset=utf-8';
@@ -168,7 +168,9 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     const archivo = chatDe(pid), dir = adjDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card, adjuntos, directo, yaVista }) => ({ id, cuando, texto, ...(directo ? { directo } : {}), ...(yaVista ? { yaVista } : {}), ...(card ? { card } : {}), ...(adjuntos ? { adjuntos } : {}) }));
     // un audio espera su transcripción hasta 90 segundos desde que se mandó; si no alcanza, el mensaje sale igual y lo dice
     // apagados por quien lidera, o con el tope del día usado: no se entrega nada y los mensajes esperan en el chat
-    const cupo = () => { const { pausa, tope } = E.oficina().uso; if (pausa) return 0; if (!tope) return Infinity; const dia = sello().slice(0, 10); return Math.max(0, tope - lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && String(m.visto ?? '').startsWith(dia)).length); };
+    // cuántos ha recibido hoy va en su propia cuenta (uso.json), no en el chat: así archivar mensajes no la reinicia
+    const cuenta = () => { const dia = sello().slice(0, 10); try { const o = JSON.parse(fs.readFileSync(usoDe(pid), 'utf8')); if (o.dia === dia && o.n && typeof o.n === 'object') return o; } catch {} return { dia, n: {} }; };
+    const cupo = () => { const { pausa, tope } = E.oficina().uso; if (pausa) return 0; if (!tope) return Infinity; return Math.max(0, tope - (Number(cuenta().n[aid]) || 0)); };
     const maduros = () => { const n = cupo(), x = n ? sinVer().slice(0, n) : []; return x.length && !(!x.some((m) => m.directo) && AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
     // espera hasta «seg» segundos a que «listo» devuelva algo. Si la credencial deja de servir en el camino, corta.
     async function aguanta(seg, listo) {
@@ -191,6 +193,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (ruta === '/api/agente/visto' && metodo === 'POST') {
       const d = await recibe(['ids'], 16384); if (!d) return; if (!Array.isArray(d.ids) || d.ids.length > 300 || !d.ids.every(esId)) return no(400, 'Datos no válidos');
       const pend = new Set(sinVer().map((m) => m.id)); let n = 0; for (const id of new Set(d.ids)) if (pend.has(id)) { agrega({ id, visto: sello() }, archivo); n++; }   // solo los de su propia conversación
+      if (n) { const o = cuenta(), f = usoDe(pid); o.n[aid] = (Number(o.n[aid]) || 0) + n; fs.writeFileSync(`${f}.${process.pid}.tmp`, JSON.stringify(o), { mode: 0o600 }); fs.renameSync(`${f}.${process.pid}.tmp`, f); }
       if (n) V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, vistos: n });
     }
     if (ruta === '/api/agente/responder' && metodo === 'POST') {
