@@ -12,7 +12,7 @@ const lee = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return n
 const txt = (s) => (typeof s === 'string' ? limpia(s) : ''), mayus = (s) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), dd = (n) => String(n).padStart(2, '0');
 const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const raiz = () => { try { return fs.realpathSync(TRABAJOS); } catch { return null; } };
-// una carpeta nombrada en el calendario o el tablero (datos del Mac, no del navegador): tiene que existir y quedar dentro de trabajos
+// una carpeta nombrada en el calendario o el tablero (datos del computador, no del navegador): tiene que existir y quedar dentro de trabajos
 function carpeta(rel) {
   const R = raiz(); if (!R || typeof rel !== 'string') return null; const partes = rel.split('/').filter(Boolean); if (!partes.length || partes.some((p) => !/^[\w.-]+$/.test(p) || /^\.+$/.test(p))) return null;
   try { let f = fs.realpathSync(path.join(R, ...partes)); if (fs.statSync(f).isFile()) f = path.dirname(f); return f.startsWith(R + path.sep) && fs.statSync(f).isDirectory() ? f : null; } catch { return null; }
@@ -20,10 +20,12 @@ function carpeta(rel) {
 const corta = (dir) => path.relative(raiz() ?? TRABAJOS, dir);
 
 // ---------- las fichas: una por carpeta de pieza. Se leen de nuevo cada 20 segundos.
+// una carpeta que todavía no tiene ficha.json, pero sí «voz-para-grabar.md», también es una pieza: el título es el del archivo y el gancho, su primera frase
+function sinFicha(dir) { if (fs.existsSync(path.join(dir, 'ficha.json'))) return null; const g = paraGrabar(dir), t = g && lee(path.join(dir, 'voz-para-grabar.md')).match(/^#\s+(.+)$/m)?.[1].split('·')[0].trim(); return t ? { titulo: t, gancho: g.frases[0], graba_dueno: /solo tu voz|solo voz/i.test(g.consejos.join(' ')) || !/a c[aá]mara/i.test(g.consejos.join(' ')) ? 'voz' : 'voz y a cámara' } : null; }
 let FICHAS = null, cuandoF = 0;
 function fichas() {
   if (FICHAS && Date.now() - cuandoF < 20000) return FICHAS; const L = [], R = raiz(); let ok = !!R;
-  try { for (const d of R ? fs.readdirSync(R, { withFileTypes: true }) : []) { if (!d.isDirectory()) continue; const j = json(path.join(R, d.name, 'ficha.json')); if (!j || typeof j !== 'object') continue; const serie = String(j.serie ?? '');
+  try { for (const d of R ? fs.readdirSync(R, { withFileTypes: true }) : []) { if (!d.isDirectory()) continue; const j = json(path.join(R, d.name, 'ficha.json')) ?? sinFicha(path.join(R, d.name)); if (!j || typeof j !== 'object') continue; const serie = String(j.serie ?? '');
     L.push({ dir: path.join(R, d.name), j, titulo: norm(j.titulo), gancho: norm(j.gancho), serie: norm(serie.split(/[·,]/)[0]), num: (serie.match(/(?:cap[ií]tulo|parte)\s+(\d+)/i) ?? [])[1] ?? '', fecha: (String(j.fecha ?? '').match(/^\d{4}-\d\d-\d\d/) ?? [''])[0], hora: /^\d\d:\d\d$/.test(j.hora ?? '') ? j.hora : '' }); } } catch { ok = false; }
   FICHAS = { ok, L }; cuandoF = Date.now(); return FICHAS;
 }
@@ -62,8 +64,27 @@ function medios(dir, j) {
   return { video, pesado: !liviano && !!video, portada: primero('portada.jpg', suelto(j?.portada_archivo, 'jpe?g|png'), 'portada-tele.jpg'), storyboards: (wa.length ? wa : [primero('storyboard.jpg', suelto(j?.storyboard, 'jpe?g|png'))]).filter(es).slice(0, 6) };
 }
 // La voz que se graba: si la carpeta trae «voz-para-grabar.md» (frases numeradas entre comillas y «Cómo grabarla»), manda ese; si no, la voz de cada escena de la ficha.
-const paraGrabar = (dir) => { const t = dir ? lee(path.join(dir, 'voz-para-grabar.md')) : null; if (!t || t.length > 20000) return null; const frases = [...t.matchAll(/^\s*\d+\.\s*«(.+)»\s*$/gm)].map((m) => txt(m[1])).filter(Boolean).slice(0, 40); if (!frases.length) return null;
-  const como = t.split(/^\*\*C[oó]mo grabarla\*\*\s*$/mi)[1] ?? ''; return { frases, consejos: [...como.matchAll(/^\s*-\s+(.+)$/gm)].map((m) => tuteo(txt(m[1]))).filter(Boolean).slice(0, 6) }; };
+// Marcas al inicio de la línea, después del número: «5. ✓ «…»» lo aprobado (va primero; lo demás es extra), «1. (ya) «…»» lo que ya grabó, «12. ✓ (cámara) «…»» lo que va a cámara.
+// Si no hay ninguna marca, se leen de «Cómo grabarla»: «Lo aprobado es 1, 5 a 10, 13 y 14», «La 1 ya la grabaste», «La 12 va a cámara».
+const NUMS = '((?:\\d+(?:\\s*,\\s*|\\s+y\\s+|\\s+al?\\s+)?)+)', numeros = (t, rx) => { const m = t.match(rx)?.[1]; if (!m) return []; const L = []; for (const x of m.matchAll(/(\d+)(?:\s+al?\s+(\d+))?/g)) for (let n = +x[1]; n <= Math.min(+(x[2] ?? x[1]), 200); n++) L.push(n); return L; };
+const RX = { ok: new RegExp(`lo aprobado[^.\\d]*?${NUMS}`, 'i'), ya: new RegExp(`\\blas? ${NUMS}\\s*ya las? grabaste`, 'i'), cam: new RegExp(`\\blas? ${NUMS}\\s*van? a c[aá]mara`, 'i') };
+// Con secciones «## Ganchos», «## Cuerpo», «## Variaciones» y «## Cierres», trae además las partes: cada gancho, variación o cierre es una; el cuerpo, una sola con todas sus frases.
+const SECCION = [[/^ganchos?\b/, 'Gancho', true], [/^cuerpo\b/, 'Cuerpo', false], [/^variacion(?:es)?\b/, 'Variación', true], [/^(?:cierres?|ctas?)\b/, 'Cierre', true]], COMO = /^(?:\*\*C[oó]mo grabarla\*\*|#{2,3}\s+C[oó]mo grabarla)\s*$/mi;
+function enPartes(t) {
+  const S = []; for (const l of t.split(COMO)[0].split('\n')) { const c = l.match(/^#{2,4}\s+(.+?)\s*$/), f = l.match(/^\s*(\d+)\.\s*([^«»]{0,30})«(.+)»\s*$/); if (c) { const [, tipo, sueltas] = SECCION.find(([rx]) => rx.test(norm(c[1]))) ?? [null, txt(c[1]).slice(0, 30) || 'Otra', false]; S.push({ tipo, sueltas, conocida: SECCION.some(([rx]) => rx.test(norm(c[1]))), F: [] }); } else if (f && txt(f[3])) { if (!S.length) S.push({ tipo: 'Inicio', sueltas: false, F: [] }); S.at(-1).F.push({ t: txt(f[3]), n: +f[1], ok: /✓|\bok\b/i.test(f[2]), ya: /\bya\b/i.test(f[2]), cam: /c[aá]mara/i.test(f[2]) }); } }
+  if (!S.some((s) => s.conocida && s.F.length)) return null; const T = S.flatMap((s) => s.F), como = t.split(COMO)[1] ?? ''; for (const k of ['ok', 'ya', 'cam']) if (!T.some((f) => f.ok || f.ya || f.cam)) { const N = new Set(numeros(como, RX[k])); for (const f of T) f[`_${k}`] = N.has(f.n); } for (const f of T) for (const k of ['ok', 'ya', 'cam']) f[k] ||= !!f[`_${k}`];
+  const frases = [], partes = [], aCamara = [], hay = T.some((f) => f.ok), de = (tipo) => S.filter((s) => s.tipo === tipo).reduce((n, s) => n + (s.sueltas ? s.F.length : s.F.length ? 1 : 0), 0), va = {};
+  for (const s of S) for (const F of s.sueltas ? s.F.map((x) => [x]) : s.F.length ? [s.F] : []) { if (frases.length + F.length > 40) break; const n = va[s.tipo] = (va[s.tipo] ?? 0) + 1, d = de(s.tipo); partes.push({ nombre: d > 1 ? `${s.tipo} ${n}` : s.tipo, tipo: s.tipo, n, de: d, desde: frases.length, hasta: frases.length + F.length, segundos: Math.max(1, Math.round(F.map((f) => f.t).join(' ').split(/\s+/).length / 2.65)), ...(hay ? { aprobada: F.every((f) => f.ok) } : {}), ...(F.every((f) => f.ya) ? { ya: true } : {}) }); for (const f of F) { frases.push(f.t); if (f.cam) aCamara.push(frases.length); } }
+  return { frases, partes, aCamara };
+}
+const paraGrabar = (dir) => { const t = dir ? lee(path.join(dir, 'voz-para-grabar.md')) : null; if (!t || t.length > 20000) return null; const P = enPartes(t), frases = P?.frases ?? [...t.matchAll(/^\s*\d+\.\s*«(.+)»\s*$/gm)].map((m) => txt(m[1])).filter(Boolean).slice(0, 40); if (!frases.length) return null;
+  const como = t.split(COMO)[1] ?? ''; return { frases, partes: P?.partes ?? null, aCamara: P?.aCamara ?? [], consejos: [...como.matchAll(/^\s*-\s+(.+)$/gm)].map((m) => tuteo(txt(m[1]))).filter(Boolean).slice(0, 6) }; };
+// lo que ya llegó grabado de esa pieza (llegaron.jsonl, con sus marcas): una parte está lista cuando llegaron todas sus frases, tal como están escritas hoy, y con sonido
+let LLEGO = { k: '', v: [] };
+function llegaron() { const f = path.join(SUBIDAS, 'llegaron.jsonl'); let s; try { s = fs.statSync(f); } catch { return []; } const k = `${s.size}:${s.mtimeMs}`; if (LLEGO.k !== k) LLEGO = { k, v: (lee(f) ?? '').split('\n').filter((l) => l.includes('"partes"')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x?.tarjeta && Array.isArray(x.partes) && !x.mudo) }; return LLEGO.v; }
+function yaGrabadas({ partes, frases, aCamara }, c) {   // en una pieza a cámara, la toma solo de voz no cuenta para las frases que van a cámara (o para ninguna, si no dice cuáles)
+  if (!partes) return null; const cara = /cara/i.test(c.etiqueta ?? ''), S = new Set(llegaron().filter((x) => x.tarjeta === c.id).flatMap((x) => x.partes.filter((p) => !p.descartada && !(cara && x.tipo === 'voz' && (!aCamara.length || aCamara.includes(p.n)))).map((p) => p.frase))); return partes.map((p) => (p.ya || frases.slice(p.desde, p.hasta).every((q) => S.has(q.slice(0, 300))) ? { ...p, ya: true } : p));
+}
 const frasesDe = (j, dir) => paraGrabar(dir)?.frases ?? (Array.isArray(j?.escenas) ? j.escenas : []).map((s) => txt(s?.voz) || txt(s?.voz_para_grabar)).filter(Boolean).slice(0, 40);
 // la nota de la ficha sobre qué graba él: se muestra solo si no nombra archivos (limpia() los saca y la frase queda coja)
 const notaDe = (j) => (/[\w-]+\.(md|txt|json|mp4|mov|m4a|mp3|wav|jpe?g|png)\b/i.test(String(j?.graba_dueno ?? '')) ? '' : mayus(tuteo(txt(j?.graba_dueno))));
@@ -110,7 +131,7 @@ export function conPiezas(e) {
       if (/audio/i.test(c.pregunta ?? '') && !c.decidido && !c.cerrado) { const p = persona(c.cuenta); if (p.frases.length) hoy.push({ id: c.id, etiqueta: 'Audio para un interesado', titulo: c.titulo, que: 'voz', frases: p.frases.length, primera: p.frases[0] }); } }
     for (const c of e.ideas?.items ?? []) { const o = { tipo: 'idea', id: c.id, vista: 'idea', etiqueta: c.etiqueta, titulo: c.titulo, lugar: c.id }; idx.set(c.id, o); items[c.id] = resumen(o); }
     const fuentes = new Map((json(RUTAS.grabar)?.guiones ?? []).map((x) => [huella('grabar', x.id), x]));
-    for (const c of e.studio?.grabar?.items ?? []) { const x = fuentes.get(c.id), dir = typeof x?.fuente === 'string' && x.fuente.includes('trabajos/') ? carpeta(x.fuente.split('trabajos/').at(-1)) : null, j = dir ? json(path.join(dir, 'ficha.json')) : null;
+    for (const c of e.studio?.grabar?.items ?? []) { const x = fuentes.get(c.id), dir = typeof x?.fuente === 'string' && x.fuente.includes('trabajos/') ? carpeta(x.fuente.split('trabajos/').at(-1)) : null, j = dir ? json(path.join(dir, 'ficha.json')) : null, P = dir ? paraGrabar(dir) : null; if (P) Object.assign(c, { frases: P.frases, partes: yaGrabadas(P, c), aCamara: P.aCamara, segundos: Math.max(1, Math.round(P.frases.join(' ').split(/\s+/).length / 2.65)), ...(P.consejos.length ? { consejos: P.consejos, consejo: '' } : {}) });   // si su carpeta trae «voz-para-grabar.md», manda ese: con sus partes
       const o = { tipo: 'grabar', id: c.id, vista: 'grabar', etiqueta: c.etiqueta, titulo: c.titulo, dir, j, m: dir ? medios(dir, j) : {}, frases: c.frases ?? [], graba: { voz: /voz/i.test(c.etiqueta), video: /cara/i.test(c.etiqueta) }, lugar: dir ? corta(dir) : c.id }; idx.set(c.id, o); items[c.id] = resumen(o); }
   } catch (x) { ok = false; console.error(new Date().toISOString(), 'piezas', x); }
   e.piezas = { ok, items, porSlot, hoy }; privado.set(e, idx); ULTIMO = idx; return e;
@@ -118,13 +139,14 @@ export function conPiezas(e) {
 const tarjetaDe = (e, id) => [...(e.tarjetasReel ?? []), ...(e.interesados?.items ?? []), ...(e.ideas?.items ?? []), ...(e.studio?.grabar?.items ?? [])].find((c) => c.id === id);
 
 // ---------- lo que se ve al abrir una tarjeta. Sin rutas, sin correos ni teléfonos (todo pasa por limpia).
+const frasesYPartes = (o, c) => { if (c?.partes || (o.tipo === 'grabar' && c?.frases)) return { frases: c.frases, partes: c.partes ?? null }; const p = o.dir && o.frases?.length ? paraGrabar(o.dir) : null; return { frases: o.frases ?? [], partes: p?.partes && p.frases.join() === o.frases.join() ? p.partes : null }; };
 function detalle(id, e) {
   const o = privado.get(e)?.get(id); if (!o) return null; const c = tarjetaDe(e, id), m = o.m ?? {};
   const base = { id, tipo: o.tipo, vista: o.vista, etiqueta: o.etiqueta, titulo: o.titulo, estado: o.estado ?? '', detalle: c?.detalle ?? '', falta: c?.falta ?? '', pregunta: c?.pregunta ?? '', decide: !!c, decidido: c?.decidido ?? null, leido: c?.hora ?? e.reels?.hora ?? '', graba: o.graba ?? { voz: false, video: false } };
   if (o.tipo === 'interesado') { const p = persona(o.cuenta ?? ''); return { ...base, ...p, enlazada: true }; }
   if (o.tipo === 'idea') { const t = idea(id); return { ...base, enlazada: true, texto: t ?? [], leido: t ? base.leido : 'sin leer' }; }
   const j = o.j, pie = o.dir ? lee(path.join(o.dir, 'pie.txt')) : null;
-  return { ...base, enlazada: !!o.dir, por: o.por ?? '', motivo: o.motivo ?? '', gancho: txt(j?.gancho), frases: o.frases ?? [], aCamara: c?.aCamara ?? [], consejo: c?.consejo || (o.graba?.voz ? paraGrabar(o.dir)?.consejos.join('\n') || notaDe(j) : ''), nota: o.graba?.video ? notaDe(j) : '', opciones: o.opciones ?? null,
+  return { ...base, enlazada: !!o.dir, por: o.por ?? '', motivo: o.motivo ?? '', gancho: txt(j?.gancho), ...frasesYPartes(o, c), aCamara: c?.aCamara ?? [], consejo: c?.consejos?.join('\n') || c?.consejo || (o.graba?.voz ? paraGrabar(o.dir)?.consejos.join('\n') || notaDe(j) : ''), nota: o.graba?.video ? notaDe(j) : '', opciones: o.opciones ?? null,
     video: !!m.video, pesado: !!m.pesado, portada: !!m.portada, storyboards: m.storyboards?.length ?? 0, pie: txt(pie ?? j?.pie), prueba: o.prueba ?? null };
 }
 function archivo(id, tipo, n) {
@@ -145,11 +167,11 @@ export function sirve(req, res, f, SEGURO, extra = {}, sigue = null) {
   s.on('data', (d) => { if (Date.now() - t > 300) { t = Date.now(); let ok = false; try { ok = sigue(); } catch {} if (!ok) { s.destroy(); return res.destroy(); } } if (!res.write(d)) { s.pause(); res.once('drain', () => s.resume()); } });
   s.on('end', () => res.end());
 }
-// lo que llegó hoy al Mac por «Mi oficina». «Recibido» es eso y nada más: no dice que el reel esté hecho.
+// lo que llegó hoy al computador por «Mi oficina». «Recibido» es eso y nada más: no dice que el reel esté hecho.
 function recibidos() {
   const t = lee(path.join(SUBIDAS, 'llegaron.jsonl')); if (t == null) return { ok: fs.existsSync(SUBIDAS) ? true : null, items: [] }; const f = new Date(), hoy = `${f.getFullYear()}-${dd(f.getMonth() + 1)}-${dd(f.getDate())}`, L = [];
-  for (const l of t.split('\n')) { let d; try { d = JSON.parse(l); } catch { continue; } const c = new Date(d.cuando); if (Number.isNaN(+c) || `${c.getFullYear()}-${dd(c.getMonth() + 1)}-${dd(c.getDate())}` !== hoy) continue; const ext = path.extname(String(d.archivo ?? '')).toLowerCase();
-    L.push({ hora: `${dd(c.getHours())}:${dd(c.getMinutes())}`, tipo: ['voz', 'video'].includes(d.tipo) ? d.tipo : ['.mov', '.mp4', '.m4v'].includes(ext) ? 'video' : ['.m4a', '.mp3', '.wav', '.webm', '.ogg'].includes(ext) ? 'audio' : 'archivo', que: typeof d.que === 'string' ? filtra(d.que).slice(0, 140) : '', tarjeta: ID.test(d.tarjeta ?? '') ? d.tarjeta : '', bytes: Number(d.bytes) || 0, segundos: Number(d.segundos) || 0, ancho: Number(d.ancho) || 0, alto: Number(d.alto) || 0 }); }
+  for (const l of t.split('\n')) { let d; try { d = JSON.parse(l); } catch { continue; } if (d.complementa) continue; const c = new Date(d.cuando); if (Number.isNaN(+c) || `${c.getFullYear()}-${dd(c.getMonth() + 1)}-${dd(c.getDate())}` !== hoy) continue; const ext = path.extname(String(d.archivo ?? '')).toLowerCase();
+    L.push({ hora: `${dd(c.getHours())}:${dd(c.getMinutes())}`, tipo: ['voz', 'video'].includes(d.tipo) ? d.tipo : ['.mov', '.mp4', '.m4v'].includes(ext) ? 'video' : ['.m4a', '.mp3', '.wav', '.webm', '.ogg'].includes(ext) ? 'audio' : 'archivo', que: typeof d.que === 'string' ? filtra(d.que).slice(0, 140) : '', tarjeta: ID.test(d.tarjeta ?? '') ? d.tarjeta : '', ...(d.mudo ? { mudo: true } : {}), ...(d.bajo ? { bajo: true } : {}), bytes: Number(d.bytes) || 0, segundos: Number(d.segundos) || 0, ancho: Number(d.ancho) || 0, alto: Number(d.alto) || 0 }); }
   return { ok: true, items: L.reverse().slice(0, 30) };
 }
 
@@ -173,6 +195,9 @@ export async function destino(u, estado) {
   const q = u.searchParams, p = q.get('pieza'), t = q.get('tipo'), sub = q.get('id') ?? ''; if (p == null && t == null) return { extra: {} };
   if (!ID.test(p ?? '') || !['voz', 'video'].includes(t) || !/^[0-9a-f]{32}$/.test(sub)) return { error: 'Datos no válidos' };
   const ya = DESTINOS.get(sub); if (ya) return ya.tarjeta === p && ya.tipo === t ? { extra: ya } : { error: 'Datos no válidos' };
-  const o = privado.get(await estado())?.get(p); if (!o) return { error: 'Esa tarjeta ya no está. Ábrela de nuevo.' };
-  const extra = { tipo: t, pieza: o.lugar, tarjeta: p, que: `${o.etiqueta}: ${o.titulo}`.slice(0, 200) }; if (DESTINOS.size >= 200) DESTINOS.delete(DESTINOS.keys().next().value); DESTINOS.set(sub, extra); return { extra };
+  const r = await destinoDe(p, t, estado); if (r.error) return r; if (DESTINOS.size >= 200) DESTINOS.delete(DESTINOS.keys().next().value); DESTINOS.set(sub, r.extra); return r;
+}
+export async function destinoDe(p, t, estado) {
+  if (!ID.test(p ?? '')) return { error: 'Datos no válidos' }; const o = privado.get(await estado())?.get(p); if (!o) return { error: 'Esa tarjeta ya no está. Ábrela de nuevo.' };
+  return { extra: { tipo: t, pieza: o.lugar, tarjeta: p, que: `${o.etiqueta}: ${o.titulo}`.slice(0, 200) } };
 }

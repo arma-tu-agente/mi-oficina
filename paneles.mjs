@@ -8,7 +8,7 @@ import { DIR, CON, limpio, sello } from './mensajes.mjs'; import { filtra, RUTAS
 export const PANELES = path.join(DIR, 'paneles'), RESPUESTAS = path.join(PANELES, 'respuestas.jsonl');
 export const TOPE = { areas: 12, cards: 30, opciones: 6, area: 60, titulo: 300, detalle: 600, pregunta: 300, opcion: 300, bytes: 262144 };
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/, DESPUES = 3 * 36e5;
-export const DECISION = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info' };
+export const DECISION = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', masinfo: 'Más info', descartar: 'Descartar' };
 // «Más info» no contesta la card: se anota, la card sigue pendiente y muestra «Pediste más info» hasta que el agente cambie su texto (o el dueño conteste otra cosa)
 export const MASINFO = 'Más info: cuéntame más antes de decidir';
 
@@ -28,14 +28,15 @@ export function valida(crudo, con) {
   const areas = [], ids = new Set(), aIds = new Set();
   for (const [i, a] of d.areas.entries()) {
     const da = `Área ${i + 1}`; if (!a || typeof a !== 'object' || Array.isArray(a)) return mal(`${da}: tiene que ser un objeto.`);
-    const sobra = Object.keys(a).find((k) => !['id', 'titulo', 'cards'].includes(k)); if (sobra) return mal(`${da}: no conozco el campo «${sobra}».`);
+    const sobra = Object.keys(a).find((k) => !['id', 'titulo', 'cards', 'turno'].includes(k)); if (sobra) return mal(`${da}: no conozco el campo «${sobra}».`);
     if (typeof a.id !== 'string' || !ID.test(a.id)) return mal(`${da}: el id va en minúsculas, números o guiones (hasta 40).`); if (aIds.has(a.id)) return mal(`${da}: el id «${a.id}» está repetido.`); aIds.add(a.id);
     const t = texto(a.titulo, TOPE.area, `${da} (${a.id}), título`); if (t.e) return mal(t.e);
+    if (a.turno != null && typeof a.turno !== 'boolean') return mal(`${da} (${a.id}): «turno» es true o false.`);
     if (!Array.isArray(a.cards)) return mal(`${da} (${a.id}): «cards» tiene que ser una lista (puede ir vacía).`); if (a.cards.length > TOPE.cards) return mal(`${da} (${a.id}): ${a.cards.length} cards, el tope es ${TOPE.cards}.`);
     const cards = [];
     for (const [j, c] of a.cards.entries()) {
       const dc = `${da} (${a.id}), card ${j + 1}`; if (!c || typeof c !== 'object' || Array.isArray(c)) return mal(`${dc}: tiene que ser un objeto.`);
-      const s2 = Object.keys(c).find((k) => !['id', 'titulo', 'detalle', 'pregunta', 'opciones', 'modo', ...Object.keys(CAMPOS)].includes(k)); if (s2) return mal(`${dc}: no conozco el campo «${s2}».`);
+      const s2 = Object.keys(c).find((k) => !['id', 'titulo', 'detalle', 'pregunta', 'opciones', 'modo', 'turno', ...Object.keys(CAMPOS)].includes(k)); if (s2) return mal(`${dc}: no conozco el campo «${s2}».`);
       if (typeof c.id !== 'string' || !ID.test(c.id)) return mal(`${dc}: el id va en minúsculas, números o guiones (hasta 40).`); if (ids.has(c.id)) return mal(`${dc}: el id «${c.id}» está repetido (tiene que ser único en todo el panel).`); ids.add(c.id);
       const x = { id: c.id };
       for (const [k, tope, opc] of [['titulo', TOPE.titulo, false], ['detalle', TOPE.detalle, true], ['pregunta', TOPE.pregunta, true], ...Object.entries(CAMPOS).map(([k, n]) => [k, n, true])]) { const r = texto(c[k], tope, `${dc} (${c.id}), ${k}`, opc); if (r.e) return mal(r.e); if (r.v) x[k] = r.v; }
@@ -44,6 +45,8 @@ export function valida(crudo, con) {
         const o = []; for (const [k, v] of c.opciones.entries()) { const r = texto(v, TOPE.opcion, `${dc} (${c.id}), opción ${k + 1}`); if (r.e) return mal(r.e); o.push(r.v); } if (o.length) x.opciones = o;
       }
       if (c.modo != null) { if (!['una', 'varias'].includes(c.modo)) return mal(`${dc} (${c.id}): «modo» es "una" o "varias".`); if (x.opciones) x.modo = c.modo; }
+      if (c.turno != null) { if (typeof c.turno !== 'boolean') return mal(`${dc} (${c.id}): «turno» es true o false.`); if (!c.turno) x.turno = false; }
+      if (a.turno === false && c.turno !== true) x.turno = false;   // «turno: false»: se ve en el panel, pero no se decide en el turno (algo por grabar, por ejemplo). No cambia la huella
       cards.push(x);
     }
     areas.push({ id: a.id, titulo: t.v, cards });
@@ -80,6 +83,7 @@ function acorta(f) {
   let L = [...m.values()].slice(-2000); while (L.join('\n').length > 524288) L = L.slice(Math.ceil(L.length / 4)); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${L.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(t, f);
 }
 const corta = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// «Descartar» no vuelve sola: aunque el agente la mande de nuevo, sigue descartada mientras diga lo mismo (huella). Si cambia, es otra pregunta.
 // el panel con el estado de cada card: pendiente, respondida o después (vuelve a pendiente a las 3 horas); «Más info» la deja pendiente con «pidio»
 export function conEstado(p, R) {
   return { ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => {
@@ -95,13 +99,14 @@ export function delEstado(E) {
   const card = (x) => {
     const c = { id: x.id, titulo: x.titulo, origen: x.etiqueta }; const det = [x.detalle ?? x.gancho, x.falta].filter(Boolean).join(' · '); if (det) c.detalle = det.slice(0, TOPE.detalle);
     if (x.pregunta) c.pregunta = x.pregunta; if (x.opciones?.length) { c.opciones = x.opciones.map((o) => (typeof o === 'string' ? o : o.t)); c.modo = x.modo === 'una' ? 'una' : 'varias'; }
-    for (const [k, n] of Object.entries(CAMPOS)) if (x.info?.[k] && filtra(x.info[k]) === x.info[k]) c[k] = x.info[k].slice(0, n); const mano = { ...escrita(L, c) }; if (c.opciones) delete mano.pregunta; Object.assign(c, mano); c.fichas = true; if (c.cuando && /^(?:Propuesta para el|Vence el) [^·.]*$/.test(c.detalle ?? '')) delete c.detalle;   // ya lo dice la ficha
+    for (const [k, n] of Object.entries(CAMPOS)) if (x.info?.[k] && filtra(x.info[k]) === x.info[k]) c[k] = x.info[k].slice(0, n); const mano = { ...escrita(L, c) }; if (c.opciones) delete mano.pregunta; if (!x.decidido && /^Ya tiene tu Dale/i.test(mano.siDale ?? '')) delete mano.siDale; Object.assign(c, mano); c.fichas = true; if (c.cuando && /^(?:Propuesta para el|Vence el) [^·.]*$/.test(c.detalle ?? '')) delete c.detalle;   // ya lo dice la ficha
+    if (x.guion?.length) c.guion = x.guion.map((g) => (typeof g === 'string' ? filtra(g) : { t: g.t })); if (x.turno === false) { c.turno = false; delete c.siDale; delete c.pregunta; }
     if (E.piezas?.items?.[x.id]?.portada) c.portada = true;
     if (x.cerrado || x.listo) return { ...c, estado: 'respondida', respuesta: { decision: 'dale', comentario: '', hora: '' } };
     if (x.decidido) return { ...c, estado: x.decidido.decision === 'despues' ? 'despues' : 'respondida', respuesta: { decision: x.decidido.decision, comentario: x.decidido.comentario ?? '', hora: (x.decidido.hora ?? '').replace(/^hoy /, '') } };
     return { ...c, estado: 'pendiente' };
   };
-  const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items]]
+  const areas = [['si', 'Espera tu sí', E.espera.items], ['reels', 'Reels', E.tarjetasReel], ['interesados', 'Interesados', E.interesados.items], ['ideas', 'Ideas', E.ideas.items], ['studio', 'Studio', E.studio.guiones.items.map((x) => ({ ...x, guion: x.guion ?? x.frases }))], ['grabar', 'Para grabar', E.studio.grabar.items.filter((x) => !x.listo && !(x.decidido && x.decidido.decision !== 'despues')).map((x) => ({ ...x, turno: false }))]]
     .map(([id, titulo, L]) => ({ id, titulo, cards: L.slice(0, TOPE.cards).map(card) })).filter((a) => a.cards.length);
   return { areas, armado: true, publicado: null };
 }

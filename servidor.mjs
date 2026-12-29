@@ -5,12 +5,12 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { estado, tapado, RUTAS } from './datos.mjs';
 import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
-import { subir } from './subidas.mjs'; import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
-import { conPiezas, rutaPiezas, destino } from './piezas.mjs';
+import { subir, desdeDe } from './subidas.mjs'; import * as EN from './envios.mjs'; import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
+import { conPiezas, rutaPiezas, destino, destinoDe } from './piezas.mjs';
 import { sesion, entra, crea, cierra, frenado, ipDe, aparatoDe, pEntrar, pCrear } from './candado.mjs';
 import { llamada, transcribe as oye } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
-import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
+import { RESPUESTAS, publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
 import { enLinea, reunionAhoraDe, ajustes } from './enlinea.mjs'; import { rutaEstados, deAgentes } from './estados.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
 import { HOST, PUERTO, PUBLICO, DATOS, DUENO, NUBE, MANTENCION } from './ajustes.mjs'; import { prepara, apagaLimpio } from './nube.mjs';
 import { esEquipo, modo, ROTO } from './equipo.mjs'; import { rutasEquipo } from './equipo-rutas.mjs';   // la oficina de equipo (EQUIPO.md): varias personas, cada una con su clave y sus agentes
@@ -24,7 +24,7 @@ const manda = (res, codigo, cuerpo, tipo = 'application/json; charset=utf-8', ex
 let cache = null, cuando = 0, enCurso = null;
 async function lee() { if (cache && Date.now() - cuando < 20000) return cache; enCurso ??= estado().then(conPiezas).then((e) => { e.dueno = DUENO; cache = e; cuando = Date.now(); return e; }).finally(() => { enCurso = null; }); return enCurso; }
 const tarjetas = (e) => [...e.espera.items, ...e.tarjetasReel, ...e.interesados.items, ...e.ideas.items, ...e.studio.guiones.items, ...e.studio.grabar.items];
-const DECISIONES = ['dale', 'cambiar', 'despues', 'deshacer'];
+const DECISIONES = ['dale', 'cambiar', 'despues', 'descartar', 'deshacer'];
 // Un pedido (JSON o formulario) tiene 15 segundos para terminar de llegar; si no, se responde 408 y se corta. Así nadie deja un pedido a medias esperando su momento.
 // (Las subidas de archivos y de audio van por su propio camino y tienen su propio control.) OFICINA_PRUEBA_CUERPO_MS: solo para las pruebas.
 const PLAZO_CUERPO = Number(process.env.OFICINA_PRUEBA_CUERPO_MS) || 15000;
@@ -45,14 +45,29 @@ async function recibe(req, res, campos, tope) {
   if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).some((k) => !campos.includes(k))) return manda(res, 400, { error: 'Campos no válidos' }), null;
   return d;
 }
-async function decidir(req, res) {
-  const d = await recibe(req, res, ['id', 'que', 'decision', 'comentario']); if (!d) return;
+// Una respuesta que se reintenta trae el mismo «envio» (public/envia.js): se anota una vez, aunque la primera haya llegado y se perdiera el «ok», o el servidor se haya reiniciado al medio.
+const ENVIOS = new Map(); let sinLeerEnvios = true;
+function yaVino(id) {
+  if (sinLeerEnvios) { sinLeerEnvios = false; for (const f of [RUTAS.decisiones, RESPUESTAS]) try { for (const l of fs.readFileSync(f, 'utf8').trim().split('\n').slice(-2000)) { const m = l.match(/"envio":"([0-9a-f-]{36})"/); if (m) ENVIOS.set(m[1], true); } } catch {} }
+  return ENVIOS.has(id);
+}
+async function unaVez(d, res, hace) {
+  const id = d.envio; if (id === undefined) return hace(); if (!esId(id)) return manda(res, 400, { error: 'Datos no válidos' });
+  if (yaVino(id)) { if (await ENVIOS.get(id)) return manda(res, 200, { ok: true, repetido: true }); if (ENVIOS.has(id)) return unaVez(d, res, hace); }
+  let fin; const p = new Promise((ok) => { fin = ok; }); ENVIOS.set(id, p); let bien = false;
+  try { await hace(); bien = res.statusCode === 200; } finally { if (bien) ENVIOS.set(id, true); else ENVIOS.delete(id); fin(bien); }
+}
+async function decidir(req, res) { const d = await recibe(req, res, ['id', 'que', 'decision', 'comentario', 'envio']); if (d) await unaVez(d, res, () => decideUna(d, res)); }
+async function decideUna(d, res) {
   const { id, decision, comentario = '' } = d;
   if (typeof id !== 'string' || !/^[a-z]+-[0-9a-f]{10}$/.test(id) || !DECISIONES.includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
   if (decision === 'cambiar' && !comentario.trim()) return manda(res, 400, { error: 'Falta decir qué cambiamos' });
   const t = tarjetas(await lee()).find((x) => x.id === id); if (!t) return manda(res, 404, { error: 'Esa tarjeta ya no está' });
-  const f = new Date(), z = new Date(f - f.getTimezoneOffset() * 6e4).toISOString().slice(0, 19), linea = { cuando: `${z}${f.getTimezoneOffset() > 0 ? '-' : '+'}${String(Math.abs(f.getTimezoneOffset()) / 60 | 0).padStart(2, '0')}:00`, id, que: `${t.etiqueta}: ${t.titulo}`, decision, comentario: comentario.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() };
-  fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify(linea)}\n`, { mode: 0o600 }); cache = null; return manda(res, 200, { ok: true });
+  const f = new Date(), z = new Date(f - f.getTimezoneOffset() * 6e4).toISOString().slice(0, 19), linea = { cuando: `${z}${f.getTimezoneOffset() > 0 ? '-' : '+'}${String(Math.abs(f.getTimezoneOffset()) / 60 | 0).padStart(2, '0')}:00`, id, que: `${t.etiqueta}: ${t.titulo}`, decision, comentario: comentario.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(), ...(d.envio ? { envio: d.envio } : {}) };
+  fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify(linea)}\n`, { mode: 0o600 }); cache = null;
+  // descartar y recuperar le llegan al agente por el chat: es lo que tiene que cerrar, o volver a abrir, en todos lados
+  const no = decision === 'descartar', vuelve = decision === 'deshacer' && t.decidido?.decision === 'descartar'; if (no || vuelve) delDueno(d.envio ?? crypto.randomUUID(), `📋 ${no ? 'Descartar' : 'Recuperar'}: ${t.titulo.replace(/\s+/g, ' ').slice(0, 300)}${vuelve ? '. Vuelve a estar en juego.' : limpio(comentario) ? ` (comentario: ${limpio(comentario).replace(/\s+/g, ' ')})` : ''}`);
+  return manda(res, 200, { ok: true });
 }
 // el chat: GET trae lo que hay después de la línea «desde»; POST guarda uno tuyo. 2.000 caracteres caben de sobra en 16 KB.
 async function mensajes(req, res, u) {
@@ -85,10 +100,10 @@ async function panel(req, res, u) {
   if (u.searchParams.get('grabar') === '1') return manda(res, 200, { con, ...panelEjemplo() });   // modo Grabar: nunca lo real
   const p = await panelDe(con); return manda(res, 200, p ? { con, ...p, areas: p.areas.map((a) => ({ ...a, cards: a.cards.map((c) => ({ ...c, huella: huella(c) })) })) } : { con, areas: null });
 }
-async function responderCard(req, res) {
-  const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige', 'huella', 'adjuntos']); if (!d) return;
+async function responderCard(req, res) { const d = await recibe(req, res, ['con', 'card', 'decision', 'comentario', 'elige', 'huella', 'adjuntos', 'envio']); if (d) await unaVez(d, res, () => respondeUna(d, res)); }
+async function respondeUna(d, res) {
   const { con, card, decision, comentario = '', elige = null } = d;
-  if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
+  if (!conOk(con) || typeof card !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(card) || !['dale', 'cambiar', 'despues', 'masinfo', 'descartar'].includes(decision) || typeof comentario !== 'string' || comentario.length > 600) return manda(res, 400, { error: 'Datos no válidos' });
   // con la respuesta puede venir un audio, subido antes por /api/adjuntos como cualquiera del chat
   const ids = d.adjuntos ?? []; if (!Array.isArray(ids) || ids.length > 1) return manda(res, 400, { error: 'Datos no válidos' });
   const F = ids.map((i) => A.lee(i)); if (F.some((y) => !y || y.de !== 'dueno' || y.clase !== 'audio' || y.usado)) return manda(res, 400, { error: 'Ese audio ya no está. Grábalo de nuevo' });
@@ -100,10 +115,10 @@ async function responderCard(req, res) {
     const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return manda(res, 400, { error: 'Opciones no válidas' });
     elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
   }
-  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho || 'te lo digo en el audio'}` : decision === 'masinfo' ? MASINFO : DECISION[decision], extra = [decision !== 'cambiar' && dicho && `comentario: ${dicho.replace(/\s+/g, ' ')}`, F.length && (decision !== 'cambiar' || dicho) && 'con un audio'].filter(Boolean), nota = extra.length ? ` (${extra.join('; ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
-  const texto = `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), r = delDueno(crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }, { adjuntos: F.map(A.paraMensaje) }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' }); for (const y of F) A.usa(y.id, r.mensaje.id);
+  const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho || 'te lo digo en el audio'}` : decision === 'masinfo' ? MASINFO : decision === 'descartar' ? `Descartar: ${x.card.titulo.replace(/\s+/g, ' ')}` : DECISION[decision], extra = [decision !== 'cambiar' && dicho && `comentario: ${dicho.replace(/\s+/g, ' ')}`, F.length && (decision !== 'cambiar' || dicho) && 'con un audio'].filter(Boolean), nota = extra.length ? ` (${extra.join('; ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
+  const texto = `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), r = delDueno(d.envio ?? crypto.randomUUID(), texto, con, { id: card, area: x.area.id, etiqueta }, { adjuntos: F.map(A.paraMensaje) }); if (!r.mensaje) return manda(res, 500, { error: 'No se pudo anotar' }); for (const y of F) A.usa(y.id, r.mensaje.id);
   const cuando = sello(), coment = elegidas ? `Elige: ${elegidas}${nota}` : [dicho, F.length && '[con un audio en el chat]'].filter(Boolean).join(' ');
-  anota({ cuando, con, card, area: x.area.id, huella: huella(x.card), decision, comentario: coment, mensaje: r.mensaje.id });
+  anota({ cuando, con, card, area: x.area.id, huella: huella(x.card), decision, comentario: coment, mensaje: r.mensaje.id, ...(d.envio ? { envio: d.envio } : {}) });
   if (con === CON && decision !== 'masinfo') {   // el de la marca además en decisiones.jsonl (menos «Más info», que no decide nada), como /api/decidir: hay una escucha sobre ese archivo
     fs.mkdirSync(path.dirname(RUTAS.decisiones), { recursive: true }); fs.appendFileSync(RUTAS.decisiones, `${JSON.stringify({ cuando, id: card, que: `${x.card.origen ?? x.area.titulo}: ${x.card.titulo}`, decision, comentario: coment.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() })}\n`, { mode: 0o600 }); cache = null;
   }
@@ -187,10 +202,16 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta === '/api/sala') return await enLinea(req, res, u, ruta, { manda, recibe });   // enlinea.mjs; la puerta ya pidió la clave
     if (ruta.startsWith('/api/llamada/')) return await llamada(req, res, u, ruta, { manda, recibe, origenOk, leeEstado: lee, vigente });   // la puerta ya pidió la clave, como en /api/mensajes
     if (ruta === '/api/subir') {   // un pedazo de archivo; mismo control de origen que el resto, y la puerta ya pidió la clave
+      if (req.method === 'GET') { const id = u.searchParams.get('id') ?? ''; return /^[0-9a-f]{32}$/.test(id) ? manda(res, 200, { desde: desdeDe(id) }) : manda(res, 400, { error: 'Datos no válidos' }); }   // después de un corte: desde dónde sigo
       if (req.method !== 'PUT') return manda(res, 405, { error: 'Solo PUT' }); if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return manda(res, 415, { error: 'Tipo no válido' });
       if (!origenOk(req)) return manda(res, 403, { error: 'Origen no permitido' });
+      if (u.searchParams.has('envio')) { const r = await EN.sube(req, u, () => vigente(req)); return manda(res, r.codigo, r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' }); }   // parte de un envío con instrucciones (envios.mjs)
       const x = await destino(u, lee); if (x.error) return manda(res, 400, { error: x.error }, undefined, { Connection: 'close' });   // la subida dice para qué pieza es
       const r = await subir(req, u, x.extra, () => vigente(req)); return manda(res, r.codigo, r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+    }
+    if (ruta === '/api/envio') {   // el envío: GET, los pendientes de ese aparato; POST, su borrador, «Enviar» o «Borrar»
+      if (req.method === 'GET') return manda(res, 200, { envios: EN.pendientes(u.searchParams.get('aparato')) }); if (req.method !== 'POST') return manda(res, 405, { error: 'Solo GET o POST' });
+      const d = await recibe(req, res, ['id', 'aparato', 'archivos', 'texto', 'audio', 'pieza', 'enviar', 'cancela'], 65536); if (!d) return; const r = d.cancela === true ? EN.cancela(d) : await EN.anota(d, (p, t) => destinoDe(p, t, lee)); return manda(res, r.codigo, r.cuerpo);
     }
     if (ruta === '/api/pieza' || ruta === '/api/pieza/medio' || ruta === '/api/recibidos') return await rutaPiezas(req, res, u, ruta, { lee, manda, SEGURO, MIOS });   // la pieza de cada tarjeta y sus archivos: piezas.mjs; la puerta ya pidió la clave
     if (req.method !== 'GET' && req.method !== 'HEAD') return manda(res, 405, { error: 'No' });
@@ -200,6 +221,6 @@ const servidor = http.createServer(async (req, res) => {
   } catch (e) { if (e instanceof URIError || e.codigo) return res.headersSent || manda(res, e.codigo ?? 400, { error: 'No' }); console.error(new Date().toISOString(), e); if (!res.headersSent) manda(res, 500, { error: 'Algo falló al leer' }); }
 });
 if (NUBE) apagaLimpio(servidor);
-servidor.listen(PUERTO, HOST, () => { if (!NUBE && !esEquipo()) { A.barre(); A.retoma(transcribe); } console.log(`Mi oficina${MANTENCION ? ' (en mantención)' : esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`); });
+servidor.listen(PUERTO, HOST, () => { if (!NUBE && !esEquipo()) { A.barre(); A.retoma(transcribe); EN.vigila(); } console.log(`Mi oficina${MANTENCION ? ' (en mantención)' : esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`); });
 // Solo para las pruebas (OFICINA_PRUEBA_ATADA): la oficina se apaga cuando termina quien la prendió (se le cierra la entrada), así no quedan oficinas de prueba corriendo solas.
 if (process.env.OFICINA_PRUEBA_ATADA) { const chao = () => process.exit(0); process.stdin.on('end', chao); process.stdin.on('close', chao); process.stdin.on('error', chao); process.stdin.resume(); }

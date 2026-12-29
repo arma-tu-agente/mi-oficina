@@ -33,6 +33,21 @@ El dueño puede llamar a cualquier agente anotado. **No tienes que cambiar nada:
 - «Siguió hablando: esta frase completa y reemplaza la anterior»: haz caso a la nueva.
 - Es una transcripción: puede traer palabras cambiadas. Un «sí» por llamada vale lo mismo que uno escrito.
 
+### Cuando sube algo con instrucciones
+
+Sube un video, una foto o un audio y dice qué hacer con eso. Te llega en `esperar` como un solo mensaje, por ejemplo:
+
+```
+📤 Subiste un video de 1:45, para «Los pedidos del fin de semana»: corta el principio
+[video] IMG_1-3fa2c1.mov · 212 MB · 1080×1920 · 1:45
+  <carpeta de subidas>/2027-01-04/IMG_1-3fa2c1.mov
+  Es para la pieza Tu voz: Los pedidos del fin de semana (grabar-2e51e7b57a)
+```
+
+Si además grabó un audio, viene con su transcripción. Lo mismo queda en `llegaron.jsonl`, campo `instrucciones`. «Sin instrucciones» quiere decir que no dijo nada: pregúntale si no es obvio. «Todavía no toca Enviar»: pasaron 5 minutos y la oficina te lo entregó sola; lo que diga después llega como «📎 Instrucciones para…», con los mismos archivos.
+
+Si lo grabó con el lector, la línea trae `partes`: en qué segundo empieza y termina cada frase, y de qué parte es («Gancho 2»). Corta por ahí y sáltate las que dicen `descartada`. «🔇» es que llegó sin sonido, y «🔉», muy bajito.
+
 ## 3 · Responder
 
 ```bash
@@ -125,7 +140,7 @@ JSON
 - Ids en minúsculas, números o guiones (hasta 40). El id de cada card es **único en todo el panel**.
 - Topes: 12 áreas, 30 cards por área, 6 opciones por card. Título del área hasta 60 caracteres; título de la card, pregunta y cada opción hasta 300; detalle hasta 600.
 - Sin correos, teléfonos, RUT ni enlaces (la pantalla se puede mostrar o grabar). En vez de «gratis», «sin costo».
-- `opciones` es opcional: el dueño elige una (o varias, si agregas `"modo": "varias"`). Sin opciones, la card tiene **Dale / Cambiar / Más info / Después**; con opciones, **Dale** (con lo elegido) / **Cambiar / Más info / Después**.
+- `opciones` es opcional: el dueño elige una (o varias, si agregas `"modo": "varias"`). Sin opciones, la card tiene **Dale / Cambiar / Más info / Después / Descartar**; con opciones, **Dale** (con lo elegido) / **Cambiar / Más info / Después / Descartar**.
 - **Que la card se explique sola.** Cinco campos opcionales, que se ven como fichas chicas en el panel y en el turno. Ponlos siempre que la card sea una pieza o algo que sale:
   - `formato` (hasta 80): `Cómico animado`, `Animado con tu voz`, `Tu voz en off`, `Tú a cámara`, `Carrusel`, `Correo`, `Página`, `Mensaje` o `Sistema`.
   - `tuParte` (120): qué hace el dueño. `Nada, solo tu sí`, `Grabas tu voz, 25 s`, `Grabas a cámara, 30 s`.
@@ -147,6 +162,10 @@ JSON
 La card queda «respondida» en su pantalla. Si después cambias el texto de esa card, vuelve a quedar pendiente; «Después» vuelve a pendiente a las 3 horas.
 
 Con «Empezar el turno» recorre tus cards pendientes de a una, en grande, y puede dejar un comentario en cualquiera. Si lo hay, va al final: `→ Dale (comentario: pero después del almuerzo)`. Léelo antes de actuar. También puede dejar **un audio**: llega en el mismo mensaje, con su ruta y su transcripción, y el texto dice «(con un audio)» o «Cambiar: te lo digo en el audio». Escúchalo o léelo antes de seguir. En el teléfono, cada respuesta te llega unos 5 segundos después, porque en ese rato la puede deshacer. Si cambias el texto de una card justo cuando la contesta, esa respuesta no se anota y la ve de nuevo.
+
+**No es para el turno.** El turno es solo para decidir. Lo que el dueño tiene que hacer, no decidir (grabar algo, por ejemplo), va con `"turno": false` en la card o en el área entera: se ve en tu panel, sin Dale, y no entra al turno ni a su contador. Lo que todavía estás escribiendo tampoco va: publícalo cuando se pueda leer.
+
+**Descartar.** Es un no: `→ Descartar: <título>`, a veces con `(comentario: …)`. No insistas ni la preguntes de nuevo con otras palabras: anótala con su motivo y cierra lo relacionado en todos lados. Si republicas la misma card con el mismo texto, no reaparece. «Después» es otra cosa: esa vuelve sola.
 
 **Más info.** Si el dueño toca «Más info», no contesta la card: te pide que le cuentes más antes de decidir. Te llega igual que las demás:
 

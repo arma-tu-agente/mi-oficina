@@ -11,8 +11,9 @@ Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo!
 - **Hoy:** ver tu calendario, tus metas y lo que espera tu sí. Dos minutos antes de cada reunión, la oficina te avisa.
 - **Oficina:** ver dónde está cada uno y qué hace, mover tu avatar por las salas (disponible, en focus, grabando), y escribirle a todo el equipo. Tu agente mantiene tu estado al día: «En reunión hasta las 17:30». Tu personaje se cambia por partes: pídeselo a tu agente («ponme una polera verde»).
 - **Operaciones:** ver qué hizo cada agente y qué le toca después.
-- **Studio:** ordenar tus videos, ideas y guiones.
-- **Agente:** conversar con cada agente, mandarle fotos, audios, videos y PDF, y responder sus cards con «Dale», «Cambiar», «Más info» o «Después».
+- **Studio:** ordenar tus videos, ideas y guiones, y grabarte con el guion en pantalla, por partes.
+- **Llamar:** hablar por voz con tu agente, sin escribir. Necesita dos programas más: [cómo se activa](LEEME.md#llamada-opcional).
+- **Agente:** conversar con cada agente, mandarle fotos, audios, videos y PDF, y responder sus cards con «Dale», «Cambiar», «Más info», «Después» o «Descartar».
 - **En equipo:** la misma oficina para varias personas, cada una con su clave, su avatar y su chat privado con su agente.
 
 La oficina muestra y anota. No publica, no envía y no gasta nada por sí sola.
@@ -61,6 +62,7 @@ flowchart LR
 ```
 
 - [**mi-agente**](https://github.com/arma-tu-agente/mi-agente): el agente. Lo que sabe, lo que hace y lo que nunca hace sin tu sí.
+- [**agent-ui**](https://github.com/arma-tu-agente/agent-ui): la pantalla chica: solo el chat, las cards y las metas.
 - **mi-oficina** (este repo): esa misma pantalla, más tu día, el mapa, Operaciones y Studio.
 
 Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guardan los datos de la misma forma, así que puedes cambiarte después: parte la otra con la misma carpeta en `OFICINA_DATOS`.
@@ -70,12 +72,13 @@ Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guard
 
 - **En tu computador.** El chat, las decisiones y las metas quedan en `datos-ejemplo/oficina`, que no se sube a GitHub. Para usar tu propia carpeta, define `OFICINA_DATOS` ([cómo](LEEME.md#configurar)).
 - **La oficina no manda nada afuera** y solo se abre desde tu computador, salvo que tú la [publiques en internet](LEEME.md#en-internet-opcional), con clave.
-- **Lo que sí sale:** tu agente corre en Claude Code: lo que lee para trabajar, incluidos tus mensajes, lo procesa Claude en internet, con tu cuenta. La [llamada](LEEME.md#llamada-opcional), si la usas, también conversa con Claude; el audio se transcribe en tu computador.
+- **Lo que sí sale:** tu agente corre en Claude Code: lo que lee para trabajar, incluidos tus mensajes, lo procesa Claude en internet, con tu cuenta. En la [llamada](LEEME.md#llamada-opcional), el audio se transcribe en tu computador y lo que dijiste le llega a tu agente como texto.
 
 ## Si algo falla
 
 - **Sale `EADDRINUSE`:** ya hay algo en ese puerto, quizás la misma oficina (u otra que ya tenías). Ciérralo o usa otro: `OFICINA_PUERTO=3080 node servidor.mjs`, y abre <http://127.0.0.1:3080>.
 - **Sale un error al partir, o las notas del día no se leen:** tu Node es antiguo. Mira la versión con `node --version` y actualízalo.
+- **«Llamar» no parte:** falta `whisper` o `ffmpeg` ([la tabla](LEEME.md#llamada-opcional)), o tu agente no está escuchando.
 - **No puedes mandar audios ni videos:** falta `ffmpeg` en el computador de la oficina. Las imágenes y los PDF entran igual.
 - **Tu agente no aparece en la pestaña Agente:** si partiste la oficina con `OFICINA_DATOS`, tu agente tiene que usar esa misma variable en sus comandos.
 - **Tu agente aparece, pero no contesta:** corre `node chat.mjs agentes`. Si no dice «escuchando», pídele que vuelva a escuchar: la espera termina con cada mensaje y hay que lanzarla de nuevo.

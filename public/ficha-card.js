@@ -5,6 +5,10 @@ export function fichas(h, c) {
   if (!hay(c)) return null; const nada = /^(nada|ya )/i.test(c.tuParte ?? ''), F = [['formato', 'Formato', c.formato, 'por definir'], [nada ? 'nada' : 'tuya', 'Tú', c.tuParte, 'por definir'], ['cuando', 'Cuándo', c.cuando, 'sin fecha todavía']];
   return h('ul', { class: 'fichas' }, F.map(([k, rot, v, falta]) => h('li', { class: v ? `f-${k}` : 'f-falta' }, h('span', { class: k === 'formato' && v ? 'f-rot' : null }, `${rot}: `), v ?? falta)));
 }
+// el guion entero, para leerlo antes de decidir
+export const guion = (h, c) => c.guion?.length > 0 && h('div', { class: 'guion-card' }, h('p', { class: 'g-rot' }, 'El guion'), h('ol', null, c.guion.map((x) => (typeof x === 'string' ? h('li', null, x) : h('li', { class: 'g-parte' }, x.t)))));
+// lo que no se decide en el turno (está para grabar)
+export const seDecide = (c) => c.turno !== false;
 export const siDale = (h, c) => c.siDale && h('p', { class: 'si-dale' }, h('b', null, 'Si dices Dale: '), c.siDale.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (x) => x.toLowerCase()));
 // la historia y la portada, tras «Ver más». La portada se pide recién al abrirlo
 export const tieneMas = (c) => !!(c.resumen || c.portada);

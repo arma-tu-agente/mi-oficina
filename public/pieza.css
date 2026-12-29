@@ -55,3 +55,5 @@
   .pz-pie { padding: 10px 20px 12px; } .pz-pie:has(> .pz-tres) { grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); align-items: center; gap: 8px 16px; }
   .pz-tres .boton { min-height: 46px; }
 }
+.pz-guion li.pz-parte { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding: 4px 0; border: 0; background: none; font-size: 16px; font-weight: 900; color: var(--amarillo); cursor: default; }
+.pz-no { justify-self: center; } .pz-pie:has(> .pz-tres) > .pz-no { grid-column: 1 / -1; }

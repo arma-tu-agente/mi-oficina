@@ -42,7 +42,7 @@ function una(c, l) {
   if (typeof o.visto === 'string') { const m = mensajes.get(o.id); if (m && !m.visto) { mensajes.set(o.id, { ...m, visto: o.visto }); c.vistos.push({ n, id: o.id, visto: o.visto }); } return; }
   if (typeof o.texto !== 'string' || !['dueno', 'agente'].includes(o.de) || typeof o.cuando !== 'string' || mensajes.has(o.id)) return;
   const va = o.directo === true && esId(o.reemplaza) ? mensajes.get(o.reemplaza) : null, antes = va?.directo ? va : null, A = adjuntosDe(o); if (antes) mensajes.delete(antes.id);
-  mensajes.set(o.id, { n, id: o.id, cuando: o.cuando, de: o.de, firma: String(o.firma ?? ''), texto: o.texto, visto: null, con: esCon(o.con) ? o.con : CON, ...(esCard(o.card) ? { card: { id: o.card.id, area: o.card.area, etiqueta: o.card.etiqueta } } : {}), ...(A.length ? { adjuntos: A } : {}), ...(o.directo === true ? { directo: true } : {}), ...(antes ? { reemplaza: antes.id, ...(antes.visto || antes.yaVista ? { yaVista: true } : {}) } : {}) });
+  mensajes.set(o.id, { n, id: o.id, cuando: o.cuando, de: o.de, firma: String(o.firma ?? ''), texto: o.texto, visto: null, con: esCon(o.con) ? o.con : CON, ...(esCard(o.card) ? { card: { id: o.card.id, area: o.card.area, etiqueta: o.card.etiqueta } } : {}), ...(A.length ? { adjuntos: A } : {}), ...(/^[0-9a-f]{32}$/.test(o.envio ?? '') ? { envio: o.envio } : {}), ...(o.directo === true ? { directo: true } : {}), ...(antes ? { reemplaza: antes.id, ...(antes.visto || antes.yaVista ? { yaVista: true } : {}) } : {}) });
 }
 export function lee(archivo = ARCHIVO) {
   let fd; try { fd = fs.openSync(archivo, 'r'); } catch (e) { if (e.code === 'ENOENT') { cache.delete(archivo); return { total: 0, mensajes: [], vistos: [] }; } throw e; }
@@ -95,10 +95,10 @@ export function nuevos(desde, con = CON, archivo = ARCHIVO) {
   return { hasta: v.total, reinicia, antiguos: Math.max(0, M.length - ULTIMOS), mensajes: M.slice(-ULTIMOS), vistos: Object.fromEntries(v.vistos.filter((x) => x.n > d && suyos.has(x.id)).map((x) => [x.id, x.visto])) };
 }
 // guarda uno tuyo (del dueño de la oficina). El mismo id dos veces es un reintento: no se repite.
-export function delDueno(id, texto, con = CON, card = null, { archivo = ARCHIVO, firma = DUENO, adjuntos = [] } = {}) {
+export function delDueno(id, texto, con = CON, card = null, { archivo = ARCHIVO, firma = DUENO, adjuntos = [], envio = null } = {}) {   // envio: lo que subió con ese mensaje (envios.mjs); las rutas no viajan a la página
   const ya = lee(archivo).mensajes.find((m) => m.id === id); if (ya) return ya.de === 'dueno' && ya.texto === texto && ya.con === con && (ya.adjuntos ?? []).map((a) => a.id).join() === adjuntos.map((a) => a.id).join() ? { mensaje: ya, repetido: true } : { choque: true };
   if (archivo !== ARCHIVO && yaArchivado(id, archivo)) return { repetido: true, archivado: true, mensaje: null };   // ya se guardó y salió de la vista: reenviarlo no lo duplica
-  agrega({ id, cuando: sello(), de: 'dueno', firma, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}), ...(adjuntos.length ? { adjuntos } : {}) }, archivo); return { mensaje: lee(archivo).mensajes.find((m) => m.id === id) };
+  agrega({ id, cuando: sello(), de: 'dueno', firma, texto, ...(con === CON ? {} : { con }), ...(esCard(card) ? { card } : {}), ...(adjuntos.length ? { adjuntos } : {}), ...(envio ? { envio } : {}) }, archivo); return { mensaje: lee(archivo).mensajes.find((m) => m.id === id) };
 }
 
 // ---------- los agentes que se conectan a la oficina. El de la marca está siempre; los demás se anotan con «node chat.mjs conectar».

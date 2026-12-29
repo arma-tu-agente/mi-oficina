@@ -103,26 +103,69 @@ Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualq
 
 ## Decidir y conversar
 
-- **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. Tu agente lee ese archivo. En el panel de la pestaña Agente hay además «Más info»: le pide al agente que te cuente más en el chat, y la tarjeta sigue pendiente.
+- **Decidir:** en cada tarjeta, «Dale», «Cambiar» y «Después» agregan una línea a `decisiones.jsonl` en `OFICINA_DATOS` (`cuando, id, que, decision, comentario`). «Después» vuelve a las 3 horas. «Descartar» no vuelve sola: espera 5 segundos con «Deshacer», y le llega al agente por el chat con tu motivo, si lo escribiste. Tu agente lee ese archivo. En el panel de la pestaña Agente hay además «Más info»: le pide al agente que te cuente más en el chat, y la tarjeta sigue pendiente.
 - **Metas:** de 1 a 4, arriba en Hoy, Oficina y Agente, con una sola fecha para todas, la del sprint. Las publica tu agente (ver `CONECTAR-UN-AGENTE.md`, «Metas»).
 - **Chat:** una conversación por agente, en `mensajes.jsonl` (modo 600, solo se agregan líneas): `{id, cuando, de: 'dueno'|'agente', firma, texto}` y `{id, visto}`. El agente la lee y la responde con `chat.mjs` (ver `CONECTAR-UN-AGENTE.md`). «Enviado» es guardado en tu computador; «Visto», que el agente ya lo leyó.
 - **Archivos en el chat:** con el clip, pegando, arrastrando o grabando un audio. Imágenes, audios, videos y PDF, hasta 5 por mensaje y 25 MB cada uno, en `adjuntos/` dentro de `OFICINA_DATOS` (modo 600). Se guardan sin metadatos (ubicación, aparato). Qué es cada archivo se decide por su contenido. Los audios se transcriben en este computador si está instalado el oído de la llamada. Para audio y video hace falta `ffmpeg`; HEIC y las miniaturas, solo en macOS. Un audio o un video se prepara de a uno: no puede pasar de 2 horas ni de 50 MB ya preparado, y tiene 30 segundos para quedar listo (uno muy largo que haya que convertir se rechaza: mándalo en partes). Una imagen con miles de trozos no entra. Tu agente puede responder con archivos y con un HTML chico, que se muestra aislado y solo dentro del chat: su dirección, abierta en una pestaña, responde 403 (ver `CONECTAR-UN-AGENTE.md`, «Archivos»).
 - **Grabar video:** se elige «Vertical» u «Horizontal» antes de grabar (sin elegir: vertical en el teléfono, horizontal en el computador). El archivo sale de 1080×1920 o 1920×1080, recortando el centro de la cámara sin estirar. En el computador, si hay más de una cámara o micrófono, se eligen en Ajustes. Todo queda guardado en ese aparato (`oficina.camara` en localStorage) y vale también para el lector con cámara de Studio.
 - **Un «sí» en el chat** se guarda como cualquier mensaje: no publica, envía ni gasta nada por sí solo.
 - **Varias decisiones:** `node chat.mjs decisiones --agente <id> < decisiones.json`, todas en una card con botones y comentarios (`decisiones.mjs`; ejemplo en CONECTAR-UN-AGENTE.md). El agente manda solo los textos: el HTML lo arma la oficina.
-- **El turno:** «Empezar el turno» (pestaña Agente) recorre las cards pendientes de a una en un modal grande (`public/turno.js`), con un comentario opcional en cada una; lo que quedó a medias se guarda en ese aparato 12 horas. En el teléfono es un mazo (`public/mazo.js`): derecha Dale, izquierda Después, y cada respuesta sale a los 5 segundos, con «Deshacer» mientras tanto (antes, si pasan otras dos o si sales del turno). **Pruebas:** `node --test pruebas/mazo.test.mjs`. Cada card puede decir su formato, qué haces tú, cuándo sale y qué pasa con el Dale (`cards-info.mjs`; para el panel que se arma solo, lo escrito en `cards-del-turno.json` manda sobre lo deducido). **Pruebas:** `node --test pruebas/fichas.test.mjs`.
+- **El turno:** «Empezar el turno» (pestaña Agente) recorre las cards pendientes de a una en un modal grande (`public/turno.js`), con un comentario opcional en cada una; lo que quedó a medias se guarda en ese aparato 12 horas. En el teléfono es un mazo (`public/mazo.js`): derecha Dale, izquierda Después, y cada respuesta sale a los 5 segundos, con «Deshacer» mientras tanto (antes, si pasan otras dos o si sales del turno). **El turno es solo para decidir:** lo que está para grabar queda en Studio y en el panel, y al terminar te recuerda cuántas son. **Pruebas:** `node --test pruebas/mazo.test.mjs` y `pruebas/descartar.test.mjs`. Cada card puede decir su formato, qué haces tú, cuándo sale y qué pasa con el Dale (`cards-info.mjs`; para el panel que se arma solo, lo escrito en `cards-del-turno.json` manda sobre lo deducido). **Pruebas:** `node --test pruebas/fichas.test.mjs`.
 - **Agente en el teléfono** (`public/celular.js`, `celular.css`): metas en una línea, una fila (turno, agente, llamar) y la conversación; aviso, tema, Grabar, orden y colores van tras «⋯» en la lista de agentes. **Pruebas:** `node --test pruebas/celular.test.mjs`.
 
 ## Llamada (opcional)
 
-En la pestaña Agente hay un botón «Llamar»: hablas sin tocar nada y un «recepcionista» te contesta con voz. Celeste **Escuchando**, amarillo **Pensando**, rosado **Hablando**.
+En la pestaña Agente hay un botón «Llamar»: hablas sin tocar nada y **tu agente te contesta con voz**. Celeste **Escuchando**, amarillo **Pensando**, rosado **Hablando**. También puedes llamar a cualquier otro agente anotado, desde su ficha.
 
-- **Quién contesta:** «Tu agente» (la sesión principal: lo que dices le llega por el chat y su respuesta suena apenas la escribe) o el «Ayudante rápido» (el recepcionista). También puedes llamar a cualquier otro agente anotado, desde su ficha.
-- **El recepcionista** es un proceso aparte de Claude Code (`claude -p`) sin ninguna herramienta: solo conversa con la foto del día que le pasa el servidor. No hace nada ni dice que algo quedó hecho. Si pides un trabajo, lo repite y el servidor lo deja en el chat como mensaje tuyo (`via: "llamada"`), para que tu agente lo recoja. Modelo: `OFICINA_RECEPCION`; ejecutable: `OFICINA_CLAUDE`.
-- **El oído** es whisper (`oido.py`), con el Python de tu instalación de `openai-whisper` (`OFICINA_PY_WHISPER`; modelo `small` o `base` con `OFICINA_OIDO`). Ocupa cerca de 1,6 GB de memoria y solo corre durante la llamada. El audio se transcribe en tu computador y se borra apenas hay texto.
-- **La voz:** en Mac, `/usr/bin/say` (`OFICINA_VOZ_MAC`) más `ffmpeg` (`OFICINA_FFMPEG`). Opcional: Kokoro (`voz.py`) con `OFICINA_PY_KOKORO`. Si no hay ninguna, habla el propio navegador.
+**Cómo se activa.** No hay que prender nada en la oficina: basta con que el computador tenga las piezas. En un Mac con [Homebrew](https://brew.sh):
+
+```bash
+brew install ffmpeg openai-whisper
+```
+
+Reinicia la oficina, deja a tu agente escuchando (`node chat.mjs esperar`) y toca «Llamar». La primera vez whisper baja su modelo (`small`, cerca de 460 MB): esa llamada demora en partir.
+
+| Pieza | Para qué | Si falta |
+|---|---|---|
+| `whisper` | entender lo que dices | la llamada no parte y lo dice. El chat funciona igual, y los audios llegan sin transcribir |
+| `ffmpeg` | leer el audio del micrófono y armar la voz | no hay llamada, audios ni videos en el chat, y no se revisa si una toma llegó sin sonido |
+| Tu agente escuchando | contestarte | la oficina te dice que todavía no te lee; lo que dijiste queda en el chat |
+| Claude Code (`claude`) | solo para el «Ayudante rápido» | usa «Tu agente», que no lo necesita en la oficina |
+| Una voz | leerte la respuesta | en Mac usa la del sistema (`say`). Sin ella, lee el propio navegador |
+
+- **Quién contesta:** «Tu agente» (lo que dices le llega por el chat y su respuesta suena apenas la escribe) o el «Ayudante rápido», un proceso aparte de Claude Code (`claude -p`) sin ninguna herramienta, que solo conversa con la foto del día. No hace nada: si le pides un trabajo, lo deja en el chat para tu agente. Modelo: `OFICINA_RECEPCION`; ejecutable: `OFICINA_CLAUDE`.
+- **El oído** (`oido.py`) ocupa cerca de 1,6 GB de memoria y solo corre durante la llamada. La llamada no parte si quedan menos de 6 GB de disco o el computador está muy cargado, y lo dice. El audio se transcribe en tu computador y se borra apenas hay texto. Si whisper está en otra parte, di con qué Python: `OFICINA_PY_WHISPER`. Más liviano: `OFICINA_OIDO=base`.
+- **La voz:** otra de tu Mac con `OFICINA_VOZ_MAC`; otro ffmpeg con `OFICINA_FFMPEG`. Opcional: Kokoro (`voz.py`) con `OFICINA_PY_KOKORO`.
 - **Registro:** cada llamada deja su transcripción en `llamadas/` dentro de `OFICINA_DATOS`, con correos, teléfonos y RUT tapados.
-- Sin Claude Code, whisper o ffmpeg, la oficina funciona igual: solo la llamada no parte.
+- **Desde el teléfono** necesita HTTPS: el navegador no da el micrófono sin eso ([TUNEL.md](TUNEL.md)).
+- **En una oficina de equipo**, el oído corre aparte (`voz-servicio/`) y cada persona llama a su propio agente: [EQUIPO.md](EQUIPO.md).
+- **Pruebas:** `node --test pruebas/llamada.test.mjs`.
+
+## Subir con instrucciones: «¿Qué hago con esto?»
+
+Al elegir un archivo o terminar de grabarlo (Hoy, una pieza abierta, el lector con cámara y `/subir.html`) se abre un panel con micrófono, una línea de texto y para qué pieza es. El archivo sube mientras tanto.
+
+- **Llega cuando tocaste «Enviar» y subió todo.** Ahí sale un mensaje tuyo en el chat, y una línea por archivo en `llegaron.jsonl` (`OFICINA_SUBIDAS`), con `envio` e `instrucciones: { audio, transcripcion, texto, tarea }`.
+- **Si se te olvida «Enviar»,** a los 5 minutos el servidor entrega lo que haya. Lo que digas después sale en un segundo mensaje. El plazo: `OFICINA_PLAZO_ENVIAR`, en milisegundos.
+- **Cortes:** sin señal o con el teléfono bloqueado, espera y sigue donde iba. Si se cierra la página, lo grabado en la oficina sigue solo; un archivo elegido hay que elegirlo de nuevo, y continúa desde el mismo punto.
+- **Nada pendiente se borra solo.** «Borrar» (dos toques) borra lo que subió de ese envío, menos lo que el agente ya recibió.
+- **Sin sonido:** antes y durante la toma hay un medidor. Si no se escucha nada dice «No te escucho», y si llega bajito, «acércate». Una toma muda no se manda sola, y el servidor la revisa de nuevo al llegar (con `ffmpeg`).
+- **Cámara:** «Más amplio» aparece solo si el equipo tiene un lente más ancho.
+- **Pruebas:** `pruebas/envio.test.mjs`, `sonido.test.mjs` y `camara.test.mjs`.
+
+## Grabar en partes: ganchos, cuerpo, variaciones y cierres
+
+Un guion de `para-grabar.json` puede apuntar en `fuente` a una carpeta de `trabajos`. Si esa carpeta trae `voz-para-grabar.md`, manda ese texto; y si tiene «## Ganchos», «## Cuerpo», «## Variaciones» o «## Cierres», el lector va por partes. Mira el de ejemplo en `datos-ejemplo/plantilla-fuentes/trabajos/pedidos-del-finde`.
+
+- **Marcas, después del número:** `5. ✓ «…»` aprobada (va primero; lo demás es extra), `1. (ya) «…»` ya grabada, `12. ✓ (cámara) «…»` va a cámara.
+- **En el lector:** se graba lo aprobado, todo o una parte. «Pausa» sigue en el mismo archivo; si el navegador no deja, la toma se cierra ahí. «Repetir esta frase» descarta la anterior sin parar.
+- **En `llegaron.jsonl`:** `partes: [{ parte, n, frase, desde, hasta, descartada? }]`, en segundos del archivo.
+- **Lo que ya llegó no se vuelve a pedir.** Se compara el texto: si cambias una frase, hay que grabarla de nuevo.
+- **Pruebas:** `node --test pruebas/partes.test.mjs`.
+
+## Contestar sin internet
+
+Cada respuesta a una card se guarda en el aparato antes de salir y se reintenta por 2 minutos (`public/envia.js`). Si no sale, queda con «Reintentar» y «Descartar», también al recargar. Lleva un `envio` propio y el servidor la anota una sola vez, aunque se reinicie. Vale para las cards; los mensajes del chat tienen su propio «Reintentar». **Pruebas:** `node --test pruebas/sin-internet.test.mjs`.
 
 ## Tu personaje
 
@@ -183,6 +226,10 @@ Por defecto la oficina solo se abre desde tu computador. Para verla desde el tel
 - Para comprobarlo desde afuera, en otro computador: `node comprueba.mjs https://tu-direccion`.
 - Si delante no hay Cloudflare sino otro proxy, pon `OFICINA_TUNEL=otro` (con Tailscale no hace falta: la oficina reconoce los nombres `.ts.net`).
 
+**En un servidor (opcional y apagado).** Una oficina de equipo también puede correr en Railway, sin depender de que tu computador esté prendido. No cambia nada mientras no pongas `OFICINA_NUBE=railway`. Tiene costo mensual y tus chats quedan en ese servidor: lee antes [RAILWAY.md](RAILWAY.md). Está probado en un computador, no en Railway.
+
+**Antes de publicar cambios tuyos en GitHub:** `node privacidad.mjs` busca rutas de tu computador, correos, teléfonos y claves en los archivos y en la historia de git.
+
 ## Conectar tus agentes
 
 Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, publica su panel y sus metas y mantiene al día su estado y el tuyo.
@@ -203,7 +250,7 @@ Ver `CONECTAR-UN-AGENTE.md`: cómo un agente se anota, escucha, responde, public
 | `equipo.mjs`, `equipo-rutas.mjs`, `vivo.mjs` | la oficina de equipo: personas, permisos, rutas y lo que pasa en vivo |
 | `public/equipo-mapa.js`, `public/equipo-sitios.js` | el mapa del equipo y dónde se para cada agente para no tapar a nadie |
 | `conexion.mjs` | el cliente con que un agente se conecta por la dirección (va copiado en mi-agente) |
-| `piezas.mjs`, `subidas.mjs` | las piezas de Studio y lo que subes |
+| `piezas.mjs`, `subidas.mjs`, `envios.mjs` | las piezas de Studio y lo que subes |
 | `llamada.mjs`, `oido.py`, `voz.py` | la llamada por voz |
 | `candado.mjs` | la clave para entrar desde internet |
 | `comprueba.mjs` | mira tu dirección pública desde afuera y dice si algo se ve sin clave (`TUNEL.md`) |

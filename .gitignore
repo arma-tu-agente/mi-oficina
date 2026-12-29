@@ -15,3 +15,4 @@ config/*.json
 # de una instalación en particular: no van al repo
 MIGRAR-PISO-1.md
 *.respaldo
+.palabras-privadas

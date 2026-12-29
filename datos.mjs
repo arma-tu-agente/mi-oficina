@@ -152,8 +152,10 @@ function interesados(md, log, ahora, hora) {
     id: huella('int', p.cuenta), tipo: 'interesado', etiqueta: 'Interesado', titulo: p.nombre?.split(' ')[0] ?? p.cuenta, cuenta: p.cuenta, detalle: `${p.que}${p.interes ? `. ${p.interes}` : ''}`, falta: p.falta, cuando: `${+p.dia.slice(8)}-${MESES[+p.dia.slice(5, 7) - 1].slice(0, 3)}`, pregunta: p.audio ? '¿Le grabas el audio?' : '¿Seguimos con esto?', cerrado: p.cerrado, hora }));
 }
 function ideas(md, hora) {
+  const dichas = new Set(lee(RUTAS.decisiones).t?.split('\n').map((l) => l.match(/"id":"(idea-[0-9a-f]+)"/)?.[1]).filter(Boolean) ?? []);
   const b = (md.split(/^## Ideas de piezas\s*$/m)[1] ?? '').split('<!-- tablero')[0];
-  return [...b.matchAll(/^- \*\*(.+?)\*\*\s*·?\s*(.*)$/gm)].filter(([, , r]) => !/\*\*Aprobad[oa]|Aprobad[oa] y programad[oa]/.test(r)).slice(0, 6).map(([, t, r]) => {
+  return [...b.matchAll(/^- \*\*(.+?)\*\*\s*·?\s*(.*)$/gm)].filter(([, , r]) => !/\*\*Aprobad[oa]|Aprobad[oa] y programad[oa]/.test(r))
+    .filter(([, t, r]) => dichas.has(huella('idea', t)) || !/\*\*Dale\b|\b[Ss]olo (?:anotad[oa]|idea)\b/.test(r)).slice(0, 40).map(([, t, r]) => {   // las que ya aprobó no le quitan el lugar a las nuevas; lo que quedó «solo anotado» nadie se lo está proponiendo
     const f = r.match(/^\((\d{1,2}-(?:dic|ene|feb))(?: (\d\d:\d\d))?/) ?? r.match(/WhatsApp (\d{1,2}-(?:dic|ene|feb))(?: (\d\d:\d\d))?/), prop = r.match(/[Pp]ropuesto (?:como carrusel|((?:lun|mar|mié|jue|vie|sáb|dom) \d+(?:-(?:dic|ene|feb))?(?:,? \d\d:\d\d)?))/), vence = r.match(/Vence el (\d{1,2})\b/), falta = r.match(/Falta ([^.]+)\./), tuya = new RegExp(`${D}, WhatsApp|la pidió ${D}|idea tuya`).test(r);
     const otra = !/«/.test(t) && r.match(/«([^»]+)»/), x = limpia(t).replace(/^«([^»]+)»$/, '$1').replace(/\s*de lo viral del [\w-]+$/, ' de lo viral').replace(/,\s*$/, '');
     return { id: huella('idea', t), tipo: 'idea', etiqueta: tuya ? 'Idea tuya' : 'Idea nueva', titulo: x, detalle: mayus([f && `${tuya ? 'La mandaste el' : 'Anotada el'} ${f[1]}${f[2] ? `, ${f[2]}` : ''}`, prop?.[1] && `propuesta para el ${prop[1]}`, vence && `vence el ${vence[1]}`].filter(Boolean).join(', ')) + (otra ? `. Parte con «${limpia(otra[1])}»` : ''), falta: falta ? `Falta ${tuteo(limpia(falta[1]))}` : '', pregunta: '¿La pasamos a guion?', info: deIdea(r, { propuesto: prop?.[1], vence: vence?.[1] }), hora };

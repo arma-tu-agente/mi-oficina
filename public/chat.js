@@ -106,7 +106,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   const dia = (f) => { if (ejemplo) return 'Ejemplo, no es una conversación real'; if (f === hoy) return 'Hoy'; const [a, m, d] = f.split('-').map(Number), x = new Date(a, m - 1, d), [ha, hm, hd] = hoy.split('-').map(Number); return new Date(ha, hm - 1, hd - 1).getTime() === x.getTime() ? 'Ayer' : `${DIAS[x.getDay()]} ${d} de ${MESES[m - 1]}`; };
   // la respuesta a una card del panel: una pastilla con el área y la card (tocarla la abre en el panel) y, abajo, lo que dijo
   function deCard(m) {
-    const pre = `📋 ${m.card.etiqueta} → `, dijo = m.texto.startsWith(pre) ? m.texto.slice(pre.length) : m.texto;
+    const pre = `📋 ${m.card.etiqueta} → `, dijo = (m.texto.startsWith(pre) ? m.texto.slice(pre.length) : m.texto).replace(/^Descartar: (.*?)( \((?:comentario: |con un audio).*)?$/s, (x, t, c) => (m.card.etiqueta.endsWith(t) ? `Descartar${c ?? ''}` : x));   // la pastilla ya dice el título
     return h('div', { class: 'texto con-card' }, h('button', { type: 'button', class: 'card-pild', title: 'Abrir esta card en el panel', onclick: () => alCard?.(m.card) }, h('span', { 'aria-hidden': 'true' }, '📋'), h('span', null, m.card.etiqueta)), h('span', { class: 'dijo' }, conEnlaces(dijo)));
   }
   function globo(m) {

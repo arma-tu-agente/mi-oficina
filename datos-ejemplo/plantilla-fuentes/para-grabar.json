@@ -1,4 +1,4 @@
 { "armado": "{{HOY}}T07:00:00", "guiones": [
-  { "id": "cap-1-voz", "como": "Tu voz", "titulo": "Los pedidos del fin de semana", "fuente": "guiones.md",
+  { "id": "cap-1-voz", "como": "Tu voz", "titulo": "Los pedidos del fin de semana", "fuente": "trabajos/pedidos-del-finde/voz-para-grabar.md",
     "frases": ["¿Y si los pedidos se anotaran solos?", "Mi agente lee los mensajes y arma la lista del sábado.", "Yo solo reviso y digo «dale»."],
     "consejo": "Graba en un lugar sin eco, a un palmo del teléfono.", "plazo": "Antes de las 18:00" } ] }

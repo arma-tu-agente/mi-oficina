@@ -1,5 +1,5 @@
 // Mi oficina · las 5 pantallas. Todo texto que viene del servidor entra con textContent: nunca como HTML. El chat vive en chat.js; la llamada en vivo, en llamada.js.
-import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, subida, nombreDe, mb, mmss, formaDe } from './graba.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { creaCelular } from './celular.js'; import { poneTema } from './snippet.js';
+import { creaChats } from './chat.js'; import { creaLlamada } from './llamada.js'; import { montaAgenda } from './agenda.js'; import { creaGrabadora, creaSubidor, grabacion, puedeGrabar, nombreDe, mmss, formaDe, creaMedidor, dichoHuecos } from './graba.js'; import { creaMarcas, conMarcas, dondeVa, parteDe, indices, segundosDe, lista, ordenadas, hayAprobado } from './partes.js'; import { creaEnvios } from './envio.js'; import * as envia from './envia.js'; import * as AP from './aplaza.js'; import { creaPieza } from './pieza.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { creaCelular } from './celular.js'; import { poneTema } from './snippet.js';
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), GRABAR = Q.get('grabar') === '1';
 const h = (tag, p, ...hijos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p ?? {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'estilo') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); } e.append(...hijos.flat(3).filter((x) => x != null && x !== false && x !== '')); return e; };
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`, quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, ancho = matchMedia('(min-width: 1101px)');
@@ -34,7 +34,7 @@ const pocas = (L, n, clase, fila) => [h('ul', { class: clase }, L.slice(0, n).ma
 const sinLeer = (que) => h('p', { class: 'vacio' }, `${que}: sin leer. Reintento en un momento.`);
 
 // ---------- estado
-let E = null, crudo = '', ultima = 0, elegido = null, filtro = 'todo', fallas = 0; const marcadas = {}, escribiendo = {};
+let E = null, crudo = '', ultima = 0, elegido = null, filtro = 'todo', fallas = 0; const marcadas = {}, escribiendo = GRABAR ? {} : envia.borradores.de('cambiar');
 const noche = () => (Q.has('noche') ? Q.get('noche') === '1' : !!E?.noche);
 const pantalla = () => (['hoy', 'oficina', 'operaciones', 'studio', 'chat', 'agenda'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'hoy');
 const abiertas = (L) => L.filter((x) => !x.decidido && !x.cerrado && !x.listo);
@@ -61,18 +61,29 @@ function viva(tipo, actividad) {
 }
 
 // ---------- decidir: anota una línea; nada se publica ni se envía desde acá
-const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después' };
-async function manda(id, decision, comentario) { const r = await fetch('/api/decidir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, que: '', decision, comentario: comentario ?? '' }) }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'No se pudo anotar'); }
+const DICHO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', descartar: 'Descartar' };
+const VERBO = { dale: 'Dale', cambiar: 'Cambiar', despues: 'Después', deshacer: 'Deshacer', descartar: 'Descartar' };
+async function manda(id, decision, comentario) { await envia.manda('/api/decidir', { id, que: '', decision, comentario: comentario ?? '' }, { card: id, que: VERBO[decision] }); }   // guardado en el aparato y con reintentos (envia.js)
+const guardaEscrito = () => envia.borradores.pon('cambiar', escribiendo);
 let reloj; function avisa(texto, accion) { const a = $('#aviso'); clearTimeout(reloj); a.replaceChildren(h('span', null, texto), accion ?? ''); reloj = setTimeout(() => a.replaceChildren(), accion ? 7000 : 3500); }
 async function decide(c, decision, comentario, art) {
   art?.classList.add('sale'); document.querySelectorAll('.botonera button').forEach((b) => { b.disabled = true; });
-  try { await manda(c.id, decision, comentario); delete escribiendo[c.id]; delete marcadas[c.id]; await trae(true); avisa(`Anotado: ${DICHO[decision]}`, h('button', { type: 'button', onclick: async () => { try { await manda(c.id, 'deshacer'); await trae(true); avisa('Listo, lo deshice'); } catch (e) { avisa(e.message); } } }, 'Deshacer'));  return true; }
-  catch (e) { art?.classList.remove('sale'); pinta(); avisa(`${e.message}. Prueba de nuevo.`); }
+  try { await manda(c.id, decision, comentario); delete escribiendo[c.id]; guardaEscrito(); delete marcadas[c.id]; await trae(true); avisa(`Anotado: ${DICHO[decision]}`, h('button', { type: 'button', onclick: async () => { try { await manda(c.id, 'deshacer'); await trae(true); avisa('Listo, lo deshice'); } catch (e) { avisa(e.message); } } }, 'Deshacer'));  return true; }
+  catch (e) { art?.classList.remove('sale'); pinta(); if (!e.guardado) avisa(`${e.message}. Prueba de nuevo.`); }
+}
+// descartar: 5 segundos para deshacer y recién ahí sale. Después todavía se puede deshacer en el aviso
+const descartando = {};
+function descarta(c, comentario) {
+  AP.aplaza(c.id, async () => { try { await manda(c.id, 'descartar', comentario.trim()); delete descartando[c.id]; delete marcadas[c.id]; await trae(true); } catch (e) { pinta(); if (!e.guardado) avisa(`${e.message}. Sigue pendiente.`); } });
+  avisa('Descartada', h('button', { type: 'button', onclick: async () => { if (AP.deshaz(c.id)) return avisa('Listo, sigue pendiente'); try { await manda(c.id, 'deshacer'); await trae(true); avisa('Listo, la recuperé'); } catch (e) { avisa(e.message); } } }, 'Deshacer'));
 }
 function acciones(c, art) {
-  if (c.id in escribiendo) { const t = h('textarea', { id: `t-${c.id}`, maxlength: 500, placeholder: 'Tipo: «más corto» o «mejor el jueves»' }); t.value = escribiendo[c.id]; t.addEventListener('input', () => { escribiendo[c.id] = t.value; }); return h('div', { class: 'escribe' }, h('label', { for: `t-${c.id}` }, '¿Qué cambiamos?'), t, h('div', { class: 'botonera' }, h('button', { class: 'boton', type: 'button', onclick: () => (t.value.trim() ? decide(c, 'cambiar', t.value, art()) : (t.focus(), avisa('Cuéntame qué cambiamos'))) }, 'Anotar el cambio'), h('button', { class: 'boton suave', type: 'button', onclick: () => { delete escribiendo[c.id]; pinta(); } }, 'Volver'))); }
+  const va = envia.enCamino(c.id); if (va) return h('p', { class: 'enviando', role: 'status' }, `Se está enviando: ${va}…`);
+  if (AP.enPausa(c.id)) return h('div', { class: 'enviando' }, h('p', null, 'Descartada. Sale en un momento.'), h('button', { class: 'et-link', type: 'button', onclick: () => AP.deshaz(c.id) && avisa('Listo, sigue pendiente') }, 'Deshacer'));
+  if (c.id in descartando) { const t = h('textarea', { id: `t-${c.id}`, maxlength: 500, placeholder: 'Tipo: «no es el momento»' }); t.value = descartando[c.id]; t.addEventListener('input', () => { descartando[c.id] = t.value; }); return h('div', { class: 'escribe' }, h('label', { for: `t-${c.id}` }, '¿Por qué no? (opcional)'), t, h('p', { class: 'nota' }, 'No vuelve sola. No se borra nada.'), h('div', { class: 'botonera' }, h('button', { class: 'boton linea', type: 'button', onclick: () => { document.activeElement?.blur(); descarta(c, t.value); } }, 'Descartar'), h('button', { class: 'boton suave', type: 'button', onclick: () => { delete descartando[c.id]; pinta(); } }, 'Volver'))); }
+  if (c.id in escribiendo) { const t = h('textarea', { id: `t-${c.id}`, maxlength: 500, placeholder: 'Tipo: «más corto» o «mejor el jueves»' }); t.value = escribiendo[c.id]; t.addEventListener('input', () => { escribiendo[c.id] = t.value; guardaEscrito(); }); return h('div', { class: 'escribe' }, h('label', { for: `t-${c.id}` }, '¿Qué cambiamos?'), t, h('div', { class: 'botonera' }, h('button', { class: 'boton', type: 'button', onclick: () => (t.value.trim() ? decide(c, 'cambiar', t.value, art()) : (t.focus(), avisa('Cuéntame qué cambiamos'))) }, 'Anotar el cambio'), h('button', { class: 'boton suave', type: 'button', onclick: () => { delete escribiendo[c.id]; guardaEscrito(); pinta(); } }, 'Volver'))); }
   const dale = () => { if (!c.opciones) return decide(c, 'dale', '', art()); const m = marcadas[c.id]; if (!m?.size) return avisa(c.modo === 'una' ? 'Toca la que más te guste' : 'Toca al menos una'); decide(c, 'dale', `Elige: ${[...m].sort().map((i) => `${i + 1}. ${c.opciones[i].t}`).join(' · ')}`, art()); };
-  return h('div', { class: 'botonera' }, h('button', { class: 'boton', type: 'button', onclick: dale }, 'Dale'), h('button', { class: 'boton linea', type: 'button', onclick: () => { escribiendo[c.id] = ''; pinta(); document.getElementById(`t-${c.id}`)?.focus(); } }, 'Cambiar'), h('button', { class: 'boton suave', type: 'button', onclick: () => decide(c, 'despues', '', art()) }, 'Después'));
+  return h('div', { class: 'botonera' }, h('button', { class: 'boton', type: 'button', onclick: dale }, 'Dale'), h('button', { class: 'boton linea', type: 'button', onclick: () => { escribiendo[c.id] = ''; pinta(); document.getElementById(`t-${c.id}`)?.focus(); } }, 'Cambiar'), h('button', { class: 'boton suave', type: 'button', onclick: () => decide(c, 'despues', '', art()) }, 'Después'), h('button', { class: 'et-link ancho', type: 'button', title: 'No vuelve sola', onclick: () => { descartando[c.id] = ''; pinta(); document.getElementById(`t-${c.id}`)?.focus(); } }, 'Descartar'));
 }
 function mazo(L, listo) {
   const quedan = abiertas(L), hechas = L.length - quedan.length;
@@ -88,7 +99,7 @@ function mazo(L, listo) {
 }
 
 // ---------- 1. Hoy (pantalla grande, dos columnas). Arriba una franja delgada con el agente; a la izquierda el calendario (agenda.js);
-// a la derecha lo que necesita tu atención (todo se toca y abre su módulo) y Studio Quick Launch (grabar video, audio o subir un archivo al Mac). En el teléfono, una columna.
+// a la derecha lo que necesita tu atención (todo se toca y abre su módulo) y Studio Quick Launch (grabar video, audio o subir un archivo). En el teléfono, una columna.
 const porEscribir = () => (E.interesados.ok ? E.interesados.items.filter((x) => !x.decidido && !x.cerrado) : []);
 function hoy() {
   const m = E.meta, n = abiertas(E.espera.items).length, hechas = E.dia.items.filter((x) => x.estado === 'hecho'), A = E.asistente ?? SIN_ASISTENTE, av = A.avisos, gente = porEscribir();
@@ -112,11 +123,7 @@ function hoy() {
           tarjeta('at-msj', String(porLeer), porLeer === 1 ? 'mensaje sin leer' : 'mensajes sin leer', 'De tus agentes', () => { location.hash = '#chat'; }, !porLeer)),
         h('div', { class: 'chips-meta' }, h('button', { type: 'button', onclick: () => abreModulo({ tipo: 'ventas' }) }, h('b', null, String(m.reels?.n ?? '?')), ` de ${m.reels?.de ?? 14} reels`), h('button', { type: 'button', onclick: () => abreModulo({ tipo: 'ventas' }) }, h('b', null, m.seguidores?.texto ?? '?'), ' seguidores', m.seguidores?.mas > 0 ? ` (+${m.seguidores.mas})` : ''), h('button', { type: 'button', onclick: () => abreModulo({ tipo: 'ventas' }) }, h('b', null, String(m.correos?.n ?? '?')), m.correos?.n === 1 ? ' correo ayer' : ' correos ayer'))),
       h('section', { class: 'rapido' }, cab('Studio', 'Quick Launch'),
-        h('div', { class: 'rap-botones' },
-          h('button', { class: 'rap', type: 'button', onclick: () => abreModulo({ tipo: 'grabar', sub: 'video' }) }, h('span', { class: 'rap-ico v' }, h('i')), h('b', null, 'Grabar video'), h('small', null, 'Con la cámara')),
-          h('button', { class: 'rap', type: 'button', onclick: () => abreModulo({ tipo: 'grabar', sub: 'audio' }) }, h('span', { class: 'rap-ico a' }, ico('micro')), h('b', null, 'Grabar audio'), h('small', null, 'Con el micrófono')),
-          h('button', { class: 'rap', type: 'button', onclick: () => subidor.abre() }, h('span', { class: 'rap-ico s' }, ico('sube')), h('b', null, 'Subir archivo'), h('small', null, 'Foto, video o audio'))),
-        subidor.elige, subidor.lista, h('p', { class: 'nota' }, 'Todo llega al Mac para que lo procese tu agente. Nada se publica desde acá.', GRABAR ? null : [' ', h('a', { href: '/subir.html' }, 'Muchos o muy pesados')])),
+        ...rapido()),
       h('details', { class: 'tu-dia' }, h('summary', null, E.dia.ok ? `Tu checklist: ${hechas.length} de ${E.dia.items.length}` : 'Tu checklist: sin leer'), E.dia.ok ? h('ul', { class: 'dia' }, E.dia.items.map(fila)) : null)));
 }
 
@@ -146,7 +153,7 @@ function cuerpoModulo() {
       h('a', { class: 'boton linea', href: '#operaciones', onclick: () => { modulo = null; } }, 'Ver todo en Operaciones')]; }
   if (t === 'metas') return ['Tus', 'metas', franja.detalle()];
   if (t === 'guion') { const g = E.studio.guiones.items.find((q) => q.id === modulo.id); return ['Tu', 'guion', g ? editorGuion(g) : h('p', { class: 'vacio' }, 'Ese guion ya no está.')]; }
-  if (t === 'grabar') { const v = modulo.sub === 'video'; grabadoras[modulo.sub] ??= creaGrabadora({ h, ico, tipo: modulo.sub, ejemplo: GRABAR, avisa, nombre: () => 'hoy' }); return ['Grabar', v ? 'video' : 'audio', grabadoras[modulo.sub].nodo]; }
+  if (t === 'grabar') { const v = modulo.sub === 'video'; grabadoras[modulo.sub] ??= creaGrabadora({ h, ico, tipo: modulo.sub, ejemplo: GRABAR, avisa, nombre: () => 'hoy', alGrabar: (x, repite) => envios.abre([x], { repite, alEnviar: () => { if (modulo?.tipo === 'grabar') cierraModulo(); } }) }); return ['Grabar', v ? 'video' : 'audio', grabadoras[modulo.sub].nodo]; }
   return ['', '', null];
 }
 function pintaModulo(nuevo) {
@@ -190,10 +197,17 @@ function operaciones() {
     h('section', { class: 'seccion o6' }, h('details', { class: 'fuentes' }, h('summary', null, 'De dónde sale cada dato'), h('ul', null, E.fuentes.map((f) => h('li', { class: f.ok ? null : 'mal' }, h('span', null, f.n), h('span', { class: 'menor' }, f.ok ? f.hora : 'sin leer'))))))));
 }
 
+// grabar o subir algo suelto: los tres botones de Hoy
+const rapido = () => [h('div', { class: 'rap-botones' },
+          h('button', { class: 'rap', type: 'button', onclick: () => abreModulo({ tipo: 'grabar', sub: 'video' }) }, h('span', { class: 'rap-ico v' }, h('i')), h('b', null, 'Grabar video'), h('small', null, 'Con la cámara')),
+          h('button', { class: 'rap', type: 'button', onclick: () => abreModulo({ tipo: 'grabar', sub: 'audio' }) }, h('span', { class: 'rap-ico a' }, ico('micro')), h('b', null, 'Grabar audio'), h('small', null, 'Con el micrófono')),
+          h('button', { class: 'rap', type: 'button', onclick: () => subidor.abre() }, h('span', { class: 'rap-ico s' }, ico('sube')), h('b', null, 'Subir archivo'), h('small', null, 'Foto, video o audio'))),
+  subidor.elige, h('p', { class: 'nota' }, 'Todo llega a tu agente, con lo que le pidas. Nada se publica desde acá.', GRABAR ? null : [' ', h('a', { href: '/subir.html' }, 'Muchos o muy pesados')])];
+
 // ---------- 4. Studio. Arriba lo publicado con sus números y el flujo (aprobado → para grabar → en producción → publicado); después lo primero que toca,
 // grabado ahí mismo con el guion pasando en pantalla (lector con cámara); los guiones listos se leen enteros y se editan o se pide un cambio (queda como «Cambiar»,
 // nada se publica); las ideas se abren enteras (pieza.js).
-function decideFila(c, lee) { const leer = lee && h('button', { class: 'boton linea', type: 'button', onclick: lee }, 'Leer'); if (c.decidido) return [h('p', { class: 'ya' }, `Dijiste: ${DICHO[c.decidido.decision]}, ${c.decidido.hora}`), leer && h('div', { class: 'botonera' }, leer)]; let art; const b = acciones(c, () => art); if (!(c.id in escribiendo)) { b.children[0].className = 'boton linea'; if (leer) { b.prepend(leer); b.classList.add('cuatro'); } } return [c.pregunta && !(c.id in escribiendo) && h('p', { class: 'preg' }, c.pregunta), b]; }
+function decideFila(c, lee) { const leer = lee && h('button', { class: 'boton linea', type: 'button', onclick: lee }, 'Leer'); if (c.decidido) return [h('p', { class: 'ya' }, `Dijiste: ${DICHO[c.decidido.decision]}, ${c.decidido.hora}`), leer && h('div', { class: 'botonera' }, leer)]; let art; const b = acciones(c, () => art); if (!(c.id in escribiendo)) { if (b.children[0]) b.children[0].className = 'boton linea'; if (leer) { b.prepend(leer); b.classList.add('cuatro'); } } return [c.pregunta && !(c.id in escribiendo) && h('p', { class: 'preg' }, c.pregunta), b]; }
 const parecido = (a) => String(a ?? '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 28);
 const pendientes = () => E.studio.grabar.items.filter((g) => !g.listo && !(g.decidido && g.decidido.decision !== 'despues'));
 // las columnas del flujo: las usa el kanban del computador y el plegado del celular
@@ -217,6 +231,8 @@ function publicadas() {
     x.personas == null ? h('span', { class: 'pub-sin' }, 'Todavía sin números') : h('span', { class: 'pub-num' }, h('span', null, h('strong', null, String(x.personas)), x.enPrueba ? ' en prueba' : ' personas'), x.visto && h('span', { class: 'pub-visto' }, `${x.visto} visto`), x.gusta != null && !Number.isNaN(x.gusta) && h('span', null, h('strong', null, String(x.gusta)), ' me gusta'))]; return h('li', { class: gana ? 'gana' : null }, x.enlace ? h('a', { href: x.enlace, target: '_blank', rel: 'noopener noreferrer' }, dentro) : dentro); };
   return h('section', { class: 'seccion' }, cab('Últimas', 'publicaciones', null, P.leido ? `Números ${P.leido}` : null), !P.ok ? sinLeer('Las publicaciones') : [h('ul', { class: 'pubs2' }, P.items.map(pub)), h('p', { class: 'nota' }, 'Personas alcanzadas, tiempo visto y me gusta, del último resumen de resultados. Lo que salió después todavía no tiene número.')]);
 }
+// solo la voz: con partes, en el lector (las va marcando); sin partes, en su pieza
+const conVoz = (g) => (g.partes?.length ? lector(g, true, true) : pz.abre(g.id, 'voz', g.titulo));
 function abreGrabar(g) { if (pz.tiene(g.id)) return pz.abre(g.id, null, g.titulo); lector(g); }
 // Studio en el celular: orientado a la acción. Arriba «Este es tu guion para grabar» con el botón grande; debajo el kanban plegado por columnas,
 // y al tocar una pieza se abren ahí mismo sus acciones (las mismas de siempre: grabar, leer, revisar el guion, producir o ver). Bajo 760 px reemplaza a lo de abajo (movil.css).
@@ -234,7 +250,7 @@ function studioMovil() {
   // lo que se puede hacer con una pieza, en el momento
   const acciones2 = (x) => {
     const g = x.g ?? null, L = [];
-    if (g) { L.push(b([h('i', { class: 'punto' }), 'Grabarme con el guion'], () => lector(g, true), 'boton'), b('Leer el guion en grande', () => lector(g))); if (pz.tiene(g.id)) L.push(b('Producir: abrir la pieza', () => pz.abre(g.id, null, g.titulo)), b('Solo mi voz', () => pz.abre(g.id, 'voz', g.titulo))); }
+    if (g) { L.push(b([h('i', { class: 'punto' }), 'Grabarme con el guion'], () => lector(g, true), 'boton'), b('Leer el guion en grande', () => lector(g))); if (pz.tiene(g.id)) L.push(b('Producir: abrir la pieza', () => pz.abre(g.id, null, g.titulo)), b('Solo mi voz', () => conVoz(g))); }
     else if (x.guion) L.push(b('Revisar el guion', () => abreModulo({ tipo: 'guion', id: x.guion.id }), 'boton'), b('Leer en grande', () => lector(x.guion)), ...decideFila(x.guion));
     else if (x.idea) { if (pz.tiene(x.idea.id)) L.push(b('Ver la idea entera', () => pz.abre(x.idea.id, null, x.idea.titulo), 'boton')); if (x.idea.detalle) L.unshift(h('p', { class: 'det2' }, x.idea.detalle)); L.push(...decideFila(x.idea)); }
     else if (x.enlace) L.push(h('a', { class: 'boton linea', href: x.enlace, target: '_blank', rel: 'noopener noreferrer' }, 'Ver la publicación ↗'));
@@ -248,7 +264,7 @@ function studioMovil() {
   const hero = !S.grabar.ok ? sinLeer('Los guiones') : uno && h('div', { class: 'mv-guion consola' }, h('p', { class: 'px' }, 'Este es tu guion para grabar'), h('h3', null, uno.titulo),
     h('div', { class: 'chips' }, uno.etiqueta && h('span', null, uno.etiqueta), uno.segundos && h('span', null, `${uno.segundos} segundos`), uno.frases && h('span', null, `${uno.frases.length} frases`)), uno.plazo && h('p', { class: 'lee' }, uno.plazo),
     b([h('i', { class: 'punto' }), 'Grabarme con el guion'], () => lector(uno, true), 'boton mv-grande'),
-    h('div', { class: 'mv-par' }, b('Leer en grande', () => lector(uno)), pz.tiene(uno.id) ? b('Solo mi voz', () => pz.abre(uno.id, 'voz', uno.titulo)) : null), C.grabar.length > 1 && h('p', { class: 'menor' }, `Y ${C.grabar.length - 1} más en «Para grabar».`));
+    h('div', { class: 'mv-par' }, b('Leer en grande', () => lector(uno)), pz.tiene(uno.id) ? b('Solo mi voz', () => conVoz(uno)) : null), C.grabar.length > 1 && h('p', { class: 'menor' }, `Y ${C.grabar.length - 1} más en «Para grabar».`));
   return h('div', { class: 'st-movil' }, hero && h('section', { class: 'seccion mv-hero' }, hero),
     h('section', { class: 'seccion mv-kanban' }, cab('Tu', 'tablero', null, E.reels.ok ? E.reels.hora : null), h('div', { class: 'mv-cols' }, COLS.map(col))),
     h('section', { class: 'seccion' }, b(stMovil.completo ? 'Ocultar el Studio completo' : 'Ver el Studio completo', () => { stMovil.completo = !stMovil.completo; pinta(); }, 'boton suave mv-todo')));
@@ -256,7 +272,7 @@ function studioMovil() {
 function studio() {
   const S = E.studio, pend = pendientes(), [uno, ...resto] = pend;
   const guion = (g) => h('li', { class: 'guion' }, h('h3', null, g.titulo), h('div', { class: 'chips' }, h('span', null, g.etiqueta), h('span', null, `${g.segundos} segundos`), h('span', null, `${g.frases.length} frases`)), h('p', { class: 'lee' }, g.plazo), g.cambio && h('p', { class: 'clave' }, 'Ojo: el guion cambió después de esta copia.'),
-    h('div', { class: 'st-botones' }, h('button', { class: 'boton', type: 'button', onclick: () => lector(g, true) }, h('i', { class: 'punto' }), 'Grabarme con el guion'), h('button', { class: 'boton linea', type: 'button', onclick: () => lector(g) }, 'Leer en grande'), pz.tiene(g.id) && h('button', { class: 'boton linea', type: 'button', onclick: () => pz.abre(g.id, 'voz', g.titulo) }, 'Solo mi voz')));
+    h('div', { class: 'st-botones' }, h('button', { class: 'boton', type: 'button', onclick: () => lector(g, true) }, h('i', { class: 'punto' }), 'Grabarme con el guion'), h('button', { class: 'boton linea', type: 'button', onclick: () => lector(g) }, 'Leer en grande'), pz.tiene(g.id) && h('button', { class: 'boton linea', type: 'button', onclick: () => conVoz(g) }, 'Solo mi voz')));
   return h('div', { class: `studio${stMovil.completo ? ' completo' : ''}` },
     publicadas(), flujo(),
     h('section', { class: 'seccion st-primero' }, cab('Lo', 'primero', null, pend.length ? `${plural(pend.length, 'guion', 'guiones')} para grabar` : null), !S.grabar.ok ? sinLeer('Los guiones') : uno ? h('div', { class: 'primero consola' }, h('p', { class: 'px' }, 'Graba esto primero'), h('ul', null, guion(uno))) : h('p', { class: 'vacio' }, '¡Todo grabado! Nada espera tu voz.'), resto.length ? h('details', { class: 'mas' }, h('summary', null, `Después: ${plural(resto.length, 'guion más', 'guiones más')}`), h('ul', { class: 'grabar' }, resto.map(guion))) : null),
@@ -278,41 +294,55 @@ function editorGuion(g) {
     h('p', { class: 'nota' }, 'Queda anotado como «Cambiar» para tu agente, con las frases que tocaste. Nada se publica desde acá.')];
 }
 
-// ---------- lector: una frase por pantalla, se avanza con un toque. Con cámara (Studio): el teléfono te graba mientras el texto pasa, y al terminar lo ves y lo mandas al Mac.
+// ---------- lector: una frase por pantalla, se avanza con un toque. Con cámara (Studio): el teléfono te graba mientras el texto pasa, y al terminar dices qué se hace con la toma.
 let leyendo = null;
-function lector(g, conCamara) {
-  if (conCamara && GRABAR) { avisa('Modo Grabar: acá no se abre la cámara'); conCamara = false; }
+// soloVoz: lo mismo, con el micrófono y sin cámara. Lo usan los guiones en partes, para que cada toma de voz también lleve su parte
+function lector(g, conCamara, soloVoz) {
+  if (conCamara && GRABAR) { avisa(`Modo Grabar: acá no se abre ${soloVoz ? 'el micrófono' : 'la cámara'}`); conCamara = false; }
   if (conCamara && !puedeGrabar()) { avisa('Este navegador no deja grabar acá: te abro el guion para leerlo'); conCamara = false; }
-  leyendo = { g, i: -1, t0: 0, seg: 0, cam: conCamara ? { G: grabacion('video'), st: 'abriendo', vivo: h('video', { class: `lc-vivo ${formaDe()}`, muted: true, playsinline: true, autoplay: true }) } : null }; document.body.style.overflow = 'hidden';
+  leyendo = { g, orden: g.frases.map((_, k) => k), partes: g.partes?.length ? g.partes : null, sel: 'todo', i: -1, t0: 0, seg: 0, cam: conCamara ? { G: grabacion(soloVoz ? 'audio' : 'video'), st: 'abriendo', voz: !!soloVoz, medidor: creaMedidor({ h }), vivo: soloVoz ? null : h('video', { class: `lc-vivo ${formaDe()}`, muted: true, playsinline: true, autoplay: true }) } : null }; if (conCamara) eligeParte(porDefecto()); document.body.style.overflow = 'hidden';
   navigator.wakeLock?.request('screen').then((w) => { if (leyendo) leyendo.luz = w; else w.release(); }).catch(() => {});
-  const c = leyendo.cam; if (c) { c.vivo.muted = true; c.G.abre().then((s) => { if (leyendo?.cam !== c) return c.G.suelta(); c.vivo.srcObject = s; c.st = 'lista'; pintaLector(); }).catch((e) => { if (leyendo?.cam !== c) return; c.st = 'falla'; c.error = e.message; pintaLector(); }); }
+  const c = leyendo.cam; if (c) { if (c.vivo) c.vivo.muted = true; c.G.abre().then((s) => { if (leyendo?.cam !== c) return c.G.suelta(); if (c.vivo) c.vivo.srcObject = s; c.st = 'lista'; c.medidor.mira(c.G); pintaLector(); c.G.escucha(); }).catch((e) => { if (leyendo?.cam !== c) return; c.st = 'falla'; c.error = e.message; pintaLector(); }); }
   pintaLector();
 }
-function cierraLector() { const c = leyendo?.cam; if (c?.st === 'subiendo') return avisa('Espera que termine de subir'); if (c?.st === 'grabando' && !confirm('¿Cortar la grabación sin guardarla?')) return; c?.G.suelta(); if (c?.url) URL.revokeObjectURL(c.url); clearInterval(c?.tic); leyendo?.luz?.release?.(); leyendo = null; document.body.style.overflow = ''; $('#lector').hidden = true; $('#lector').classList.remove('con-camara'); pinta(); }
-async function empiezaToma() { const c = leyendo?.cam; if (!c || c.st !== 'lista') return avanza(1); try { await c.G.empieza(); } catch (e) { c.st = 'falla'; c.error = e.message; return pintaLector(); } c.st = 'grabando'; c.tic = setInterval(() => { const r = document.querySelector('#lector .lc-reloj'); if (r) r.textContent = mmss(c.G.segundos()); }, 500); avanza(1); }
-async function terminaToma() { const c = leyendo?.cam; if (!c || c.st !== 'grabando') return avanza(1); clearInterval(c.tic); try { c.r = await c.G.para(); } catch (e) { c.st = 'falla'; c.error = e.message; return pintaLector(); } c.url = URL.createObjectURL(c.r.blob); c.st = 'revisar'; leyendo.i = leyendo.g.frases.length; leyendo.seg = c.r.segundos; pintaLector(); }
-function otraToma() { const c = leyendo.cam; if (c.url) URL.revokeObjectURL(c.url); c.url = null; c.r = null; c.sube = null; c.st = 'lista'; leyendo.i = -1; leyendo.seg = 0; pintaLector(); }
-async function enviaToma() {
-  const c = leyendo.cam, g = leyendo.g; c.st = 'subiendo'; pintaLector();
-  c.sube ??= subida(c.r.blob, `video-${nombreDe(g.titulo ?? g.gancho)}.${c.r.ext}`, pz.tiene(g.id) ? { pieza: g.id, tipo: 'video' } : null, (a, b) => { const p = document.querySelector('#lector progress'), s = document.querySelector('#lector .lc-sube'); if (p) { p.max = b; p.value = a; } if (s) s.textContent = `Subiendo · ${mb(a)} de ${mb(b)}`; });
-  try { await c.sube(); c.st = 'recibido'; c.sube = null; } catch (e) { c.st = 'cortado'; c.error = e.message; } pintaLector();
-}
-function avanza(d) { const l = leyendo; if (!l) return; if (l.cam && l.i === l.g.frases.length - 1 && d > 0 && l.cam.st === 'grabando') return terminaToma(); if (l.i < 0 && d > 0) l.t0 = Date.now(); l.i = Math.max(-1, Math.min(l.g.frases.length, l.i + d)); if (l.i === l.g.frases.length && !l.seg) l.seg = Math.round((Date.now() - l.t0) / 1000); if (l.i < l.g.frases.length) l.seg = 0; pintaLector(); }
-const TRAS = ['revisar', 'subiendo', 'cortado', 'recibido'];
+// en partes: grabar todo, lo que falta o una sola. Sin elegir, lo que falta si ya hay algo grabado
+const porDefecto = () => { const P = leyendo.partes; return P?.some((p) => p.aprobada && !p.ya) ? 'aprobado' : P?.some((p) => p.ya) && P.some((p) => !p.ya) ? 'falta' : 'todo'; };
+function eligeParte(sel) { const l = leyendo, P = l.partes; l.sel = P ? sel : 'todo'; l.orden = !P || l.sel === 'todo' ? l.g.frases.map((_, k) => k) : indices(l.sel === 'falta' ? ordenadas(P).filter((p) => !p.ya) : l.sel === 'aprobado' ? P.filter((p) => p.aprobada && !p.ya) : [P[l.sel]]); if (P && l.sel === 'todo') l.orden = indices(ordenadas(P));
+  if (P && l.cam?.voz && typeof l.sel === 'string') { const L = l.orden.filter((k) => !l.g.aCamara?.includes(k + 1)); if (L.length) l.orden = L; } }   // con pura voz no se le piden las que van a cámara
+const nombreSel = (l) => (l.sel === 'todo' ? '' : l.sel === 'falta' ? (hayAprobado(l.partes) ? 'los extras' : 'lo que falta') : l.sel === 'aprobado' ? 'lo aprobado' : l.partes[l.sel].nombre);
+function cierraLector() { const c = leyendo?.cam; if (['grabando', 'pausa'].includes(c?.st) && !confirm('¿Cortar la grabación sin guardarla?')) return; c?.medidor.para(); c?.G.suelta(); clearInterval(c?.tic); leyendo?.luz?.release?.(); leyendo = null; document.body.style.overflow = ''; $('#lector').hidden = true; $('#lector').classList.remove('con-camara'); pinta(); }
+async function empiezaToma() { const c = leyendo?.cam; if (!c || c.st !== 'lista') return avanza(1); c.muda = null; try { await c.G.empieza(); } catch (e) { c.st = 'falla'; c.error = e.message; return pintaLector(); } c.st = 'grabando'; leyendo.eligiendo = false; leyendo.marcas = creaMarcas(leyendo.g.frases, leyendo.partes); c.tic = setInterval(() => { const r = document.querySelector('#lector .lc-reloj'); if (r) r.textContent = mmss(c.G.segundos()); }, 500); avanza(1); }
+// la toma pasa al panel «¿Qué hago con esto?», con su pieza ya elegida. «Grabar de nuevo» deja la cámara lista para otra
+// cortada: paró antes de la última frase. Van las partes que alcanzó, y las otras quedan pendientes
+async function terminaToma(cortada = false) { const c = leyendo?.cam, g = leyendo?.g; if (!c || !['grabando', 'pausa'].includes(c.st)) return avanza(1); clearInterval(c.tic); const marcas = leyendo.marcas.lista(c.G.ahora(), cortada); c.st = 'cerrando'; let r; try { r = await c.G.para(); r.partes = marcas; } catch (e) { c.st = 'falla'; c.error = e.message; return pintaLector(); } if (leyendo?.cam !== c) return; c.st = 'lista'; c.muda = r.mudo ? r : null; leyendo.i = -1; leyendo.seg = 0; pintaLector(); if (c.muda) return; if (r.huecos >= 3) avisa(dichoHuecos(r.huecos)); entregaToma(c, g, r); }
+// pausar entre partes, en el mismo archivo. Si el navegador no deja, la toma se cierra ahí y lo que falta va en otra
+function pausaToma() { const c = leyendo?.cam; if (c?.st !== 'grabando') return; if (c.G.pausa()) { c.st = 'pausa'; pintaLector(); } else { avisa('Este navegador no deja pausar: te guardo esta toma y sigues con lo que falta'); terminaToma(true); } }
+function sigueToma() { const c = leyendo?.cam; if (c?.st !== 'pausa') return; if (!c.G.sigue()) { avisa('No pude seguir: te guardo lo que llevas'); return terminaToma(true); } c.st = 'grabando'; pintaLector(); }
+function repiteFrase() { const l = leyendo; if (l?.cam?.st !== 'grabando' || l.i < 0) return; l.marcas.entra(l.orden[l.i], l.cam.G.ahora()); pintaLector(); }
+function entregaToma(c, g, r) {
+  const N = [...new Set((r.partes ?? []).map((m) => m.parte).filter(Boolean))], sola = N.length === 1 ? ` ${N[0]}` : '';
+  // si todavía falta una parte, el lector queda abierto y listo para esa
+  const sigueCon = () => { const l = leyendo; if (l?.cam !== c) return; if (l.partes) { const cam = g.aCamara ?? []; l.partes = conMarcas(l.partes, (r.partes ?? []).filter((m) => !c.voz || !/cara/i.test(g.etiqueta ?? '') || (cam.length && !cam.includes(m.n)))); const F = l.partes.filter((p) => !p.ya), deCara = F.filter((p) => indices([p]).every((k) => cam.includes(k + 1))); if (c.voz && deCara.length && !F.some((p) => p.aprobada && !deCara.includes(p))) { cierraLector(); return avisa(`Falta lo que va a cámara: ${lista(deCara.map((p) => p.nombre))}`); } if (F.length) { eligeParte(porDefecto()); return pintaLector(); } } cierraLector(); };
+  envios.abre([{ blob: r.blob, nombre: `${c.voz ? 'voz' : 'video'}-${nombreDe(`${sola} ${g.titulo ?? g.gancho}`.trim())}.${r.ext}`, segundos: r.segundos, grabado: true, partes: r.partes }], { pieza: g.id && pz.tiene(g.id) ? g.id : null, titulo: g.titulo ?? g.gancho, repite: () => {}, alEnviar: sigueCon }); }
+function avanza(d) { const l = leyendo; if (!l || ['pausa', 'cerrando'].includes(l.cam?.st)) return; const n = l.orden.length; if (l.cam && l.i === n - 1 && d > 0 && l.cam.st === 'grabando') return terminaToma(); if (l.i < 0 && d > 0) l.t0 = Date.now(); l.i = Math.max(-1, Math.min(n, l.i + d)); if (l.i >= 0 && l.i < n && l.cam?.st === 'grabando') l.marcas.entra(l.orden[l.i], l.cam.G.ahora()); if (l.i === n && !l.seg) l.seg = Math.round((Date.now() - l.t0) / 1000); if (l.i < n) l.seg = 0; pintaLector(); }
 function pintaLector() {
-  const { g, i, seg, cam: c } = leyendo, n = g.frases.length, x = $('#lector'), rec = c?.st === 'grabando';
-  const arriba = h('div', { class: 'arriba' }, h('div', { class: 'tramo' }, g.frases.map((_, k) => h('i', { class: k <= i ? 'ya' : null }))), h('div', { class: 'info' }, rec ? h('span', { class: 'lc-rec' }, h('i', { class: 'punto late' }), h('span', { class: 'lc-reloj' }, mmss(c.G.segundos()))) : h('span', null, i < 0 ? `${g.segundos ?? '?'} segundos en total` : i >= n ? 'Terminaste' : `${i + 1} de ${n}, ${g.segundos ?? '?'} segundos en total`), h('button', { type: 'button', 'aria-label': 'Cerrar', onclick: cierraLector }, ico('cruz')))); let medio, abajo;
-  if (c && TRAS.includes(c.st)) {
-    const st = c.st; medio = h('div', { class: 'frase lc-revisa' }, c.url && st !== 'recibido' && h('video', { class: 'lc-ver', src: c.url, controls: true, playsinline: true }), st === 'revisar' && h('em', null, `${mmss(c.r.segundos)} grabados, ${mb(c.r.blob.size)}. Míralo antes de mandarlo.`), st === 'subiendo' && [h('em', { class: 'lc-sube' }, 'Subiendo…'), h('progress', { max: 1, value: 0 })], st === 'cortado' && h('em', { class: 'lc-est' }, `${c.error} Tu toma sigue acá.`), st === 'recibido' && [cara('productor', null), h('strong', { class: 'corta' }, '¡Recibido en el Mac!'), h('em', null, 'Todavía nadie lo procesa: te aviso cuando esté.')]);
-    abajo = st === 'recibido' ? [h('button', { class: 'boton suave', type: 'button', onclick: otraToma }, 'Otra toma'), g.tipo === 'grabar' ? h('button', { class: 'boton', type: 'button', onclick: () => { cierraLector(); decide(g, 'dale', 'Ya lo grabé (video subido desde Studio)'); } }, 'Ya lo grabé') : h('button', { class: 'boton', type: 'button', onclick: cierraLector }, 'Listo')]
-      : st === 'subiendo' ? [h('p', { class: 'nota' }, 'No cierres esta página.')] : [h('button', { class: 'boton suave', type: 'button', onclick: otraToma }, 'Otra toma'), h('button', { class: 'boton', type: 'button', onclick: enviaToma }, st === 'cortado' ? 'Reintentar' : 'Enviar al Mac')];
-  } else if (i < 0) {
-    const est = !c ? null : c.st === 'abriendo' ? 'Abriendo la cámara…' : c.st === 'falla' ? c.error : null;
-    medio = h('button', { class: 'frase', type: 'button', onclick: () => (c ? empiezaToma() : avanza(1)) }, !c && cara('productor', null), h('strong', { class: 'corta' }, g.titulo ?? g.gancho), g.consejo && h('em', null, g.consejo), est && h('em', { class: 'lc-est' }, est), c?.st === 'lista' && h('em', null, 'Mira al lente. Tocas y parte a grabar; cada toque pasa a la frase siguiente.'));
-    abajo = [h('button', { class: 'boton suave', type: 'button', onclick: cierraLector }, 'Volver'), c ? (c.st === 'falla' ? h('button', { class: 'boton', type: 'button', onclick: () => { leyendo.cam = null; pintaLector(); } }, 'Leer sin cámara') : h('button', { class: 'boton', type: 'button', disabled: c.st !== 'lista', onclick: empiezaToma }, h('i', { class: 'punto' }), 'Grabar')) : h('button', { class: 'boton', type: 'button', onclick: () => avanza(1) }, 'Empezar')];
-  } else if (i < n) { const f = g.frases[i]; medio = h('button', { class: 'frase', type: 'button', 'aria-live': 'polite', onclick: () => avanza(1) }, g.aCamara?.includes(i + 1) && h('em', null, 'Esta va a cámara'), h('strong', { class: f.length > 74 ? 'corta' : null }, f)); abajo = [h('button', { class: 'boton suave', type: 'button', onclick: () => avanza(-1) }, 'Atrás'), h('button', { class: 'boton', type: 'button', onclick: () => avanza(1) }, i === n - 1 ? (rec ? 'Terminar y parar' : 'Terminar') : 'Siguiente')]; }
+  const { g, i, seg, cam: c, orden, partes: P } = leyendo, n = orden.length, x = $('#lector'), pausa = c?.st === 'pausa', rec = c?.st === 'grabando' || pausa, total = P ? segundosDe(orden.map((k) => g.frases[k])) : g.segundos ?? '?', cambia = (k) => P && k > 0 && parteDe(P, orden[k]) !== parteDe(P, orden[k - 1]);
+  const arriba = h('div', { class: 'arriba' }, h('div', { class: 'tramo' }, orden.map((_, k) => h('i', { class: `${k <= i ? 'ya' : ''}${cambia(k) ? ' otra-parte' : ''}` || null }))), h('div', { class: 'info' }, rec ? h('span', { class: 'lc-rec' }, h('i', { class: `punto${pausa ? '' : ' late'}` }), h('span', { class: 'lc-reloj' }, mmss(c.G.segundos()))) : h('span', null, i < 0 ? (P ? `${n} ${n === 1 ? 'frase' : 'frases'}, unos ${total} segundos` : `${total} segundos en total`) : i >= n ? 'Terminaste' : `${i + 1} de ${n}, ${P ? 'unos ' : ''}${total} segundos en total`), h('button', { type: 'button', 'aria-label': 'Cerrar', onclick: cierraLector }, ico('cruz'))), c && ['lista', 'grabando', 'pausa'].includes(c.st) && c.medidor.nodo); let medio, abajo;
+  if (i < 0) {
+    const est = !c ? null : c.st === 'abriendo' ? (c.voz ? 'Abriendo el micrófono…' : 'Abriendo la cámara…') : c.st === 'falla' ? c.error : null;
+    medio = h('button', { class: 'frase', type: 'button', onclick: () => (c ? empiezaToma() : avanza(1)) }, !c && cara('productor', null), h('strong', { class: 'corta' }, g.titulo ?? g.gancho), !leyendo.eligiendo && g.consejo && h('em', null, g.consejo), est && h('em', { class: 'lc-est' }, est), c?.muda && h('span', { class: 'md-muda', role: 'alert' }, h('b', null, 'Esa toma quedó sin sonido'), h('span', null, `Duró ${mmss(c.muda.segundos)} y no se escucha nada. Revisa el micrófono y grábala de nuevo.`)), c?.st === 'lista' && !c.muda && !leyendo.eligiendo && h('em', null, `${c.voz ? '' : 'Mira al lente. '}Tocas y parte a grabar; cada toque pasa a la frase siguiente.`));
+    abajo = [c?.muda ? h('button', { class: 'boton suave', type: 'button', onclick: () => { const r = c.muda; c.muda = null; pintaLector(); entregaToma(c, g, r); } }, 'Usarla igual') : h('button', { class: 'boton suave', type: 'button', onclick: cierraLector }, 'Volver'), c ? (c.st === 'falla' ? h('button', { class: 'boton', type: 'button', onclick: () => { leyendo.cam = null; pintaLector(); } }, c.voz ? 'Leer sin grabar' : 'Leer sin cámara') : h('button', { class: 'boton', type: 'button', disabled: c.st !== 'lista', onclick: empiezaToma }, h('i', { class: 'punto' }), c.muda ? 'Grabar de nuevo' : 'Grabar')) : h('button', { class: 'boton', type: 'button', onclick: () => avanza(1) }, 'Empezar')];
+    if (P && c?.st === 'lista' && !c.muda) {   // una línea; las partes salen solo si las pide
+      const ap = hayAprobado(P), faltaOk = P.filter((p) => p.aprobada && !p.ya), F = faltaOk.length ? faltaOk : P.filter((p) => !p.ya), algo = P.some((p) => p.ya) && F.length > 0, op = (v, rot, ya) => h('button', { type: 'button', 'aria-pressed': String(leyendo.sel === v), class: ya ? 'ya' : null, onclick: () => { eligeParte(v); pintaLector(); } }, rot);
+      abajo.unshift(h('div', { class: 'lc-partes' }, algo && h('p', null, `${ap && !faltaOk.length ? 'Lo aprobado ya está. Extras, si quieres' : 'Te falta'}: ${lista(F.map((p) => p.nombre))}`), leyendo.eligiendo ? h('div', { class: 'lc-elige', role: 'group', 'aria-label': 'Qué grabas' }, faltaOk.length > 0 && op('aprobado', 'Lo aprobado'), op('todo', 'Todo'), algo && !faltaOk.length && op('falta', ap ? 'Los extras' : 'Lo que falta'), P.map((p, k) => op(k, p.nombre, p.ya))) : h('button', { type: 'button', class: 'lc-link', onclick: () => { leyendo.eligiendo = true; pintaLector(); } }, ap && faltaOk.length ? 'Grabar otra cosa: todo o una parte' : 'Grabar solo una parte')));
+      const s = nombreSel(leyendo); if (s) abajo.at(-1).replaceChildren(h('i', { class: 'punto' }), `Grabar ${s}`);
+    }
+  } else if (pausa) {
+    medio = h('div', { class: 'frase' }, h('strong', { class: 'corta' }, 'En pausa'), h('em', null, `Vas en: ${dondeVa(P, orden[i]) ?? `frase ${i + 1} de ${n}`}`));
+    abajo = [h('button', { class: 'boton suave', type: 'button', onclick: () => terminaToma(true) }, 'Parar acá'), h('button', { class: 'boton', type: 'button', onclick: sigueToma }, h('i', { class: 'punto' }), 'Seguir grabando')];
+  } else if (i < n) { const f = g.frases[orden[i]], donde = dondeVa(P, orden[i]), veces = rec ? leyendo.marcas.veces(orden[i]) : 0; medio = h('button', { class: 'frase', type: 'button', 'aria-live': 'polite', onclick: () => avanza(1) }, donde && h('em', { class: 'lc-parte' }, donde, hayAprobado(P) && !parteDe(P, orden[i]).aprobada && ' · extra', veces > 1 && h('small', null, `Toma ${veces}: la anterior quedó descartada`)), g.aCamara?.includes(orden[i] + 1) && h('em', null, 'Esta va a cámara'), h('strong', { class: f.length > 74 ? 'corta' : null }, f)); abajo = [h('button', { class: 'boton suave', type: 'button', onclick: () => avanza(-1) }, 'Atrás'), h('button', { class: 'boton', type: 'button', onclick: () => avanza(1) }, i === n - 1 ? (rec ? 'Terminar y parar' : 'Terminar') : 'Siguiente')]; if (P && rec) abajo.unshift(h('div', { class: 'lc-mas' }, h('button', { type: 'button', class: 'lc-link', onclick: repiteFrase }, 'Repetir esta frase'), h('button', { type: 'button', class: 'lc-link', onclick: pausaToma }, 'Pausa'))); }
   else { medio = h('div', { class: 'frase' }, cara('productor', null), h('strong', { class: 'corta' }, `¡Buena! Te tomó ${seg} segundos`), h('em', null, '«La última y nos vamos»')); abajo = [h('button', { class: 'boton suave', type: 'button', onclick: () => { leyendo.i = -1; leyendo.seg = 0; pintaLector(); } }, 'Otra toma'), g.tipo === 'grabar' ? h('button', { class: 'boton', type: 'button', onclick: () => { cierraLector(); decide(g, 'dale', 'Ya lo grabé'); } }, 'Ya lo grabé') : h('button', { class: 'boton', type: 'button', onclick: cierraLector }, 'Listo')]; }
-  const fondo = c && !TRAS.includes(c.st) && c.vivo; x.classList.toggle('con-camara', !!fondo);
+  const fondo = c && c.vivo; x.classList.toggle('con-camara', !!fondo);
   x.replaceChildren(...[fondo, arriba, medio, h('div', { class: 'abajo' }, abajo)].filter(Boolean)); if (fondo && c.vivo.srcObject) c.vivo.play?.().catch(() => {}); x.hidden = false; x.setAttribute('role', 'dialog'); x.setAttribute('aria-modal', 'true');
 }
 
@@ -381,15 +411,21 @@ const cambia = (k, v) => { const u = new URL(location.href); if (v == null) u.se
 $('#btn-noche').addEventListener('click', () => { Q.set('noche', noche() ? '0' : '1'); history.replaceState(null, '', `?${Q}${location.hash}`); pinta(); }); $('#btn-grabar').addEventListener('click', () => cambia('grabar', GRABAR ? null : '1'));
 ancho.addEventListener('change', () => { hoja(); pinta(); });
 const franja = creaFranja({ h, ejemplo: GRABAR, alTocar: () => abreModulo({ tipo: 'metas' }) }); $('#barra .marca').after(franja.nodo);   // las metas (1 a 4) y el sprint, en la barra entre la marca y la navegación, en Hoy, Agente y Oficina (metas.js, metas.css)
-const subidor = creaSubidor({ h, ejemplo: GRABAR, avisa });
-const pz = creaPieza({ h, ico, cara, cab, avisa, manda, trae, estado: () => E, GRABAR, alCambiar: () => { if (E && pantalla() === 'studio' && !document.activeElement?.id?.startsWith('t-')) pinta(); } });
+const envios = creaEnvios({ h, ico, avisa, ejemplo: GRABAR, piezas: () => (E?.studio.grabar.items ?? []).filter((x) => !x.cerrado && pz.tiene(x.id)).map((x) => ({ id: x.id, titulo: x.titulo, pide: x.etiqueta })), alLlegar: () => { trae(true); chat?.refresca(); } });   // «¿Qué hago con esto?»: lo que sube, con sus instrucciones (envio.js)
+const subidor = creaSubidor({ h, ejemplo: GRABAR, avisa, alElegir: (L) => envios.abre(L) });
+const pz = creaPieza({ h, ico, cara, cab, avisa, envia: (L, o) => envios.abre(L, o), manda, descarta, trae, estado: () => E, GRABAR, alCambiar: () => { if (E && pantalla() === 'studio' && !document.activeElement?.id?.startsWith('t-')) pinta(); } });
 const fono = creaLlamada({ h, ico, ejemplo: GRABAR, fijo: GRABAR ? Q.get('llamada') : null });   // en Modo Grabar, ?llamada=escucha|piensa|habla la deja quieta en ese estado
 // a quién llama: el de la ficha elegida. «escucha» viene de la última lectura de la lista (hasta 20 s)
 const llama = (id = 'marca') => { const a = chat.fichas().find((x) => x.id === id); fono.abre(!a || id === 'marca' ? {} : { con: id, nombre: a.nombre, escucha: a.escucha, escribir: () => { chat.elige(id); document.querySelector('.chat:not([hidden]) textarea')?.focus(); } }); };
 let celular = null; chat = creaChats({ h, ico, alPintar: () => celular?.pinta(), avisa: (t) => avisa(t), ejemplo: GRABAR, llamar: llama, alCard: (c) => panel.abreCard(c), alElegir: (id) => panel?.alElegir(id), alCambiar: (n) => { if (n !== porLeer) { if (n > porLeer && Date.now() - partida > 8000) brota('Mensaje', n - porLeer === 1 ? 'Un agente te escribió' : `${n - porLeer} mensajes nuevos`, () => { location.hash = '#chat'; }); porLeer = n; if (E && pantalla() === 'hoy' && !document.activeElement?.id?.startsWith('t-')) pinta(); else pintaBarra(); } } });
 if (GRABAR && Q.get('llamada')) fono.abre();
-panel = creaPanel({ h, ico, chat, avisa, cara, caja, ejemplo: GRABAR, cajon: '(max-width: 759px)', alPintar: () => celular?.pinta(), entrada: () => document.querySelector('.cel-turno'), visible: () => pantalla() === 'chat' && !!mando?.isConnected, alResponder: (con) => { if (con === 'marca') trae(true); },
-  engancha: (art, con, c, P, soloBoton) => { if (con !== 'marca' || !P?.armado || GRABAR) return; const x = tarjetasE().find((t) => t.id === c.id); if (x) pz.engancha(art, x, soloBoton); } });   // la del agente de la marca abre su pieza, como en Hoy
+panel = creaPanel({ h, ico, chat, avisa, cara, caja, ejemplo: GRABAR,
+  // lo que está para grabar no se decide en el turno: su card lleva a grabar, y al terminar el turno se recuerda cuántas son
+  paraGrabar: (con, c) => con === 'marca' && h('div', { class: 'botonera' }, h('button', { class: 'boton', type: 'button', onclick: () => pz.abre(c.id, null, c.titulo) }, 'Ver y grabar')),
+  porGrabar: (con, d) => { const n = con === 'marca' && !GRABAR && E ? pendientes().length : 0; return n > 0 && h('p', { class: 'te-esperan' }, n === 1 ? 'Te espera 1 para grabar. ' : `Te esperan ${n} para grabar. `, h('a', { href: '#studio', onclick: () => d.close() }, 'Ver en Studio')); }, cajon: '(max-width: 759px)', alPintar: () => celular?.pinta(), entrada: () => document.querySelector('.cel-turno'), visible: () => pantalla() === 'chat' && !!mando?.isConnected, alResponder: (con) => { if (con === 'marca') trae(true); },
+  engancha: (art, con, c, P, soloBoton) => { if (con !== 'marca' || !P?.armado || GRABAR) return; const x = tarjetasE().find((t) => t.id === c.id); if (x && c.turno !== false) pz.engancha(art, x, soloBoton); } });   // la del agente de la marca abre su pieza, como en Hoy
 celular = creaCelular({ h, ico, chat, panel, llamar: llama, noche, grabar: GRABAR, metas: () => franja.hay() && (() => abreModulo({ tipo: 'metas' })) }); $('#barra').prepend(celular.nodo);   // la fila única del chat en el teléfono (celular.css)
 pinta();
+AP.alCambiar(() => { if (E && !leyendo) pinta(); });
+if (!GRABAR) { envia.alCambiar(() => { if (E && !leyendo && !document.activeElement?.id?.startsWith('t-')) pinta(); }); envia.retoma((x) => { delete escribiendo[x.card]; guardaEscrito(); trae(true); panel.trae(chat.actual(), true); avisa('Llegó lo que faltaba enviar'); }); }
 trae(); franja.trae(); setInterval(() => { if (!document.hidden) { trae(); franja.trae(); } if (!document.hidden && pantalla() === 'chat') panel.trae(chat.actual()); }, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { trae(); franja.trae(); } });
