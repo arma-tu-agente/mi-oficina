@@ -23,7 +23,7 @@ const todoEn = (dir) => archivos(dir).map((f) => { try { return fs.readFileSync(
 describe('equipo · los archivos del chat son de la persona y de su agente, de nadie más', () => {
   let o, marta, ana, beto, agAna, agOtro, agBeto, foto, doc, idMsj;
   test('Ana manda una foto y un PDF a su agente: se guardan sin metadatos, en su carpeta, y los ve', async () => {
-    o = await deEquipo({ publico: 'oficina.ejemplo.test' }); marta = o.marta; ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
+    o = await deEquipo({ publico: 'oficina.ejemplo.test' }); marta = o.marta; ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333');
     agAna = await agente(o, ana, 'mio', 'Ayudante'); agOtro = await agente(o, ana, 'otro', 'Segundo'); agBeto = await agente(o, beto, 'suyo', 'Hornero');
     foto = await subido(ana, o, png(), 'torta de novios.png'); doc = await subido(ana, o, pdf(), '../../presupuesto <ana>.pdf');
     assert.equal(foto.clase, 'imagen'); assert.equal(foto.ancho, 3); assert.equal(foto.alto, 2); assert.equal(doc.clase, 'pdf'); assert.ok(!/[\\/<>]/.test(doc.nombre), `el nombre queda limpio: ${doc.nombre}`);
@@ -89,7 +89,7 @@ describe('equipo · los archivos del chat son de la persona y de su agente, de n
   });
   test('quitar el acceso corta también los archivos; y una cuenta restablecida no hereda los de antes', async () => {
     const tok = (await marta.post('/api/equipo/reinvitar', { id: 'beto' })).json.enlace.split('#')[1], fb = await subido(beto, o, pdf('DE-BETO'), 'beto.pdf'); assert.equal((await beto.post('/api/mensajes', { id: uuid(), texto: 'x', con: 'suyo', adjuntos: [fb.id] })).status, 200);
-    const nuevo = Object.assign(navegador(o), { ip: '198.51.100.44' }); assert.equal((await nuevo.unirse(tok, 'clave-nueva-de-beto-1')).status, 200, 'sin la clave anterior: la cuenta parte de cero');
+    const nuevo = Object.assign(navegador(o), { ip: '198.51.100.44' }); assert.equal((await nuevo.unirse(tok, 'clave-nueva-de-martillo-1')).status, 200, 'sin la clave anterior: la cuenta parte de cero');
     assert.equal((await nuevo.get(`/api/adjuntos/${fb.id}`)).status, 404, 'quien abrió el enlace no ve los archivos de antes'); assert.equal((await agBeto.pide(`/api/agente/adjuntos/${fb.id}`)).status, 401, 'y el agente de antes quedó sin credencial');
     assert.ok(archivos(path.join(o.datos, 'personas', 'beto', 'archivo')).some((f) => f.endsWith(`${fb.id}.pdf`)), 'quedaron archivados en el computador de la oficina');
     assert.equal((await marta.post('/api/equipo/quitar', { id: 'ana' })).status, 200); assert.equal((await ana.get(`/api/adjuntos/${doc.id}`)).status, 401); assert.equal((await agAna.pide(`/api/agente/adjuntos/${doc.id}`)).status, 401); assert.equal((await sube(agAna, o, pdf(), 'a.pdf')).status, 401); assert.equal((await sube(ana, o, pdf(), 'a.pdf')).status, 401);
@@ -99,7 +99,7 @@ describe('equipo · los archivos del chat son de la persona y de su agente, de n
 describe('equipo · el agente remoto sube y baja por la dirección, con su credencial', () => {
   const cliente = (cwd, args, { entrada = '', env = {} } = {}) => new Promise((ok) => { const h = atado(spawn('node', [path.join(RAIZ, 'conexion.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, NODE_NO_WARNINGS: '1', OFICINA_PRUEBA_PASO_MS: '40', OFICINA_PRUEBA_JUNTA_MS: '200', ...env } })); let salida = '', error = ''; h.stdout.on('data', (d) => { salida += d; }); h.stderr.on('data', (d) => { error += d; }); h.stdin.end(entrada); h.on('exit', (codigo) => ok({ codigo, salida, error })); });
   test('responder con archivos y esperar con archivos, desde otra carpeta; un audio llega con su transcripción', { skip: !HAY_FFMPEG && 'falta ffmpeg' }, async () => {
-    const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'manda la cotización de las tortas|700' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
+    const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'manda la cotización de las tortas|700' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333');
     const cwd = path.join(o.tmp, 'computador-de-ana', 'mi-agente'), otra = path.join(o.tmp, 'computador-de-beto'); fs.mkdirSync(cwd, { recursive: true }); fs.mkdirSync(otra, { recursive: true });
     const c = (await ana.post('/api/agentes/codigo', {})).json, cb = (await beto.post('/api/agentes/codigo', {})).json;
     assert.equal((await cliente(cwd, ['conectar', 'mio', 'Ayudante', '--oficina', o.base, '--codigo', c.codigo])).codigo, 0); assert.equal((await cliente(otra, ['conectar', 'suyo', 'Hornero', '--oficina', o.base, '--codigo', cb.codigo])).codigo, 0);
@@ -128,7 +128,7 @@ describe('equipo · el agente remoto sube y baja por la dirección, con su crede
 // un agente de mentira con la credencial que guardó conexion.mjs en esa carpeta
 describe('equipo · una card se puede contestar con un audio', { skip: !HAY_FFMPEG && 'falta ffmpeg' }, () => {
   test('el audio va en el mismo mensaje; solo uno, solo de audio, solo suyo y una sola vez', async () => {
-    const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'que sea de chocolate|200' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
+    const o = await deEquipo({ mas: { OFICINA_PRUEBA_TRANSCRIBE: 'que sea de chocolate|200' } }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333');
     const agAna = await agente(o, ana, 'mio', 'Ayudante'), agBeto = await agente(o, beto, 'suyo', 'Hornero'), panel = { areas: [{ id: 'pedidos', titulo: 'Pedidos', cards: ['uno', 'dos', 'tres'].map((id) => ({ id, titulo: `Torta ${id}`, pregunta: '¿Va?' })) }] };
     for (const ag of [agAna, agBeto]) assert.equal((await ag.post('/api/agente/panel', panel)).status, 200);
     const voz = await subido(ana, o, wav(), 'nota.wav'), foto = await subido(ana, o, png(), 'foto.png'), responde = (quien, con, cuerpo) => quien.post('/api/panel/responder', { con, ...cuerpo }); assert.equal(voz.clase, 'audio');
@@ -160,7 +160,7 @@ describe('una persona · los archivos del chat y el aviso de reuniones', () => {
   });
   test('publicada: sin la clave no se sube ni se baja', async () => {
     const o = await oficina({ publico: 'una.ejemplo.test' }); abiertas.push(o); const en = await corre(['candado.mjs', 'enlace'], { env: o.env }); await o.prende(); const yo = Object.assign(navegador(o), { ip: '192.0.2.20' });
-    assert.equal((await yo.form('/crear-clave', { token: en.salida.trim().split('#')[1], clave: 'clave-de-una-persona', otra: 'clave-de-una-persona' })).status, 303);
+    assert.equal((await yo.form('/crear-clave', { token: en.salida.trim().split('#')[1], clave: 'clave-de-tres-cerros', otra: 'clave-de-tres-cerros' })).status, 303);
     const f = await subido(yo, o, pdf('PRIVADO'), 'a.pdf'), otro = Object.assign(navegador(o), { ip: '192.0.2.21' });
     assert.ok([303, 401].includes((await otro.get(`/api/adjuntos/${f.id}`)).status)); assert.ok([303, 401].includes((await sube(otro, o, pdf(), 'b.pdf')).status)); assert.equal((await yo.get(`/api/adjuntos/${f.id}`)).status, 200);
   });

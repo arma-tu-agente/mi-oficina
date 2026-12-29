@@ -12,9 +12,10 @@
 //   node chat.mjs meta --ver                                las metas publicadas    ·   node chat.mjs meta --actualizar-youtube   pone al día los suscriptores de la meta de YouTube
 // Sin --agente es el agente de la marca, como siempre. Cómo conectarse: CONECTAR-UN-AGENTE.md.
 // En una oficina de equipo, o desde otro computador, los mismos comandos van por la dirección de la oficina, con la credencial del agente: conexion.mjs y GUIA-PERSONA.md.
-import crypto from 'node:crypto'; import { agrega, agentes, conecta, dormir, esCon, esUi, late, lee, limpio, sello, CON, FIRMAS, MAX } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { valida, guarda, publicado, respuestas, conEstado, TOPE, DECISION } from './paneles.mjs';
+import crypto from 'node:crypto'; import { DIR, agrega, agentes, conecta, dormir, esCon, esUi, late, lee, limpio, sello, CON, FIRMAS, MAX } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { valida, guarda, publicado, respuestas, conEstado, TOPE, DECISION } from './paneles.mjs';
 import * as DE from './decisiones.mjs'; import * as M from './metas.mjs'; import * as A from './adjuntos.mjs'; import fs from 'node:fs'; import path from 'node:path';
 import { corre as porDireccion, esRemoto } from './conexion.mjs'; import { esEquipo, modo, ROTO } from './equipo.mjs';
+import { DUENO } from './ajustes.mjs';
 const sale = (t) => { console.error(t); process.exit(2); }; let [orden, ...resto] = process.argv.slice(2);
 // Con una credencial (.oficina/<id>.json en esta carpeta, o al conectar con --oficina y --codigo), estos mismos comandos van por la dirección de la oficina: conexion.mjs.
 if (esRemoto()) { await porDireccion(process.argv.slice(2)); process.exit(0); }
@@ -31,6 +32,8 @@ const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return nul
 //   node chat.mjs estado --agente <id> [--persona] --fin   ·   node chat.mjs estado --ver   ·   node chat.mjs avatar <sala> [--motivo "texto"]   ·   node chat.mjs avatar --ver
 //   echo "texto" | node chat.mjs sala [--agente <id>] [--firma Productor]   escribe en el chat de la sala   ·   node chat.mjs esperar --sala [--agente <id>]
 if (orden === 'estado' || orden === 'avatar' || orden === 'personaje' || orden === 'sala' || (orden === 'esperar' && resto.includes('--sala'))) { await (await import('./enlinea-cli.mjs')).corre(orden, resto); process.exit(0); }
+// ¿sigue abierta la llamada directa? Lo anota el servidor (llamada.mjs); si se cayó, su proceso ya no está
+const llamadaAbierta = (con) => { try { const x = JSON.parse(fs.readFileSync(path.join(DIR, 'llamada.json'), 'utf8')); process.kill(x.pid, 0); return x.abierta === true && x.modo === 'directo' && (x.con ?? CON) === con; } catch { return false; } };
 
 if (orden === 'conectar') {
   const ui = opcion('ui'); if (ui && !esUi(ui)) sale('La pantalla propia tiene que ser una dirección https dentro de tu dominio (OFICINA_DOMINIO_UI). Sin ese dominio configurado no se acepta ninguna.');
@@ -87,10 +90,12 @@ if (orden === 'conectar') {
       return L;
     };
     const enCurso = (L) => L.some((m) => m.adjuntos?.some((a) => A.lee(a.id)?.transcripcion?.estado === 'en curso'));
-    const sinVer = () => { late(con); return lee().mensajes.filter((m) => m.de === 'dueno' && m.con === con && !m.visto); }; let L = sinVer();
-    while (!L.length) { while (!sinVer().length) await dormir(1000); await dormir(5000); L = sinVer(); }   // si otra espera se los llevó en esos 5 segundos, sigue esperando
-    for (const t0 = Date.now(); enCurso(L) && Date.now() - t0 < ESPERA_TXT; ) { late(con); await dormir(500); }   // un audio espera su transcripción hasta 90 segundos; si no alcanza, el mensaje sale igual y lo dice
-    await escribe(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} del dueño en el chat de Mi oficina${con === CON ? '' : `, para ${yo.nombre}`}\n${L.map((m) => `\n[${m.cuando.slice(0, 10)} ${m.cuando.slice(11, 16)}]\n${[...(m.texto ? m.texto.split('\n') : []), ...(m.adjuntos ?? []).flatMap(cuentaArchivo)].map((x) => `  ${x}`).join('\n')}\n${m.card ? `  (respuesta a tu card «${m.card.id}», área «${m.card.area}»)\n` : ''}`).join('')}`);
+    // en una llamada con la sesión principal él está esperando oír la respuesta: se mira 5 veces por segundo y no se junta nada
+    let latio = 0; const enLlamada = (M) => M.some((m) => m.directo), sinVer = () => { if (Date.now() - latio > 900) { late(con); latio = Date.now(); } return lee().mensajes.filter((m) => m.de === 'dueno' && m.con === con && !m.visto); }; let L = sinVer();
+    while (!L.length) { while (!sinVer().length) await dormir(200); for (const t0 = Date.now(); Date.now() - t0 < 5000 && !enLlamada(sinVer()); ) await dormir(200); L = sinVer(); }   // si otra espera se los llevó en esos 5 segundos, sigue esperando
+    for (const t0 = Date.now(); enCurso(L) && Date.now() - t0 < ESPERA_TXT && !enLlamada(sinVer()); ) { late(con); await dormir(500); }   // un audio espera su transcripción hasta 90 segundos; si no alcanza, el mensaje sale igual y lo dice
+    if (enLlamada(L)) await escribe(llamadaAbierta(con) ? `📞 LLAMADA ABIERTA: ${DUENO} te está hablando ahora y espera oírte.\nContesta al tiro y corto (una o dos frases): echo "…" | node chat.mjs responder${con === CON ? '' : ` --agente ${con}`}\nLo que mandes se dice en voz alta apenas llega. Si necesitas tiempo, dilo en una frase y manda el resultado después. Luego vuelve a esperar.\n\n` : '📞 Lo dijo en una llamada que ya terminó: lo que contestes queda en el chat.\n\n');
+    await escribe(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} del dueño en el chat de Mi oficina${con === CON ? '' : `, para ${yo.nombre}`}\n${L.map((m) => `\n[${m.cuando.slice(0, 10)} ${m.cuando.slice(11, 16)}]${m.directo ? ' 📞 por llamada' : ''}${m.yaVista ? ' (siguió hablando: esta frase completa y reemplaza la anterior)' : ''}\n${[...(m.texto ? m.texto.split('\n') : []), ...(m.adjuntos ?? []).flatMap(cuentaArchivo)].map((x) => `  ${x}`).join('\n')}\n${m.card ? `  (respuesta a tu card «${m.card.id}», área «${m.card.area}»)\n` : ''}`).join('')}`);
     for (const m of L) agrega({ id: m.id, visto: sello() });   // recién después de imprimirlos: «Visto» es que alguien los leyó
   } else {
     const f = opcion('firma'), P = [], enCard = orden === 'decisiones'; if (enCard && resto.length) sale(USO); if (enCard && process.stdin.isTTY) sale(`${USO}\nLas decisiones entran por stdin, en JSON. Ejemplo en CONECTAR-UN-AGENTE.md, «Varias decisiones, una sola card».`);   // P: los archivos, en el orden en que vienen

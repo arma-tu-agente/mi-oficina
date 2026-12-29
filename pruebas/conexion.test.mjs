@@ -16,7 +16,7 @@ const chat = async () => (await ana.get('/api/mensajes?con=mi-agente')).json;
 const veces = (t, que) => t.split(que).length - 1;
 
 before(async () => {
-  o = await oficinaDeEquipo(); ana = await suma(o, 'Ana Ficticia', 'clave-de-ana-22');
+  o = await oficinaDeEquipo(); ana = await suma(o, 'Ana Ficticia', 'clave-de-pincel-22');
   medio = http.createServer((req, res) => {
     const que = corta(req.method, req.url); if (que === 'antes') return req.socket.destroy();
     const p = http.request({ host: '127.0.0.1', port: o.puerto, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${o.puerto}` } }, (r) => { if (que === 'despues') { r.resume(); return r.on('end', () => req.socket.destroy()); } res.writeHead(r.statusCode, r.headers); r.pipe(res); });

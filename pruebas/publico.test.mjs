@@ -3,7 +3,7 @@ import { test, before, after, describe } from 'node:test'; import assert from 'n
 import { oficinaDeEquipo, navegador, suma, uuid } from './ayuda.mjs'; import { direccion } from '../conexion.mjs';
 
 const DOMINIO = 'oficina.pasteleria.test'; let o, marta, ana;
-before(async () => { o = await oficinaDeEquipo({ publico: DOMINIO }); marta = o.marta; ana = await suma(o, 'Ana Ficticia', 'clave-de-ana-22'); });
+before(async () => { o = await oficinaDeEquipo({ publico: DOMINIO }); marta = o.marta; ana = await suma(o, 'Ana Ficticia', 'clave-de-pincel-22'); });
 after(async () => { await o?.borra(); });
 const directo = (cabeceras, ruta = '/api/yo') => new Promise((ok) => { http.get({ host: '127.0.0.1', port: o.puerto, path: ruta, headers: cabeceras }, (r) => { r.resume(); r.on('end', () => ok(r)); }); });
 
@@ -28,8 +28,8 @@ describe('tope de intentos', () => {
   });
   test('después de 5 claves malas, ni la buena entra desde ahí; desde otra parte, sí', async () => {
     const malo = navegador(o); malo.ip = '198.51.100.20'; for (let i = 0; i < 5; i++) assert.equal((await malo.entra('marta', `adivino-la-clave-${i}`)).status, 401);
-    const r = await malo.entra('marta', 'clave-de-marta-1'); assert.equal(r.status, 429); assert.ok(!malo.galleta); assert.equal(r.cabeceras['retry-after'], '900');
-    const casa = navegador(o); casa.ip = '198.51.100.21'; assert.equal((await casa.entra('marta', 'clave-de-marta-1')).status, 303);
+    const r = await malo.entra('marta', 'clave-de-tornillo-1'); assert.equal(r.status, 429); assert.ok(!malo.galleta); assert.equal(r.cabeceras['retry-after'], '900');
+    const casa = navegador(o); casa.ip = '198.51.100.21'; assert.equal((await casa.entra('marta', 'clave-de-tornillo-1')).status, 303);
   });
   test('los códigos para conectar agentes y las invitaciones tampoco se adivinan a la fuerza', async () => {
     const malo = navegador(o); malo.ip = '198.51.100.30'; const alta = (codigo) => malo.pide('/api/agente/alta', { metodo: 'POST', cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ codigo, id: 'x1', nombre: 'X' }) });

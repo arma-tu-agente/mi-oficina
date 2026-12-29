@@ -19,7 +19,7 @@ export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
   o.equipo = (...args) => corre(['equipo.mjs', ...args], { env });
   o.prende = async () => {
     // la entrada queda abierta hacia esta prueba: si la prueba muere (aunque sea de golpe), se cierra y la oficina se apaga sola (OFICINA_PRUEBA_ATADA, en servidor.mjs)
-    o.hijo = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env, OFICINA_PRUEBA_ATADA: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }); o.hijo.stdin.on('error', () => {}); vivas.add(o.hijo); o.hijo.once('exit', () => vivas.delete(o.hijo));
+    o.hijo = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env: { ...process.env, NODE_NO_WARNINGS: '1', ...env, OFICINA_PRUEBA_ATADA: '1', OFICINA_ES_UNA_PRUEBA: 'si' }, stdio: ['pipe', 'pipe', 'pipe'] }); o.hijo.stdin.on('error', () => {}); vivas.add(o.hijo); o.hijo.once('exit', () => vivas.delete(o.hijo));
     o.hijo.stdout.on('data', (d) => { o.registro += d; }); o.hijo.stderr.on('data', (d) => { o.registro += d; });
     for (let i = 0; i < 100 && !o.registro.includes('PID'); i++) await dormir(50); if (!o.registro.includes('PID')) throw new Error(`la oficina no partió: ${o.registro}`);
   };
@@ -31,7 +31,7 @@ export async function oficina({ publico = '', datos = null, mas = {} } = {}) {
 // una oficina de equipo ya partida, con quien lidera adentro
 export async function oficinaDeEquipo(op = {}) {
   const o = await oficina(op), r = await o.equipo('iniciar', 'Pastelería Ficticia', '--lider', 'Marta Ficticia'); if (r.codigo) throw new Error(r.error);
-  await o.prende(); o.salidaIniciar = r.salida; o.marta = navegador(o); const e = await o.marta.unirse(o.enlace(r.salida), 'clave-de-marta-1'); if (![200, 303].includes(e.status)) throw new Error(`la líder no pudo entrar: ${e.status}`); return o;
+  await o.prende(); o.salidaIniciar = r.salida; o.marta = navegador(o); const e = await o.marta.unirse(o.enlace(r.salida), 'clave-de-tornillo-1'); if (![200, 303].includes(e.status)) throw new Error(`la líder no pudo entrar: ${e.status}`); return o;
 }
 
 // ---------- un navegador de mentira: guarda su cookie y manda el origen, como uno de verdad

@@ -1,7 +1,7 @@
 // Mi oficina · versión para equipos. Tres pestañas: Oficina (el mapa con todos y el chat común), Agente (tu chat privado con tus agentes y sus cards) y Equipo (quiénes son; quien lidera invita, quita y cambia salas y metas).
 // Quién eres lo dice tu sesión (GET /api/yo); lo que pasa llega en vivo por GET /api/vivo (SSE). La página no decide quién ve qué: solo muestra lo que el servidor le entrega.
 // Todo texto entra con textContent. Sin librerías.
-import { creaMapa } from './equipo-mapa.js'; import { creaChat } from './chat.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js';
+import { creaMapa } from './equipo-mapa.js'; import { creaChat } from './chat.js'; import { creaPanel } from './panel.js'; import { creaFranja } from './metas.js'; import { creaLlamada } from './llamada.js';
 import { dueno } from './iso-cuadro.js'; import { PARTES, opciones, completo, colorDe } from './personaje.js';
 
 const $ = (s) => document.querySelector(s);
@@ -15,6 +15,9 @@ const DIBUJO = {
   flecha: ['............', '.....#......', '.....##.....', '.....###....', '#########...', '##########..', '###########.', '##########..', '#########...', '.....###....', '.....##.....', '.....#......'],
   baja: ['............', '............', '....####....', '....####....', '....####....', '.##########.', '..########..', '...######...', '....####....', '.....##.....'],
   fono: ['............', '.###........', '.####.......', '.####.......', '..###.......', '..###.......', '...###......', '....###.....', '.....####...', '......#####.', '.......####.', '........##..'],
+  visto: ['............', '............', '..........##', '.........###', '........###.', '.......###..', '##....###...', '###..###....', '.######.....', '..####......', '...##.......', '............'],
+  puntos: ['............', '............', '............', '............', '.##..##..##.', '.##..##..##.', '............', '............', '............', '............', '............', '............'],
+  parlante: ['.....#......', '....##...#..', '...###....#.', '######.#..#.', '######..#.#.', '######..#.#.', '######.#..#.', '...###....#.', '....##...#..', '.....#......', '............', '............'],
   cruz: ['##........##', '###......###', '.###....###.', '..###..###..', '...######...', '....####....', '....####....', '...######...', '..###..###..', '.###....###.', '###......###', '##........##'],
 };
 function ico(n) { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), r = document.createElementNS(NS, 'path'); let d = ''; DIBUJO[n].forEach((f, y) => { for (const m of f.matchAll(/#+/g)) d += `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`; }); s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('class', 'ico'); s.setAttribute('shape-rendering', 'crispEdges'); s.setAttribute('aria-hidden', 'true'); r.setAttribute('d', d); s.append(r); return s; }
@@ -32,6 +35,7 @@ function monito(personaje, clase = 'eq-monito') { const s = dueno(0, false, null
 
 // ---------- la partida: quién soy
 const primera = await pide('/api/yo'); if (!primera.ok) throw new Error('sin sesión');
+if (primera.d.falta === 'segundo') { abreSegundo(primera.d.yo, true); await new Promise(() => {}); }
 let yo = primera.d.yo, oficina = primera.d.oficina, porLeerSala = 0;
 const lidera = () => yo.rol === 'lider', TABS = [['oficina', 'Oficina'], ['agente', 'Agente'], ['equipo', 'Equipo']];
 const pantalla = () => { const p = location.hash.slice(1); return TABS.some(([id]) => id === p) ? p : 'oficina'; };
@@ -49,6 +53,7 @@ const mapa = creaMapa({ h, ico, avisa, yo, activo: () => pantalla() === 'oficina
 // «estoy acá»: al tocar la oficina, y a lo más cada 5 minutos. Con eso el servidor sabe quién lleva rato sin tocarla (sale al Patio) y quién volvió (al Lobby).
 let pulsado = 0; const pulso = () => { if (document.hidden || Date.now() - pulsado < 300000) return; pulsado = Date.now(); fetch('/api/estados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pulso: true }) }).catch(() => { pulsado = 0; }); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, pulso, { passive: true, capture: true });
+const fono = primera.d.llamada ? creaLlamada({ h, ico, ejemplo: false, soloDirecto: true }) : null;   // solo si la oficina tiene oído (voz-remota.mjs)
 const chats = creaMisChats();
 const panel = creaPanel({ h, ico, chat: chats, avisa, cajon: '(max-width: 759px)', guarda: `mi-oficina-panel-plegado-${yo.id}`, visible: () => pantalla() === 'agente' && mando.isConnected });
 const mando = h('div', { class: 'mando' }, panel.nodo, h('div', { class: 'cm-charla' }, chats.nodo));
@@ -61,9 +66,10 @@ function creaMisChats() {
   }
   function crea(a) {
     const f = h('div', { class: 'quien', role: 'tablist', 'aria-label': 'Con quién hablas' });
-    const c = creaChat({ h, ico, avisa, ejemplo: false, con: a.id, nombre: a.nombre, cabecera: f, espacio: yo.id, alCard: (x) => panel.abreCard(x), alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); pintaBarra(); } });
+    const c = creaChat({ h, ico, avisa, ejemplo: false, con: a.id, nombre: a.nombre, cabecera: f, espacio: yo.id, llamar: fono && (() => llama(a.id)), alCard: (x) => panel.abreCard(x), alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); pintaBarra(); } });
     c.fichas = f; c.nodo.hidden = a.id !== actual; inst.set(a.id, c); caja.append(c.nodo);
   }
+  const llama = (id) => { const a = lista.find((x) => x.id === id); if (a) fono.abre({ con: id, nombre: a.nombre, escucha: a.escucha, escribir: () => { elige(id); inst.get(id)?.nodo.querySelector('textarea')?.focus(); } }); };
   function elige(id) {
     if (!inst.has(id)) return; if (id !== actual) { const antes = inst.get(actual); antes?.muestra(false); if (antes) antes.nodo.hidden = true; actual = id; memoria.pon(K, id); }
     const c = inst.get(id); c.nodo.hidden = false; c.muestra(aLaVista); fichas(); panel.alElegir(id);
@@ -103,6 +109,25 @@ function abreConectar() {
   abreModulo('Conecta a tu agente', [h('label', { for: 't-nombre-agente' }, '¿Cómo se llama tu agente?'), nombre, h('button', { type: 'button', class: 'boton', onclick: codigo }, 'Dame un código'), caja, suyos, h('p', { class: 'eq-nota' }, 'Un agente actúa solo por ti: no puede leer ni escribir en el chat privado de otra persona, ni administrar la oficina.')]); lista();
 }
 
+// ---------- el segundo paso: tu clave, la app de tu teléfono y el primer código. obligado: la oficina no se usa hasta activarlo
+function abreSegundo(quien, obligado = false, alListo = null) {
+  const clave = h('input', { id: 't-2-clave', type: 'password', autocomplete: 'current-password', maxlength: 200, required: true }), dice = h('p', { class: 'eq-restablecida', role: 'alert', hidden: true }), mal = (t) => { dice.textContent = t; dice.hidden = false; }, caja = h('div', { class: 'eq-segundo' });
+  const pide1 = h('form', { onsubmit: async (e) => { e.preventDefault(); dice.hidden = true; const r = await pide('/api/segundo/inicia', { clave: clave.value }); if (!r.ok) return mal(r.d.error ?? 'No se pudo.'); clave.value = ''; paso2(r.d); } }, h('p', null, 'Además de tu clave, la oficina te va a pedir un código de 6 números que cambia cada 30 segundos en tu teléfono. Así, quien sepa tu clave igual no entra.'), h('label', { for: 't-2-clave' }, 'Escribe tu clave para partir'), clave, h('button', { type: 'submit', class: 'boton' }, 'Seguir'));
+  function paso2(d) {
+    const cod = h('input', { id: 't-2-codigo', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, required: true }), b = h('button', { type: 'button', class: 'boton linea', onclick: () => copia(d.secreto.replace(/ /g, ''), b) }, 'Copiar la clave');
+    caja.replaceChildren(h('ol', { class: 'eq-pasos' }, h('li', null, 'Ten una app de códigos: Contraseñas (iPhone), Google Authenticator u otra.'), h('li', null, 'En el teléfono, toca el botón. En el computador, agrega una cuenta a mano con esta clave.'), h('li', null, 'Escribe acá los 6 números que salen.')),
+      h('a', { class: 'boton', href: d.app }, 'Abrir en mi app'), h('pre', { class: 'eq-cmd', tabindex: '0' }, d.secreto), b,
+      h('form', { onsubmit: async (e) => { e.preventDefault(); dice.hidden = true; const r = await pide('/api/segundo/activa', { codigo: cod.value }); if (!r.ok) { cod.value = ''; return mal(r.d.error ?? 'No se pudo.'); } if (obligado) return location.reload(); alListo?.(); } }, h('label', { for: 't-2-codigo' }, 'El código de ahora'), cod, h('button', { type: 'submit', class: 'boton' }, 'Activar')), dice); cod.focus();
+  }
+  caja.append(pide1, dice); const cuerpo = [caja, h('p', { class: 'eq-nota' }, 'Si pierdes el teléfono, entras con un enlace nuevo y tu código de recuperación. Tenlo guardado.')];
+  if (!obligado) return abreModulo('Segundo paso', cuerpo);
+  $('#nav').replaceChildren(); $('#pantalla').replaceChildren(h('div', { class: 'eq-hoja' }, h('h1', null, `${corto(quien.nombre)}, falta el `, h('span', { class: 'px' }, 'segundo paso')), h('p', null, 'En esta oficina es obligatorio: sin él no se abre nada más.'), cuerpo, h('button', { type: 'button', class: 'boton suave', onclick: async () => { await pide('/api/salir', {}); alCandado(); } }, 'Salir')));
+}
+function quitaSegundo(alListo) {
+  const c = h('input', { id: 't-2-clave', type: 'password', autocomplete: 'current-password', maxlength: 200, required: true }), k = h('input', { id: 't-2-codigo', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, required: true });
+  abreModulo('Quitar el segundo paso', h('form', { onsubmit: async (e) => { e.preventDefault(); const r = await pide('/api/segundo/quita', { clave: c.value, codigo: k.value }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); alListo(); } }, h('label', { for: 't-2-clave' }, 'Tu clave'), c, h('label', { for: 't-2-codigo' }, 'El código de ahora'), k, h('button', { type: 'submit', class: 'boton' }, 'Quitarlo')));
+}
+
 // ---------- tu cuenta: tu personaje y salir
 function abreCuenta() {
   const vista = h('div', { class: 'eq-vista-pj' }), partes = h('div', { class: 'eq-partes' });
@@ -111,13 +136,17 @@ function abreCuenta() {
     partes.replaceChildren(...Object.entries(PARTES).map(([p, x]) => h('div', { class: 'eq-parte' }, h('span', { class: 'eq-rot' }, x.nombre, x.cuando ? h('small', null, ` · ${x.cuando}`) : null), h('div', { class: 'eq-ops', role: 'group', 'aria-label': x.nombre }, opciones(p).map((v) => h('button', { type: 'button', class: x.colores ? 'eq-color' : 'eq-forma', 'aria-pressed': String(e[p] === v), title: v, 'aria-label': `${x.nombre}: ${v}`, estilo: x.colores ? { background: x.colores[v] } : null,
       onclick: async () => { const r = await pide('/api/personaje', { cambios: [`${p}=${v}`] }); if (!r.ok) return avisa(r.d.error ?? 'No se pudo cambiar.'); yo = { ...yo, personaje: Object.fromEntries(Object.entries(r.d.personaje).filter(([k, val]) => PARTES[k].original !== val)) }; pintaPj(); pintaBarra(); } }, x.colores ? null : v === 'si' ? 'Sí' : v === 'no' ? 'No' : v[0].toUpperCase() + v.slice(1)))))));
   }
+  const alCandadoSi = (activo) => { yo = { ...yo, segundo: { ...yo.segundo, activo } }; abreCuenta(); avisa(activo ? 'Segundo paso activo. Cerré tus otras sesiones.' : 'Listo: entras solo con tu clave.'); };
   pintaPj();
   // sus archivos del chat: cuánto ocupan y cómo liberar. Borra solo archivos; los mensajes quedan.
-  const uso = h('p', { class: 'menor' }, 'Contando…'), peso = (n) => { const u = n >= 2 ** 30 ? [2 ** 30, 'GB'] : n >= 2 ** 20 ? [2 ** 20, 'MB'] : [1024, 'KB'], v = n / u[0]; return `${(v >= 10 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)).toString().replace('.', ',')} ${u[1]}`; }, pintaUso = (d) => { uso.textContent = `Ocupas ${peso(d.bytes)} de ${peso(d.cuota)}. Cuando se llena, no entran más archivos hasta que borres algunos.`; };
-  const libera = (dias, texto) => h('button', { type: 'button', class: 'boton suave', onclick: async (e) => { if (!confirm(`${texto}. Se borran del computador de la oficina y no se pueden recuperar; los mensajes quedan. ¿Seguimos?`)) return; e.target.disabled = true; const r = await pide('/api/archivos', { dias }); e.target.disabled = false; if (!r.ok) return avisa(r.d.error ?? 'No se pudo borrar.'); pintaUso(r.d); avisa(r.d.borrados ? `Listo: ${r.d.borrados === 1 ? 'borré 1 archivo' : `borré ${r.d.borrados} archivos`}.` : 'No había archivos de esa fecha.'); } }, texto);
+  const uso = h('p', { class: 'menor' }, 'Contando…'), peso = (n) => { const u = n >= 2 ** 30 ? [2 ** 30, 'GB'] : n >= 2 ** 20 ? [2 ** 20, 'MB'] : [1024, 'KB'], v = n / u[0]; return `${(v >= 10 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)).toString().replace('.', ',')} ${u[1]}`; }, pintaUso = (d) => { uso.textContent = `Ocupas ${peso(d.bytes)} de ${peso(d.cuota)}. Cuenta tus archivos y tu chat. Cuando se llena, no entra nada más hasta que borres.`; };
+  const libera = (dias, texto) => h('button', { type: 'button', class: 'boton suave', onclick: async (e) => { if (!confirm(`${texto}. Se borran también los mensajes viejos que ya no se ven. No se pueden recuperar; los que ves quedan. ¿Seguimos?`)) return; e.target.disabled = true; const r = await pide('/api/archivos', { dias }); e.target.disabled = false; if (!r.ok) return avisa(r.d.error ?? 'No se pudo borrar.'); pintaUso(r.d); avisa(r.d.borrados ? `Listo: ${r.d.borrados === 1 ? 'borré 1 archivo' : `borré ${r.d.borrados} archivos`}.` : 'No había archivos de esa fecha.'); } }, texto);
   pide('/api/archivos').then((r) => { if (r.ok) pintaUso(r.d); else uso.textContent = 'No pude contar tus archivos.'; });
   abreModulo('Tu cuenta', [vista, h('h3', null, 'Tu personaje en el mapa'), h('p', { class: 'menor' }, 'Solo tú lo cambias, acá o pidiéndoselo a tu agente.'), partes,
-    h('h3', null, 'Tus archivos del chat'), uso, h('div', { class: 'eq-ops' }, libera(30, 'Borrar los de más de 30 días'), libera(0, 'Borrar todos')),
+    h('h3', null, 'Tu seguridad'), h('p', { class: 'menor' }, yo.segundo?.activo ? 'El segundo paso está activo: para entrar hacen falta tu clave y el código de tu teléfono.' : 'Entras solo con tu clave. Con el segundo paso, quien la sepa igual no entra.'),
+    h('div', { class: 'eq-ops' }, yo.segundo?.activo ? (yo.segundo.obligatorio ? null : h('button', { type: 'button', class: 'boton suave', onclick: () => quitaSegundo(() => alCandadoSi(false)) }, 'Quitar el segundo paso')) : h('button', { type: 'button', class: 'boton suave', onclick: () => abreSegundo(yo, false, () => alCandadoSi(true)) }, 'Activar el segundo paso'),
+      h('button', { type: 'button', class: 'boton suave', onclick: async () => { const r = await pide('/api/yo/sesiones', {}); avisa(!r.ok ? r.d.error ?? 'No se pudo.' : r.d.cerradas ? `Listo: cerré ${r.d.cerradas === 1 ? 'otra sesión' : `otras ${r.d.cerradas} sesiones`}.` : 'No había otra sesión abierta.'); } }, 'Cerrar mis otras sesiones')),
+    h('h3', null, 'Tu espacio'), uso, h('div', { class: 'eq-ops' }, libera(30, 'Borrar los de más de 30 días'), libera(0, 'Borrar todos')),
     h('button', { type: 'button', class: 'boton suave', onclick: async () => { await pide('/api/salir', {}); alCandado(); } }, 'Salir de la oficina'), h('p', { class: 'menor' }, '¿Olvidaste tu clave o quieres cambiarla? Pídele un enlace nuevo a quien lidera.')]);
 }
 
@@ -204,7 +233,7 @@ function conecta() {
   con('oficina', async () => { const r = await pide('/api/yo'); if (!r.ok) return; oficina = r.d.oficina; mapa.oficina(oficina); pintaBarra(); if (pantalla() === 'equipo') equipo.pintaPersonas(); });
   con('equipo', () => { if (pantalla() === 'equipo') equipo.trae(); });
   con('empresa', (d) => { if (d.por !== yo.id) avisa(`${corto(d.nombre)} cambió lo común de la empresa. Está en Equipo.`); equipo.empresaCambio(); });
-  con('mio', (d) => { if (d.que === 'agentes') chats.trae(); else if (d.que === 'panel') panel.trae(d.con, true); else chats.refresca(d.con); });
+  con('mio', (d) => { if (d.que === 'agentes') chats.trae(); else if (d.que === 'panel') panel.trae(d.con, true); else if (d.que === 'cuenta') pide('/api/yo').then((r) => { if (!r.ok || !r.d.oficina) return; const antes = JSON.stringify(yo.aviso); yo = { ...yo, aviso: r.d.yo.aviso, segundo: r.d.yo.segundo }; if (JSON.stringify(yo.aviso) !== antes && $('#modulo').hidden) avisoDeCuenta(); }); else chats.refresca(d.con); });
   con('adios', () => { es.close(); alCandado(); });
   es.onerror = () => { if (es.readyState !== EventSource.CLOSED) return; es.close(); setTimeout(async () => { const r = await pide('/api/yo'); if (r.ok) conecta(); else if (r.estado !== 401) setTimeout(conecta, 5000); }, 3000); };
 }
@@ -214,17 +243,25 @@ setInterval(() => { if (!document.hidden) { franja.trae(); if (pantalla() === 'a
 // ---------- el aviso de cuenta: lo ve la persona al entrar, con la fecha, hasta que lo marca como visto. Sale por todo cambio de clave hecho con un enlace de quien lidera
 // (conservando su historial o partiendo de cero) y cuando alguien probó su clave anterior o su código con uno de esos enlaces y no calzó.
 function avisoDeCuenta() {
-  const a = yo.aviso; if (!a || !['restablecida', 'clave-cambiada', 'intentos'].includes(a.que)) return;
+  const a = yo.aviso; if (!a || !['restablecida', 'clave-cambiada', 'intentos', 'entradas', 'agente', 'adentro', 'clave-debil'].includes(a.que)) return;
   const b = h('button', { type: 'button', class: 'boton', onclick: async () => { const r = await pide('/api/yo/aviso', {}); if (!r.ok) return avisa(r.d.error ?? 'No se pudo.'); yo = { ...yo, aviso: null }; $('#modulo').hidden = true; $('#modulo').replaceChildren(); } }, 'Entendido');
   const probaron = a.intentos ? h('p', null, `${a.intentos === 1 ? 'Además, una vez' : `Además, ${a.intentos} veces`} alguien escribió en un enlace nuevo una clave anterior o un código que no eran los tuyos (la última, el ${cuando(a.ultimo)}). Cada enlace se anula a los 5 intentos.`) : null;
+  const mas = [a.claveSabida ? h('p', { class: 'eq-restablecida' }, `El ${cuando(a.claveSabida)} alguien escribió bien tu clave, pero no el código de tu teléfono. No entró. Si no fuiste tú, esa persona sabe tu clave: pide un enlace nuevo y cámbiala.`) : null,
+    a.entradas ? h('p', null, `Van ${a.entradas} intentos de entrar a tu cuenta con una clave que no es, desde aparatos que no usas (el último, el ${cuando(a.entradaUltima)}). Nadie entró por ahí. Activa el segundo paso en «Tu cuenta».`) : null,
+    a.cerrada ? h('p', { class: 'eq-restablecida' }, `El ${cuando(a.cerrada)} cerramos tu cuenta por 24 horas a los aparatos que no conocemos: con tu clave bien escrita, probaron 10 códigos que no eran. En este sigues igual. Pide un enlace nuevo y cambia tu clave.`) : null,
+    a.adentro ? h('p', null, `Desde otra sesión abierta de tu cuenta probaron tu clave ${a.adentro.n} veces y no era (la última, el ${cuando(a.adentro.ultima)}). Si no fuiste tú, cierra tus otras sesiones en «Tu cuenta».`) : null,
+    a.agentes ? [h('p', null, a.agentes.length === 1 ? 'Se conectó un agente a tu cuenta:' : `Se conectaron ${a.agentes.length} agentes a tu cuenta:`), h('ul', null, a.agentes.map((x) => h('li', null, h('b', null, x.nombre), ` · ${cuando(x.cuando)}`))), h('p', null, 'Si no fuiste tú, corta su acceso en Agente → Conectar, cierra tus otras sesiones y cambia tu clave.')] : null,
+    a.debil && a.que !== 'clave-debil' ? h('p', null, 'Además, tu clave es fácil de adivinar: cámbiala con un enlace nuevo.') : null];
   const noFuiste = (que) => h('p', { class: 'eq-nota' }, h('b', null, '¿No fuiste tú? '), que);
   if (a.que === 'restablecida') return abreModulo('Tu cuenta se restableció', [h('p', null, `El ${cuando(a.cuando)} alguien creó una clave nueva para tu cuenta con un enlace de quien lidera, sin escribir tu clave anterior ni tu código de recuperación.`),
-    h('p', null, 'Por eso la cuenta partió de cero: tu chat y tus cards de antes quedaron archivados y no se ven acá, y tus agentes se desconectaron (conéctalos de nuevo con un código). Todo el equipo ve esta marca en tu cuenta.'), probaron,
+    h('p', null, 'Por eso la cuenta partió de cero: tu chat y tus cards de antes quedaron archivados y no se ven acá, y tus agentes se desconectaron (conéctalos de nuevo con un código). Todo el equipo ve esta marca en tu cuenta.'), probaron, ...mas,
     noFuiste('Avísale al equipo: otra persona abrió ese enlace. Pide un enlace nuevo y crea tu clave tú.'), b]);
-  if (a.que === 'clave-cambiada') return abreModulo('Tu clave se cambió con un enlace', [h('p', null, `El ${cuando(a.cuando)} se creó una clave nueva para tu cuenta con un enlace de quien lidera, usando tu clave anterior o tu código de recuperación. Tu chat y tus cards siguen igual, y el equipo ve la fecha del cambio en tu cuenta.`), probaron,
+  if (a.que === 'clave-cambiada') return abreModulo('Tu clave se cambió con un enlace', [h('p', null, `El ${cuando(a.cuando)} se creó una clave nueva para tu cuenta con un enlace de quien lidera, usando tu clave anterior o tu código de recuperación. Tu chat y tus cards siguen igual, y el equipo ve la fecha del cambio en tu cuenta.`), probaron, ...mas,
     noFuiste('Entonces otra persona conoce tu clave anterior o tu código y pudo leer tu chat. Avísale al equipo, pide un enlace nuevo, crea tu clave tú y guarda el código nuevo en otro lugar.'), b]);
-  abreModulo('Alguien probó tu clave anterior', [h('p', null, `${a.intentos === 1 ? 'Una vez' : `${a.intentos} veces`}, la última el ${cuando(a.ultimo)}, alguien abrió un enlace nuevo para tu cuenta y escribió una clave anterior o un código que no calzaron. Tu clave no cambió y nadie entró.`),
+  if (a.que === 'clave-debil') return abreModulo('Tu clave es fácil de adivinar', [h('p', null, 'Sigue funcionando, pero hoy la oficina no la aceptaría. Pídele un enlace nuevo a quien lidera, guarda a mano tu código de recuperación y elige tres o cuatro palabras que no tengan que ver contigo.'), ...mas, b]);
+  if (['entradas', 'agente', 'adentro'].includes(a.que)) return abreModulo({ agente: 'Un agente nuevo en tu cuenta', adentro: 'Alguien probó tu clave desde adentro', entradas: 'Alguien trata de entrar a tu cuenta' }[a.que], [...mas, b]);
+  abreModulo('Alguien probó tu clave anterior', [...mas, h('p', null, `${a.intentos === 1 ? 'Una vez' : `${a.intentos} veces`}, la última el ${cuando(a.ultimo)}, alguien abrió un enlace nuevo para tu cuenta y escribió una clave anterior o un código que no calzaron. Tu clave no cambió y nadie entró.`),
     h('p', null, 'Cada enlace se anula a los 5 intentos.'), noFuiste('Avísale al equipo: quien lidera es quien crea esos enlaces.'), b]);
 }
 
-await chats.trae(); pinta(); franja.trae(); conecta(); avisoDeCuenta();
+await chats.trae(); pinta(); franja.trae(); conecta(); avisoDeCuenta(); if (primera.d.pocoDisco != null) avisa(`A la oficina le quedan ${primera.d.pocoDisco} MB de disco. Borra archivos viejos o agranda el volumen.`);

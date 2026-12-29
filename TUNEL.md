@@ -199,11 +199,11 @@ Tres pruebas a mano, de un minuto:
 
 **Lo que esto no prueba:**
 
-- Que las claves sean difíciles de adivinar. La oficina exige 10 letras y frena los intentos, pero una clave obvia sigue siendo obvia.
+- Que las claves sean difíciles de adivinar. La oficina exige 12 letras, rechaza las comunes y las que llevan el nombre, y frena los intentos. Una clave que uses en otra parte sigue siendo un riesgo.
 - Lo que ve alguien que ya entró. Eso lo cubren las pruebas automáticas (`node --test pruebas/`): nadie lee el chat ni las cards de otra persona.
 - Tu computador. Quien lo administra puede leer los archivos de la carpeta de datos, y en una oficina de una persona, desde ese mismo computador no se pide clave.
 
-**Dónde mirar si alguien está probando claves:** en una oficina de equipo, `equipo/registro.jsonl` (dentro de la carpeta de datos) anota cada entrada (`entra`) y cada clave que no sirvió (`clave-no-vale`, con el usuario que se intentó y nunca la clave).
+**Dónde mirar si alguien está probando claves:** en una oficina de equipo, dentro de la carpeta de datos, `equipo/registro.jsonl` anota cada entrada (`entra`) y `equipo/intentos.jsonl`, cada clave que no sirvió (`clave-no-vale`, con el usuario que se intentó y nunca la clave).
 
 ## Si algo no anda
 

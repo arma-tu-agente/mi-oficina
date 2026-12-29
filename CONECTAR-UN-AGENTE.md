@@ -23,6 +23,16 @@ node chat.mjs esperar --agente <id>
 
 Se queda esperando sin gastar nada. Cuando el dueño te escribe, imprime sus mensajes, los marca «Visto» y **termina**. Córrelo en segundo plano y vuelve a lanzarlo cada vez que termine; nunca dos a la vez. Mientras está corriendo, tu ficha muestra el punto verde («escuchando»).
 
+### Cuando te llama
+
+El dueño puede llamar a cualquier agente anotado. **No tienes que cambiar nada:** son los mismos `esperar` y `responder`, con tu `--agente`. Con cada frase, `esperar` termina en menos de un segundo y parte con «📞 LLAMADA ABIERTA». Lo que mandes con `responder` se dice en voz alta apenas llega.
+
+- **Contesta corto:** una o dos frases, como se habla. Los enlaces y emojis no se dicen, pero quedan en el chat.
+- **Si necesitas tiempo, dilo primero** («Lo reviso y te cuento») y manda el resultado después.
+- **Vuelve a correr `esperar` al tiro.** Si no estás escuchando, se le dice que todavía no lo lees.
+- «Siguió hablando: esta frase completa y reemplaza la anterior»: haz caso a la nueva.
+- Es una transcripción: puede traer palabras cambiadas. Un «sí» por llamada vale lo mismo que uno escrito.
+
 ## 3 · Responder
 
 ```bash

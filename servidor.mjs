@@ -1,4 +1,4 @@
-// «Mi oficina» · servidor local. Node puro, solo en 127.0.0.1. Lee las fuentes; escribe líneas en decisiones.jsonl y mensajes.jsonl, y guarda lo que subes (subidas.mjs).
+// «Mi oficina» · servidor local. Node puro, solo en 127.0.0.1 (salvo con OFICINA_NUBE=railway: RAILWAY.md y nube.mjs). Lee las fuentes; escribe líneas en decisiones.jsonl y mensajes.jsonl, y guarda lo que subes (subidas.mjs).
 // La llamada en vivo (llamada.mjs) levanta tres procesos hijos mientras se usa: whisper, la voz y el recepcionista.
 //   node servidor.mjs          → http://127.0.0.1:3064   (otro puerto: OFICINA_PUERTO=3075 node servidor.mjs)
 // Si la expones a internet con un túnel, pon tu dominio en OFICINA_PUBLICO: desde ahí todo pide la clave (candado.mjs). En este computador no pide clave.
@@ -12,12 +12,12 @@ import { llamada, transcribe as oye } from './llamada.mjs'; import { leeMetas, e
 import { agenda } from './agenda.mjs';
 import { publicado, respuestas, conEstado, conPedidos, delEstado, busca, anota, huella, ejemplo as panelEjemplo, DECISION, MASINFO } from './paneles.mjs'; import crypto from 'node:crypto';
 import { enLinea, reunionAhoraDe, ajustes } from './enlinea.mjs'; import { rutaEstados, deAgentes } from './estados.mjs'; import { getEventos, medianoche, fechaLocal, sumarDias } from './agenda.mjs';   // la oficina en línea: el avatar y el chat de la sala
-import { PUERTO, PUBLICO, DATOS, DUENO } from './ajustes.mjs';
+import { HOST, PUERTO, PUBLICO, DATOS, DUENO, NUBE, MANTENCION } from './ajustes.mjs'; import { prepara, apagaLimpio } from './nube.mjs';
 import { esEquipo, modo, ROTO } from './equipo.mjs'; import { rutasEquipo } from './equipo-rutas.mjs';   // la oficina de equipo (EQUIPO.md): varias personas, cada una con su clave y sus agentes
-const HOST = '127.0.0.1', PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TIPO = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 // transcribe(archivo) → { texto, ms }: el oído de la llamada, en este computador. OFICINA_PRUEBA_TRANSCRIBE («texto|ms») solo para las pruebas automáticas: responde eso sin oír nada.
-const transcribe = process.env.OFICINA_PRUEBA_TRANSCRIBE ? async () => { const [texto, ms = '0'] = process.env.OFICINA_PRUEBA_TRANSCRIBE.split('|'); await new Promise((ok) => setTimeout(ok, Number(ms))); return { texto, ms: Number(ms) }; } : oye;
+const transcribe = process.env.OFICINA_PRUEBA_TRANSCRIBE ? async () => { const [texto, ms = '0'] = process.env.OFICINA_PRUEBA_TRANSCRIBE.split('|'); await new Promise((ok) => setTimeout(ok, Number(ms))); return { texto, ms: Number(ms) }; } : NUBE ? null : oye;   // en la nube no hay oído: el agente recibe el audio sin el texto
 const SEGURO = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self'; media-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 const manda = (res, codigo, cuerpo, tipo = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(codigo, { 'Content-Type': tipo, 'Cache-Control': 'no-store', ...SEGURO, ...extra }); res.end(typeof cuerpo === 'string' || Buffer.isBuffer(cuerpo) ? cuerpo : JSON.stringify(cuerpo)); };
 // caché de 20 segundos; una decisión la borra
@@ -29,8 +29,8 @@ const DECISIONES = ['dale', 'cambiar', 'despues', 'deshacer'];
 // (Las subidas de archivos y de audio van por su propio camino y tienen su propio control.) OFICINA_PRUEBA_CUERPO_MS: solo para las pruebas.
 const PLAZO_CUERPO = Number(process.env.OFICINA_PRUEBA_CUERPO_MS) || 15000;
 const cuerpo = (req, tope = 4096) => new Promise((ok, mal) => {
-  let n = 0; const p = [], reloj = setTimeout(() => { p.length = 0; mal(Object.assign(new Error('tardó demasiado'), { codigo: 408 })); setTimeout(() => req.destroy(), 250).unref(); }, PLAZO_CUERPO);
-  req.on('data', (d) => { n += d.length; if (n > tope) { p.length = 0; clearTimeout(reloj); mal(Object.assign(new Error('muy largo'), { codigo: 413 })); } else p.push(d); });
+  let n = 0, cortado = false; const p = [], reloj = setTimeout(() => { p.length = 0; mal(Object.assign(new Error('tardó demasiado'), { codigo: 408 })); setTimeout(() => req.destroy(), 250).unref(); }, PLAZO_CUERPO);
+  req.on('data', (d) => { n += d.length; if (n > tope) { p.length = 0; clearTimeout(reloj); if (!cortado) { cortado = true; mal(Object.assign(new Error('muy largo'), { codigo: 413 })); setTimeout(() => req.destroy(), 250).unref(); } } else p.push(d); });
   req.on('end', () => { clearTimeout(reloj); ok(Buffer.concat(p).toString('utf8')); }); req.on('error', (e) => { clearTimeout(reloj); mal(e); });
 });
 // por internet, la sesión se mira de nuevo después de recibir el pedido: si se cerró en el camino, no se ejecuta
@@ -153,10 +153,19 @@ function ver(req, res, ruta) {
   if (req.method === 'HEAD') return res.end();
   fs.createReadStream(f, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
 }
-const MIOS = new Set([`${HOST}:${PUERTO}`, `localhost:${PUERTO}`]);
-http.createServer(async (req, res) => {
+const MIOS = new Set(NUBE ? [] : [`${HOST}:${PUERTO}`, `localhost:${PUERTO}`]);
+if (NUBE) prepara();   // revisa los ajustes y las cuentas; si la oficina quedaría abierta o sin disco propio, termina acá
+const servidor = http.createServer(async (req, res) => {
   try {
-    const deRed = Boolean(req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for']); req.publico = Boolean(PUBLICO) && req.headers.host === PUBLICO;
+    if (NUBE) {   // en la nube nadie es «este computador»: se atiende solo al nombre público, por HTTPS y como oficina de equipo
+      if (req.url === '/salud') { const bien = MANTENCION || modo() === 'equipo'; return req.method === 'GET' || req.method === 'HEAD' ? manda(res, bien ? 200 : 503, bien ? 'bien' : 'mal', 'text/plain; charset=utf-8') : manda(res, 405, { error: 'No' }); }   // la revisión de Railway: llega con otro nombre y sin sesión, y no dice nada más que esto
+    }
+    if (MANTENCION) return manda(res, 503, 'La oficina está en mantención. Vuelve en un rato.', 'text/plain; charset=utf-8', { 'Retry-After': '300' });
+    if (NUBE) {
+      if (req.headers.host !== PUBLICO) return manda(res, 403, { error: 'No' }); if (req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
+      if (modo() !== 'equipo') return manda(res, 503, { error: ROTO }, undefined, { 'Retry-After': '60' });   // también si las carpetas desaparecen con la oficina andando: nunca pasa a ser de una persona
+    }
+    const deRed = NUBE || Boolean(req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for']); req.publico = Boolean(PUBLICO) && req.headers.host === PUBLICO;
     if (req.publico !== deRed || (!req.publico && !MIOS.has(req.headers.host ?? ''))) return manda(res, 403, { error: 'No' });   // corta páginas ajenas que apunten a este puerto
     let u; try { u = new URL(req.url, `http://${HOST}`); } catch { return manda(res, 400, { error: 'No' }); }   // «//» y parecidas no son una dirección
     const ruta = decodeURIComponent(u.pathname);
@@ -189,6 +198,8 @@ http.createServer(async (req, res) => {
     const f = path.normalize(path.join(PUB, ruta === '/' ? 'index.html' : ruta)), t = TIPO[path.extname(f)]; if (!f.startsWith(PUB + path.sep) || !t || !fs.existsSync(f)) return manda(res, 404, 'No está', 'text/plain; charset=utf-8');
     return manda(res, 200, fs.readFileSync(f), t, { 'Cache-Control': /\.(png|ttf|jpg)$/.test(f) ? 'private, max-age=3600' : 'private, no-cache' });
   } catch (e) { if (e instanceof URIError || e.codigo) return res.headersSent || manda(res, e.codigo ?? 400, { error: 'No' }); console.error(new Date().toISOString(), e); if (!res.headersSent) manda(res, 500, { error: 'Algo falló al leer' }); }
-}).listen(PUERTO, HOST, () => { if (!esEquipo()) { A.barre(); A.retoma(transcribe); } console.log(`Mi oficina${esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`); });
+});
+if (NUBE) apagaLimpio(servidor);
+servidor.listen(PUERTO, HOST, () => { if (!NUBE && !esEquipo()) { A.barre(); A.retoma(transcribe); } console.log(`Mi oficina${MANTENCION ? ' (en mantención)' : esEquipo() ? ' (de equipo)' : ''} en http://${HOST}:${PUERTO} · PID ${process.pid}`); });
 // Solo para las pruebas (OFICINA_PRUEBA_ATADA): la oficina se apaga cuando termina quien la prendió (se le cierra la entrada), así no quedan oficinas de prueba corriendo solas.
 if (process.env.OFICINA_PRUEBA_ATADA) { const chao = () => process.exit(0); process.stdin.on('end', chao); process.stdin.on('close', chao); process.stdin.on('error', chao); process.stdin.resume(); }

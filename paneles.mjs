@@ -72,6 +72,12 @@ export function respuestas(con, dir = PANELES) {
 export function anota(linea, dir = PANELES) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const fd = fs.openSync(path.join(dir, 'respuestas.jsonl'), 'a', 0o600);
   try { if (fs.fstatSync(fd).mode & 0o077) fs.fchmodSync(fd, 0o600); fs.writeSync(fd, `${JSON.stringify(linea)}\n`); } finally { fs.closeSync(fd); }
+  if (dir !== PANELES) acorta(path.join(dir, 'respuestas.jsonl'));   // en la oficina de una persona, chat.mjs también lee este archivo desde otro proceso: ahí queda entero
+}
+// pasado 1 MB quedan solo las que mandan: la última de cada card, y a lo más las 2.000 más nuevas
+function acorta(f) {
+  if (fs.statSync(f).size < 1048576) return; const m = new Map(); for (const l of fs.readFileSync(f, 'utf8').split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; } const k = `${o?.con} ${o?.card}`; m.delete(k); m.set(k, l); }
+  let L = [...m.values()].slice(-2000); while (L.join('\n').length > 524288) L = L.slice(Math.ceil(L.length / 4)); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${L.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(t, f);
 }
 const corta = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 // el panel con el estado de cada card: pendiente, respondida o después (vuelve a pendiente a las 3 horas); «Más info» la deja pendiente con «pidio»

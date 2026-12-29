@@ -68,7 +68,7 @@ export function leeSala() {
   return { total: base + L.length - salta, base, mensajes };   // base: cuántas líneas ya salieron de la vista (están en sala-archivo/)
 }
 // El archivo no crece sin tope: al pasar 1 MB, lo viejo se guarda en sala-archivo/ (ninguna página lo muestra) y quedan a la vista las últimas 200 líneas.
-export const TOPE_SALA = 1024 * 1024, QUEDAN_SALA = 200, ARCHIVO_SALA = path.join(DIR, 'sala-archivo');
+export const TOPE_SALA = 1024 * 1024, QUEDAN_SALA = 200, TOPE_ARCHIVO = Number(process.env.OFICINA_PRUEBA_TOPE_SALA) || 20 * 1048576, ARCHIVO_SALA = path.join(DIR, 'sala-archivo');
 // Los ids de lo archivado (los últimos 20.000: alcanza para dos rotaciones de mensajes cortos): si alguien reenvía un mensaje que ya salió de la vista, no se guarda de nuevo.
 const IDS_ARCHIVO = path.join(ARCHIVO_SALA, 'ids-recientes.txt'), CUANTOS_IDS = 20000; let cacheIds = { k: '', v: new Set() };
 export function yaArchivado(id) { let st; try { st = fs.statSync(IDS_ARCHIVO); } catch { return false; } const k = `${st.size}:${st.mtimeMs}`; if (cacheIds.k !== k) cacheIds = { k, v: new Set(fs.readFileSync(IDS_ARCHIVO, 'utf8').split('\n').filter(Boolean)) }; return cacheIds.v.has(id); }
@@ -80,6 +80,8 @@ function recortaSala() {
   fs.writeFileSync(f, `${JSON.stringify({ base })}\n${van.join('\n')}\n`, { mode: 0o600 });
   let antes = []; try { antes = fs.readFileSync(IDS_ARCHIVO, 'utf8').split('\n').filter(Boolean); } catch {}
   const ids = [...antes, ...van.map((l) => { try { return JSON.parse(l).id; } catch { return null; } }).filter(esId)].slice(-CUANTOS_IDS), ti = `${IDS_ARCHIVO}.${process.pid}.tmp`; fs.writeFileSync(ti, `${ids.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(ti, IDS_ARCHIVO);
+  // lo guardado tampoco crece sin tope: pasados 20 MB se borra lo más viejo (nadie lo ve en la página)
+  let suma = 0; for (const n of fs.readdirSync(ARCHIVO_SALA).filter((x) => /^sala-.*\.jsonl$/.test(x)).sort().reverse()) { const g = path.join(ARCHIVO_SALA, n); suma += fs.statSync(g).size; if (suma > TOPE_ARCHIVO && g !== f) fs.rmSync(g); }
   const tmp = `${SALA}.${process.pid}.tmp`; fs.writeFileSync(tmp, `${JSON.stringify({ base: base + van.length })}\n${quedan.join('\n')}\n`, { mode: 0o600 }); fs.renameSync(tmp, SALA);
 }
 export function agregaSala(o) {

@@ -8,10 +8,10 @@ export async function hasta(f, que, plazo = 12000) { for (const t = Date.now(); 
 const vivos = new Set(); process.on('exit', () => { for (const x of vivos) try { x.kill('SIGKILL'); } catch {} });
 const libre = (p) => new Promise((ok) => { const s = net.createServer(); s.once('error', () => ok(false)); s.listen(p, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
 // puerto 0: uno libre cualquiera, así cada archivo de pruebas tiene el suyo y corren a la vez
-export async function oficina(pedido, nombre, extra = {}) {   // extra: más variables para la copia
+export async function oficina(pedido, nombre, extra = {}, prepara = null) {   // extra: más variables para la copia · prepara(tmp, env): lo que falte dejar listo antes de que parta
   const puerto = await libre(pedido); if (!puerto) throw new Error(`el puerto ${pedido} está ocupado: no prendo la copia de prueba`);
   const tmp = fs.mkdtempSync(path.join(process.env.PRUEBAS_TMP || os.tmpdir(), `oficina-${nombre}-`)), env = { PATH: process.env.PATH, HOME: path.join(tmp, 'casa'), OFICINA_PUERTO: String(puerto), OFICINA_DATOS: path.join(tmp, 'datos'), OFICINA_FUENTES: path.join(tmp, 'fuentes'), OFICINA_DUENO: 'Dueña de Prueba', OFICINA_SUBIDAS: path.join(tmp, 'subidas'), OFICINA_CANDADO: path.join(tmp, 'candado'), OFICINA_TRABAJOS: path.join(tmp, 'trabajos'), NODE_NO_WARNINGS: '1', ...extra };
-  for (const d of ['casa', 'datos', 'fuentes', 'subidas', 'candado', 'trabajos']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+  for (const d of ['casa', 'datos', 'fuentes', 'subidas', 'candado', 'trabajos']) fs.mkdirSync(path.join(tmp, d), { recursive: true }); prepara?.(tmp, env);
   const h = spawn('node', ['servidor.mjs'], { cwd: RAIZ, env, stdio: ['ignore', 'pipe', 'pipe'] }); vivos.add(h); let reg = ''; h.stdout.on('data', (d) => { reg += d; }); h.stderr.on('data', (d) => { reg += d; }); await hasta(() => reg.includes('PID'), `que parta la copia: ${reg}`);
   const chat = (args, entra = '') => new Promise((ok) => { const c = spawn('node', ['chat.mjs', ...args], { cwd: RAIZ, env }); let o = '', e = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { e += d; }); c.on('exit', (codigo) => ok({ codigo, o, e })); c.stdin.on('error', () => {}); c.stdin.end(entra); });
   return { tmp, env, chat, url: `http://127.0.0.1:${puerto}/`, async apaga() { h.kill(); await new Promise((ok) => h.once('exit', ok)); h.stdout.destroy(); h.stderr.destroy(); vivos.delete(h); fs.rmSync(tmp, { recursive: true, force: true }); } };

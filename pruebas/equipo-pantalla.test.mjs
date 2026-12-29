@@ -4,14 +4,14 @@
 import { test, describe, before, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { oficinaDeEquipo, suma, agente } from './ayuda.mjs'; import { navegador as cromo, hasta, dormir, CHROME } from './chrome.mjs';
 const skip = fs.existsSync(CHROME) ? false : 'falta Chrome', CAP = (n) => process.env.CAPTURAS && path.join(process.env.CAPTURAS, `${n}.png`), en = (min) => new Date(Date.now() + min * 60000).toISOString();
-const CLAVES = { marta: 'clave-de-marta-1', ana: 'clave-de-ana-22', beto: 'clave-de-beto-333' };
+const CLAVES = { marta: 'clave-de-tornillo-1', ana: 'clave-de-pincel-22', beto: 'clave-de-martillo-333' };
 
 describe('equipo · en la pantalla', { skip, timeout: 240000 }, () => {
   let o, ana, beto, agMarta, agAna, agBeto, N, vivos = [];
   // entra como lo haría la persona: con su usuario y su clave, en un perfil de Chrome solo suyo
   const entra = async (usuario, ver, pantalla = 'oficina') => {
     const T = await N.pestana(`${o.base}/entrar`, ver); await T.va(); assert.ok([200, 303].includes(await T.eva(`fetch('/entrar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:${JSON.stringify(new URLSearchParams({ usuario, clave: CLAVES[usuario] }).toString())}}).then((r)=>r.status)`)), `${usuario} entra`);
-    await T.va(`${o.base}/#${pantalla}`); return T;
+    await T.eva(`fetch('/api/yo/aviso',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then((r)=>r.status)`); await T.va(`${o.base}/#${pantalla}`); return T;
   };
   before(async () => {
     o = await oficinaDeEquipo(); ana = await suma(o, 'Ana Inventada', CLAVES.ana); beto = await suma(o, 'Beto Imaginario', CLAVES.beto);

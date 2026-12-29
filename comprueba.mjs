@@ -38,6 +38,7 @@ export async function comprueba(direccion, { freno = false, origen = null, dice 
   const sinClave = /Todavía no hay clave/.test(e.texto);
   if (e.status !== 200 || !/Mi oficina/.test(e.texto) || !(sinClave || /<form/i.test(e.texto))) { anota(false, 'En /entrar no responde una oficina', `respondió ${e.status}. Revisa que el túnel apunte al puerto de la oficina y que la oficina esté prendida.`); return { R, llega: false }; }
   anota(true, 'Responde la página de entrada de la oficina');
+  if (e.cabeceras['x-oficina-sin-direccion']) anota(false, 'A la oficina no le llega de dónde viene cada visita (X-Real-IP)', 'todas comparten el mismo tope de intentos: un extraño puede dejar esperando a tu equipo. Revisa qué hay delante antes de invitar a nadie.');
   if (sinClave) anota(null, 'Todavía no hay clave creada', 'así la dirección no muestra nada, pero tampoco puedes entrar: créala con «node candado.mjs enlace».');
   const equipo = /name="usuario"/.test(e.texto); dice(`       (oficina ${equipo ? 'de equipo' : 'de una persona'})`);
 
@@ -61,8 +62,9 @@ export async function comprueba(direccion, { freno = false, origen = null, dice 
   const usuario = `nadie-${azar(4).toLowerCase().replace(/[^a-z0-9]/g, '')}`, mala = await pide('/entrar', form({ usuario, clave: azar(12) }));
   anota([401, 429].includes(mala.status) && !mala.cabeceras['set-cookie'], 'Una clave inventada', mala.status === 429 ? 'el tope de intentos ya estaba cortando a esta conexión' : `respondió ${mala.status}${mala.cabeceras['set-cookie'] ? ' y dejó una cookie' : ''}`);
   if (freno) {
-    let corte = 0; for (let i = 2; i <= 8 && !corte; i++) { const r = await pide('/entrar', form({ usuario, clave: azar(12) })); if (r.status === 429) corte = i; else if (r.status !== 401) break; }
-    anota(corte > 0 && corte <= 6, 'El tope de intentos', corte ? `cortó al intento ${corte}. ${equipo ? 'Ese usuario inventado queda frenado desde esta conexión por 15 minutos; tu equipo entra igual.' : 'Desde esta conexión nadie entra por 15 minutos.'}` : 'siguió aceptando intentos después de 8');
+    // cada intento dice venir de otra dirección: si lo que hay delante no pisa esas cabeceras, el tope no corta y sale MAL
+    let corte = 0; for (let i = 2; i <= 8 && !corte; i++) { const f = form({ usuario, clave: azar(12) }); for (const h of ['X-Real-IP', 'X-Forwarded-For']) f.cabeceras[h] = `198.51.100.${i}`; const r = await pide('/entrar', f); if (r.status === 429) corte = i; else if (r.status !== 401) break; }
+    anota(corte > 0 && corte <= 6, 'El tope de intentos', corte ? `cortó al intento ${corte}. ${equipo ? 'Ese usuario inventado queda frenado desde esta conexión por 15 minutos; tu equipo entra igual.' : 'Desde esta conexión nadie entra por 15 minutos.'}` : 'siguió aceptando después de 8 intentos que decían venir de direcciones distintas: lo que hay delante deja pasar una dirección inventada, así que el tope no sirve.');
   }
 
   // 5 · cabeceras

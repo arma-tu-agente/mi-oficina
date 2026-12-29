@@ -117,6 +117,7 @@ Dos minutos antes de cada reunión aparece «¡Reunión en 2 minutos!» en cualq
 
 En la pestaña Agente hay un botón «Llamar»: hablas sin tocar nada y un «recepcionista» te contesta con voz. Celeste **Escuchando**, amarillo **Pensando**, rosado **Hablando**.
 
+- **Quién contesta:** «Tu agente» (la sesión principal: lo que dices le llega por el chat y su respuesta suena apenas la escribe) o el «Ayudante rápido» (el recepcionista). También puedes llamar a cualquier otro agente anotado, desde su ficha.
 - **El recepcionista** es un proceso aparte de Claude Code (`claude -p`) sin ninguna herramienta: solo conversa con la foto del día que le pasa el servidor. No hace nada ni dice que algo quedó hecho. Si pides un trabajo, lo repite y el servidor lo deja en el chat como mensaje tuyo (`via: "llamada"`), para que tu agente lo recoja. Modelo: `OFICINA_RECEPCION`; ejecutable: `OFICINA_CLAUDE`.
 - **El oído** es whisper (`oido.py`), con el Python de tu instalación de `openai-whisper` (`OFICINA_PY_WHISPER`; modelo `small` o `base` con `OFICINA_OIDO`). Ocupa cerca de 1,6 GB de memoria y solo corre durante la llamada. El audio se transcribe en tu computador y se borra apenas hay texto.
 - **La voz:** en Mac, `/usr/bin/say` (`OFICINA_VOZ_MAC`) más `ffmpeg` (`OFICINA_FFMPEG`). Opcional: Kokoro (`voz.py`) con `OFICINA_PY_KOKORO`. Si no hay ninguna, habla el propio navegador.

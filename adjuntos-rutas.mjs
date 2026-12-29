@@ -2,7 +2,7 @@
 //   recibe: un pedazo de una subida (igual que /api/subir). Al llegar el último, el archivo se revisa por su contenido y se guarda en «dir».
 //   entrega: un archivo de «dir» por su id, con rangos para audio y video. Un id que no está en «dir», o que «puede» no deja ver, responde lo mismo: 404.
 // Nunca sale una ruta del disco de la oficina: ni en las respuestas ni en los errores.
-import fs from 'node:fs'; import path from 'node:path'; import * as A from './adjuntos.mjs'; import { pedazo } from './subidas.mjs'; import { sirve } from './piezas.mjs'; import { arma, JAULA } from './snippet.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import * as A from './adjuntos.mjs'; import { nombreDe, pedazo } from './subidas.mjs'; import { sirve } from './piezas.mjs'; import { arma, JAULA } from './snippet.mjs';
 const FALTA = 'Ese archivo ya no está';
 const SOLO_CHAT = 'Esa vista solo se abre dentro del chat de la oficina';
 // op: { dir, de, extra?, clase?, vigente?, transcribe?, alTranscribir?, prohibido?, muyGrande?, cuota? }. cuota: los bytes que puede ocupar «dir» en total (oficina de equipo: por persona), contando lo que está a medias.
@@ -10,14 +10,14 @@ const SOLO_CHAT = 'Esa vista solo se abre dentro del chat de la oficina';
 export function recibe(req, u, op) {
   const { dir = A.ADJ, de, extra = {}, clase = null, vigente, transcribe = null, alTranscribir = null, prohibido = () => null, cuota = 0 } = op, html = clase === 'html'; A.barre(dir);
   // lo que falta por llegar de este archivo tiene que caber en la cuota; lo ya llegado está contado en la carpeta
-  { const total = Number(u.searchParams.get('total')), desde = Number(u.searchParams.get('desde')); if (cuota && Number.isSafeInteger(total) && Number.isSafeInteger(desde) && total >= desde && desde >= 0 && A.pasaCuota(dir, cuota, total - desde)) return Promise.resolve({ codigo: 507, cuerpo: { error: A.SIN_CUOTA(cuota), cuota: true } }); }
+  { const total = Number(u.searchParams.get('total')), desde = Number(u.searchParams.get('desde')); if (cuota && Number.isSafeInteger(total) && Number.isSafeInteger(desde) && total >= desde && desde >= 0 && A.pasaCuota(dir, cuota, total - desde)) return Promise.resolve({ codigo: 507, cuerpo: { error: A.SIN_CUOTA(A.CUOTA), cuota: true } }); }
   const idParte = u.searchParams.get('id') ?? '';
-  const lleno = { codigo: 507, cuerpo: { error: A.SIN_CUOTA(cuota), cuota: true } };
+  const lleno = { codigo: 507, cuerpo: { error: A.SIN_CUOTA(A.CUOTA), cuota: true } };
   return pedazo(req, u, { partes: A.partesDe(dir), tope: html ? A.TOPE_HTML : A.TOPE, muyGrande: html ? 'Pesa más de 300 KB' : (op.muyGrande ?? 'Pesa más de 25 MB'), hayEspacio: (n) => A.hayEspacio(n, dir), sinEspacio: A.SIN_ESPACIO, vigente }, async (parte) => {
     try {
       const cabe = (id) => { if (!cuota || !A.pasaCuota(dir, cuota, -(fs.statSync(parte, { throwIfNoEntry: false })?.size ?? 0))) return true; A.borra(id, dir); return false; };   // ya preparado puede pesar más que lo que llegó: se mira de nuevo
       if (html) { const r = A.guardaHtml(parte, prohibido, { dir, extra }); if (!cabe(r.ficha.id)) return lleno; return { codigo: 200, cuerpo: { ok: true, listo: true, adjunto: A.paraMensaje(r.ficha), afuera: r.afuera.slice(0, 5) } }; }
-      const x = await A.guarda(parte, u.searchParams.get('nombre') ?? '', de, clase, { dir, extra, transcribir: Boolean(transcribe) }); if (!cabe(x.id)) return lleno; if (x.transcripcion) A.transcribe(x.id, transcribe, dir, alTranscribir);
+      const x = await A.guarda(parte, nombreDe(req, u), de, clase, { dir, extra, transcribir: Boolean(transcribe) }); if (!cabe(x.id)) return lleno; if (x.transcripcion) A.transcribe(x.id, transcribe, dir, alTranscribir);
       return { codigo: 200, cuerpo: { ok: true, listo: true, adjunto: A.paraMensaje(x) } };
     } catch (e) { if (!e.claro) throw e; return { codigo: e.codigo, cuerpo: { error: e.message } }; } finally { fs.rmSync(parte, { force: true }); }
   }).then((r) => {

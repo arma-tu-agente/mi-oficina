@@ -12,3 +12,6 @@ config/*.json
 !config/*.ejemplo.json
 .env
 .env.*
+# de una instalación en particular: no van al repo
+MIGRAR-PISO-1.md
+*.respaldo

@@ -39,7 +39,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
     try {
       const r = await pide(`/api/mensajes?desde=${hasta}${q}`); if (r.status === 401) return alCandado(); if (!r.ok) throw new Error(String(r.status)); const d = await r.json();
       if (d.reinicia) { guardados.clear(); if (leido > d.hasta) leido = 0; } if (!cargado || d.reinicia) antiguos = d.antiguos;
-      for (const m of d.mensajes) guardados.set(m.id, m); for (const [id, v] of Object.entries(d.vistos)) { const m = guardados.get(id); if (m) m.visto = v; }
+      for (const m of d.mensajes) { guardados.set(m.id, m); if (m.reemplaza) guardados.delete(m.reemplaza); } for (const [id, v] of Object.entries(d.vistos)) { const m = guardados.get(id); if (m) m.visto = v; }
       hasta = d.hasta; desfase = Date.parse(d.ahora) - Date.now(); hoy = d.ahora.slice(0, 10); const z = d.ahora.slice(-6); zona = (z[0] === '-' ? -1 : 1) * (+z.slice(1, 3) * 60 + +z.slice(4)); fallas = 0; cargado = true;
       const antes = salida.length; salida = salida.filter((x) => !guardados.has(x.id)); if (salida.length !== antes) anotaSalida();   // salió igual, aunque acá no llegó la respuesta
     } catch { fallas++; } finally { pidiendo = false; pinta(); reloj = setTimeout(trae, document.hidden ? DORMIDA : aLaVista ? CERCA : LEJOS); }
@@ -65,7 +65,7 @@ export function creaChat({ h, ico, ejemplo, alCambiar, avisa, llamar, alCard, co
   const lista = h('ol', { class: 'charla', role: 'log', 'aria-label': 'Conversación', tabindex: '0' }), pildora = h('button', { class: 'pildora', type: 'button', hidden: true, onclick: () => { pegado = true; alFinal(); pinta(); } }), linea = h('p', { class: 'menor', role: 'status' }), cuenta = h('span', { class: 'cuenta', 'aria-live': 'polite' });
   const campo = h('textarea', { id: 'chat-texto', rows: 1, maxlength: MAX, placeholder: otro ? `Escríbele a ${nombre}` : 'Escríbele a tu equipo', 'aria-label': 'Tu mensaje', autocomplete: 'off', autocapitalize: 'sentences' }), boton = h('button', { class: 'enviar', type: 'submit', 'aria-label': 'Enviar' }, ico('flecha'));
   const bandeja = creaBandeja({ h, ico, avisa, ejemplo, alCambiar: () => crece() });
-  const nodo = h('section', { class: 'chat', 'aria-label': 'Chat' }, h('div', { class: 'cab' }, cabecera, h('h2', null, otro ? 'Habla con ' : 'Habla con tu ', h('span', { class: 'px' }, otro ? nombre : 'equipo')), llamar && h('button', { class: 'llamar', type: 'button', onclick: llamar }, ico('fono'), h('span', null, 'Llamar')), linea), h('div', { class: 'medio' }, lista, pildora), h('form', { class: 'redactor', onsubmit: (e) => { e.preventDefault(); envia(); } }, cuenta, bandeja.nodo, bandeja.elige, bandeja.clip, campo, bandeja.micro, boton), h('p', { class: 'suelta-aca', 'aria-hidden': 'true' }, 'Suéltalo acá'));
+  const nodo = h('section', { class: 'chat', 'aria-label': 'Chat' }, h('div', { class: 'cab' }, cabecera, h('h2', null, otro ? 'Habla con ' : 'Habla con tu ', h('span', { class: 'px' }, otro ? nombre : 'equipo')), llamar && h('button', { class: 'llamar', type: 'button', 'aria-label': `Llamar a ${otro ? nombre : 'tu agente'}`, onclick: llamar }, ico('fono'), h('span', null, 'Llamar')), linea), h('div', { class: 'medio' }, lista, pildora), h('form', { class: 'redactor', onsubmit: (e) => { e.preventDefault(); envia(); } }, cuenta, bandeja.nodo, bandeja.elige, bandeja.clip, campo, bandeja.micro, boton), h('p', { class: 'suelta-aca', 'aria-hidden': 'true' }, 'Suéltalo acá'));
   // pegar (Cmd+V) y arrastrar. Si lo copiado trae texto además de una imagen (una tabla, un documento), manda el texto.
   const enVista = () => aLaVista && nodo.isConnected && !nodo.hidden;
   document.addEventListener('paste', (e) => {
@@ -221,7 +221,7 @@ export function creaChats(o) {
   }
   function crea(a) {
     const f = h('div', { class: 'quien', role: 'tablist', 'aria-label': 'Con quién hablas' });
-    const c = creaChat({ ...o, con: a.id, nombre: a.nombre, cabecera: f, llamar: a.id === 'marca' ? o.llamar : null, alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); o.alCambiar(total()); } });
+    const c = creaChat({ ...o, con: a.id, nombre: a.nombre, cabecera: f, llamar: o.llamar && (() => o.llamar(a.id)), alCambiar: (n) => { if (cuenta.get(a.id) === n) return; cuenta.set(a.id, n); fichas(); o.alCambiar(total()); } });
     c.fichas = f; c.nodo.hidden = a.id !== actual; inst.set(a.id, c); caja.append(c.nodo);
   }
   function elige(id) {

@@ -27,7 +27,7 @@ test('una persona: su agente se anota y conversa por archivos, como siempre', as
 test('pasa a ser de equipo sin reiniciar, y lo que había se conserva', async () => {
   const antes = huellas(), r = await o.equipo('iniciar', 'Pastelería Ficticia', '--lider', 'Marta Ficticia'); assert.equal(r.codigo, 0, r.error); assert.match(r.salida, /Traje lo que había/); await dormir(900);
   assert.equal((await yo.get('/api/estado')).status, 401, 'desde ahora nadie entra sin identificarse'); assert.equal((await yo.get('/api/mensajes?con=ventas')).status, 401);
-  const marta = navegador(o); assert.equal((await marta.unirse(o.enlace(r.salida), 'clave-de-marta-1')).status, 200);
+  const marta = navegador(o); assert.equal((await marta.unirse(o.enlace(r.salida), 'clave-de-tornillo-1')).status, 200);
   // su chat con sus agentes, sus paneles y lo demás quedan donde estaban (y copiados a su carpeta). El chat de la sala y las metas eran solo suyos:
   // se mueven, tal cual, a su archivo privado, porque desde ahora esos dos los ve todo el equipo y parten de cero.
   const ahora = huellas(), movidos = ['sala.jsonl', 'metas.json'], ar = path.join(o.datos, 'personas', 'marta', 'archivo', 'antes-de-equipo');

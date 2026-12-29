@@ -1,17 +1,17 @@
 // La oficina de equipo: todas sus rutas. servidor.mjs entrega acá cada pedido cuando la oficina es de equipo (equipo.mjs → esEquipo).
-// Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, llamada, subidas) quedan apagadas:
+// Lista cerrada: lo que no está acá, no existe. Las pantallas de una sola persona (Hoy, Operaciones, Studio, agenda, subidas) quedan apagadas:
 // leen archivos del computador de la oficina, que son de una persona y no del equipo.
 // Quién pide sale SIEMPRE de su sesión (la página) o de su credencial (un agente): ninguna ruta acepta un «soy tal» en el pedido.
-//   Personas (cookie):   /api/yo · /api/vivo · /api/estados · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/salir
+//   Personas (cookie):   /api/yo · /api/vivo · /api/estados · /api/equipo… · /api/oficina · /api/agentes… · /api/mensajes · /api/adjuntos… · /api/archivos · /api/panel… · /api/llamada… · /api/salir
 //   Agentes (Bearer):    /api/agente/yo · esperar · visto · responder · decisiones · adjuntos… · panel · sala · agentes · estado        (alta: con el código, sin credencial)
 // Los archivos del chat son privados igual que el chat: cada persona tiene su carpeta (personas/<id>/adjuntos) y un id se busca solo en la carpeta de quien pide.
 // Un agente, además, solo baja los de SU conversación con su persona y los que él mismo subió.
 //   Los dos:             /api/sala · /api/avatar · /api/personaje · /api/metas · /api/empresa
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import { PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { ipDe } from './candado.mjs';
-import { lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+import { NUBE, PUBLICO, PUERTO } from './ajustes.mjs'; import * as E from './equipo.mjs'; import * as V from './vivo.mjs'; import { ipDe } from './candado.mjs';
+import { yaArchivado, lee, agrega, nuevos, delDueno, esId, limpio, sello, MAX, COLORES } from './mensajes.mjs'; import { filtra } from './datos.mjs';
 import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs'; import * as DE from './decisiones.mjs';
-import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import * as ES from './estados.mjs'; import { MAX_MOTIVO } from './enlinea.mjs';
+import { PARTES, opciones, completo } from './public/personaje.js'; import * as P from './paneles.mjs'; import * as M from './metas.mjs'; import * as ES from './estados.mjs'; import { MAX_MOTIVO } from './enlinea.mjs'; import * as LL from './llamada-equipo.mjs'; import * as X from './espacio.mjs';
 
 export const VERSION = 1;   // la del trato con conexion.mjs (el cliente del agente)
 const chatDe = (pid) => path.join(E.carpetaDe(pid), 'mensajes.jsonl'), panelesDe = (pid) => path.join(E.carpetaDe(pid), 'paneles'), coloresDe = (pid) => path.join(E.carpetaDe(pid), 'colores.json'), adjDe = (pid) => path.join(E.carpetaDe(pid), 'adjuntos');
@@ -19,9 +19,9 @@ const LOCALES = new Set([`http://127.0.0.1:${PUERTO}`, `http://localhost:${PUERT
 const LIBRES = new Set(['/candado.css', '/candado.js', '/unirse.js', '/fuentes/Nunito.ttf', '/fuentes/Silkscreen-Regular.ttf']);
 const HTML = 'text/html; charset=utf-8';
 const pagina = (titulo, dentro, extra = '') => `<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${titulo}</title><link rel="icon" type="image/png" href="/arte/retrato-agente.png"><link rel="stylesheet" href="/candado.css">${extra}</head><body><main><p class="marca">MI <b>OFICINA</b></p>${dentro}</main></body></html>`;
-const pEntrar = (aviso = '') => pagina('Entrar · Mi oficina', `<h1>¡Hola!</h1>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/entrar"><label for="u">Tu usuario</label><input id="u" name="usuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required autofocus><label for="c">Tu clave</label><input id="c" name="clave" type="password" autocomplete="current-password" maxlength="200" required><button>Entrar</button></form><p class="nota">¿Todavía sin clave? Pídele tu invitación a quien lidera la oficina.</p>`);
+const pEntrar = (aviso = '') => pagina('Entrar · Mi oficina', `<h1>¡Hola!</h1>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/entrar"><label for="u">Tu usuario</label><input id="u" name="usuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required autofocus><label for="c">Tu clave</label><input id="c" name="clave" type="password" autocomplete="current-password" maxlength="200" required><label for="k">Código de tu teléfono</label><input id="k" name="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"><p class="nota">Solo si activaste el segundo paso.</p><button>Entrar</button></form><p class="nota">¿Todavía sin clave? Pídele tu invitación a quien lidera la oficina.</p>`);
 // «antes»: solo se muestra (unirse.js) a quien ya tenía una clave. Es lo que separa «cambié mi clave» de «alguien abrió un enlace nuevo a mi nombre».
-const pUnirse = (aviso = '') => pagina('Crea tu clave · Mi oficina', `<h1 id="saludo">Crea tu clave</h1><p class="nota" id="quien"></p>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/unirse"><input type="hidden" name="token" id="t"><input type="text" name="usuario" id="usr" autocomplete="username" hidden><div id="antes" hidden><label for="p">Tu clave anterior o tu código de recuperación</label><input id="p" name="prueba" type="password" autocomplete="off" maxlength="200"><p class="nota">Con una de las dos sigues con tu chat y tus cards. Si dejas este campo vacío, tu cuenta parte de cero: lo anterior se archiva y ya no se ve en la página, tus agentes se desconectan y el equipo ve que la cuenta se restableció.</p></div><label for="a">Clave nueva, 10 letras o más</label><input id="a" name="clave" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><label for="b">Repítela</label><input id="b" name="otra" type="password" autocomplete="new-password" minlength="10" maxlength="200" required><button>Guardar y seguir</button></form><p class="nota">Solo la sabes tú: en la oficina queda su huella, no la clave. Al guardarla vas a ver tu código de recuperación.</p>`, '<script src="/unirse.js" defer></script>');
+const pUnirse = (aviso = '') => pagina('Crea tu clave · Mi oficina', `<h1 id="saludo">Crea tu clave</h1><p class="nota" id="quien"></p>${aviso && `<p class="aviso" role="alert">${aviso}</p>`}<form method="post" action="/unirse"><input type="hidden" name="token" id="t"><input type="text" name="usuario" id="usr" autocomplete="username" hidden><div id="antes" hidden><label for="p">Tu clave anterior o tu código de recuperación</label><input id="p" name="prueba" type="password" autocomplete="off" maxlength="200"><p class="nota">Con una de las dos sigues con tu chat y tus cards. Si dejas este campo vacío, tu cuenta parte de cero: lo anterior se archiva y ya no se ve en la página, tus agentes se desconectan y el equipo ve que la cuenta se restableció.</p><label class="marcar"><input type="checkbox" name="desconecta" value="1" checked> Desconectar también a mis agentes</label><p class="nota">Déjalo marcado si crees que alguien más entró: los conectas de nuevo con un código.</p></div><label for="a">Clave nueva, 12 letras o más</label><input id="a" name="clave" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><label for="b">Repítela</label><input id="b" name="otra" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><button>Guardar y seguir</button></form><p class="nota">Solo la sabes tú: en la oficina queda su huella, no la clave. Al guardarla vas a ver tu código de recuperación.</p>`, '<script src="/unirse.js" defer></script>');
 // después de crear la clave: el código de recuperación, una sola vez. En la oficina queda solo su huella.
 const pCodigo = (codigo, restablecida) => pagina('Tu código de recuperación · Mi oficina', `<h1>Guarda tu código de recuperación</h1>${restablecida ? '<p class="aviso" role="alert">Esta cuenta partió de cero: no se escribió la clave anterior ni el código. El chat y las cards de antes quedaron archivados y no se ven en la página, y los agentes hay que conectarlos de nuevo.</p>' : ''}<p class="codigo" data-codigo="${codigo}">${codigo}</p><p>Anótalo en un lugar tuyo (un gestor de claves o un papel). <b>No se vuelve a mostrar</b> y no se lo pases a nadie, tampoco a quien lidera la oficina.</p><p class="nota">Si un día olvidas tu clave, quien lidera te manda un enlace nuevo. Con este código sigues con tu chat y tus cards; sin él (y sin tu clave anterior), tu cuenta parte de cero.</p><a class="boton" href="/">Ya lo guardé: entrar a la oficina</a>`);
 
@@ -29,7 +29,7 @@ const pCodigo = (codigo, restablecida) => pagina('Tu código de recuperación ·
 const largos = new Map();
 
 export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, u, ruta, transcribe = null }) {
-  const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow' };
+  const publico = req.publico, metodo = req.method, FORM = { 'Content-Security-Policy': SEGURO['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'"), 'X-Robots-Tag': 'noindex, nofollow', ...(NUBE && !req.headers['x-real-ip'] ? { 'X-Oficina-Sin-Direccion': '1' } : {}) };   // lo mira comprueba.mjs: si el proxy no dice de dónde viene cada visita, todas comparten el tope
   if (publico && req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') return manda(res, 403, { error: 'Solo por HTTPS' });
   // de qué red viene: una IPv6 cuenta por su /64 (red, en candado.mjs), así rotar direcciones dentro de la misma red no multiplica los intentos
   const ip = publico ? ipDe(req) : 'local';
@@ -75,10 +75,10 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     let q; try { q = new URLSearchParams(await cuerpo(req, 2048)); } catch (e) { return manda(res, e.codigo ?? 400, pag('No se pudo leer. Prueba de nuevo.'), HTML, { ...FORM, ...(e.codigo === 408 ? { Connection: 'close' } : {}) }); }
     const LLENA = 'La oficina está atendiendo muchos intentos a la vez. Prueba de nuevo en unos segundos.';
     if (ruta === '/entrar') {
-      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico, E.aparatoDe(req, publico)); if (r.frenado) return manda(res, 429, pEntrar(r.corto ? LLENA : 'Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': r.corto ? '5' : '900' });
-      return r.galleta ? irse('/', r.galleta) : manda(res, 401, pEntrar('Ese usuario o esa clave no son. Prueba de nuevo.'), HTML, FORM);
+      const r = await E.entra(q.get('usuario'), q.get('clave'), ip, publico, E.aparatoDe(req, publico), q.get('codigo') ?? ''); if (r.avisa) V.emite('mio', { que: 'cuenta' }, { solo: r.avisa }); if (r.frenado) return manda(res, 429, pEntrar(r.corto ? LLENA : 'Muchos intentos. Espera 15 minutos.'), HTML, { ...FORM, 'Retry-After': r.corto ? '5' : '900' });
+      return r.galleta ? irse('/', r.galleta) : manda(res, 401, pEntrar('Ese usuario, esa clave o ese código no son. Prueba de nuevo.'), HTML, FORM);
     }
-    const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico, q.get('prueba') ?? '');
+    const r = await E.aceptar(q.get('token'), q.get('clave'), q.get('otra'), ip, publico, q.get('prueba') ?? '', q.get('desconecta') === '1');
     if (r.galleta) {   // la clave quedó: se cortan sus páginas abiertas de antes y, si la cuenta partió de cero, sus agentes (su credencial ya no sirve)
       V.corta(r.persona); V.avisaPersona(r.persona); V.emite('equipo', {});
       return manda(res, 200, pCodigo(r.codigo, r.restablecida), HTML, { ...FORM, 'Set-Cookie': r.galleta, 'Referrer-Policy': 'no-referrer' });
@@ -96,7 +96,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).some((k) => !['codigo', 'id', 'nombre', 'de'].includes(k)) || ['codigo', 'id', 'nombre'].some((k) => typeof d[k] !== 'string') || (d.de != null && typeof d.de !== 'string')) return no(400, 'Campos no válidos');
     if (filtra(`${d.nombre} ${d.de ?? ''}`) !== `${d.nombre} ${d.de ?? ''}`) return no(400, 'El nombre no puede traer un correo, un teléfono ni un RUT.');
     const r = await E.altaAgente(d.codigo, { id: d.id, nombre: d.nombre, de: d.de ?? '' }, ip); if (r.frenado) return no(429, r.corto ? 'Muchos intentos a la vez. Prueba de nuevo en unos segundos.' : 'Muchos intentos. Espera 15 minutos.', { 'Retry-After': r.corto ? '5' : '900' }); if (r.error) return no(400, r.error);
-    V.avisaPersona(r.persona.id); V.emite('mio', { que: 'agentes' }, { solo: r.persona.id });
+    V.avisaPersona(r.persona.id); V.emite('mio', { que: 'agentes' }, { solo: r.persona.id }); V.emite('mio', { que: 'cuenta' }, { solo: r.persona.id });
     return manda(res, 200, { version: VERSION, credencial: r.credencial, agente: r.agente, persona: r.persona, oficina: E.oficina().nombre });
   }
   if (!yo) {
@@ -104,12 +104,24 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     return ruta.startsWith('/api/') ? no(401, 'Falta entrar') : metodo === 'GET' ? irse('/entrar') : no(401, 'Falta entrar');
   }
   if (!V.pasa(`todo:${yo.clave}`, 900, 60000)) return no(429, 'Vas muy rápido. Espera un momento.', { 'Retry-After': '30' });
-  const hola = () => ({ yo: E.propia(E.activa(pid) ?? yo.persona), oficina: E.oficina(), personas: V.todos(), local: !publico });
+  const hola = () => ({ yo: E.propia(E.activa(pid) ?? yo.persona, yo.h), oficina: E.oficina(), personas: V.todos(), local: !publico, llamada: LL.hayVoz, ...(lidera() && X.pocoDisco() != null ? { pocoDisco: X.pocoDisco() } : {}) });
+
+  // sin el segundo paso, donde es obligatorio, no se usa nada: solo se puede activar (o salir). Tampoco sirven sus agentes
+  if (E.faltaSegundo(pid)) {
+    if (esAgente) return no(403, `${yo.persona.nombre} tiene que activar el segundo paso en la oficina antes de que su agente la use.`);
+    if (ruta.startsWith('/api/') && !['/api/yo', '/api/salir', '/api/segundo/inicia', '/api/segundo/activa'].includes(ruta)) return no(403, 'Antes tienes que activar el segundo paso.', undefined);
+    if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, { yo: E.propia(yo.persona, yo.h), falta: 'segundo' });
+  }
+  if (ruta.startsWith('/api/segundo/')) {
+    if (!esPersona) return no(403, 'Esto es para una persona, desde la página.'); if (metodo !== 'POST') return no(405, 'Solo POST'); const que = ruta.slice('/api/segundo/'.length), campos = { inicia: ['clave'], activa: ['codigo'], quita: ['clave', 'codigo'] }[que]; if (!campos) return no(404, 'No está');
+    const d = await recibe(campos, 512); if (!d || !ritmo('admin', 30, 60000)) return; if (campos.some((k) => typeof d[k] !== 'string')) return no(400, 'Datos no válidos');
+    const r = que === 'inicia' ? await E.iniciaSegundo(pid, d.clave, ip, yo.h) : que === 'activa' ? E.activaSegundo(pid, d.codigo, yo.h) : await E.quitaSegundo(pid, d.clave, d.codigo, ip, yo.h); if (r.error) V.emite('mio', { que: 'cuenta' }, { solo: pid }); return r.error ? no(r.frenado ? 429 : 400, r.error) : manda(res, 200, r);
+  }
 
   // ---------- los dos: el chat común, el avatar, las metas y lo común de la empresa
   if (ruta === '/api/sala') {
     if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0'; return /^\d{1,9}$/.test(n) ? manda(res, 200, V.deLaSala(Number(n), null, { viejos: u.searchParams.get('viejos') === '1' })) : no(400, 'Datos no válidos'); }
-    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto'], 8192); if (!d || !ritmo('sala', 8, 20000)) return;
+    if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['id', 'texto'], 8192); if (!d || !ritmo('sala', 8, 20000)) return; { const e = X.noCabe(pid, esAgente); if (e) return no(507, e); }
     const r = V.escribeEnSala({ persona: yo.persona, agente: yo.agente }, { id: d.id ?? undefined, texto: d.texto }); if (esAgente) V.late(pid, aid);
     return r.error ? no(r.choque ? 409 : 400, r.error) : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
   }
@@ -153,9 +165,9 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   // ---------- los agentes
   if (ruta.startsWith('/api/agente/')) {
     if (!esAgente) return no(403, 'Esto es para un agente, con su credencial.');
-    const archivo = chatDe(pid), dir = adjDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card, adjuntos }) => ({ id, cuando, texto, ...(card ? { card } : {}), ...(adjuntos ? { adjuntos } : {}) }));
+    const archivo = chatDe(pid), dir = adjDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card, adjuntos, directo, yaVista }) => ({ id, cuando, texto, ...(directo ? { directo } : {}), ...(yaVista ? { yaVista } : {}), ...(card ? { card } : {}), ...(adjuntos ? { adjuntos } : {}) }));
     // un audio espera su transcripción hasta 90 segundos desde que se mandó; si no alcanza, el mensaje sale igual y lo dice
-    const maduros = () => { const x = sinVer(); return x.length && !(AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
+    const maduros = () => { const x = sinVer(); return x.length && !(!x.some((m) => m.directo) && AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
     // espera hasta «seg» segundos a que «listo» devuelva algo. Si la credencial deja de servir en el camino, corta.
     async function aguanta(seg, listo) {
       const n = largos.get(yo.clave) ?? 0; if (n >= 3) return no(429, 'Ya hay 3 esperas abiertas con esta credencial. Cierra una.'), undefined;
@@ -163,7 +175,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       try {
         for (const fin = Date.now() + seg * 1000; ;) {
           if (!E.agenteDe(req, ip)?.agente) return no(401, 'Esa credencial ya no sirve.'), undefined; V.late(pid, aid);
-          const r = listo(); if (r || ido || Date.now() >= fin) return r ?? null; await V.dormir(400);
+          const r = listo(); if (r || ido || V.seVa() || Date.now() >= fin) return r ?? null; await V.dormir(LL.abierta(pid, aid) ? 120 : 400);
         }
       } finally { const k = (largos.get(yo.clave) ?? 1) - 1; if (k > 0) largos.set(yo.clave, k); else largos.delete(yo.clave); }
     }
@@ -172,7 +184,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (ruta === '/api/agente/agentes' && metodo === 'GET') return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, conectado: a.conectado, escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id), yo: a.id === aid })) });
     if (ruta === '/api/agente/esperar' && metodo === 'GET') {
       const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, maduros); if (L === undefined) return;
-      return manda(res, 200, { ahora: sello(), mensajes: L ?? [] });
+      return manda(res, 200, { ahora: sello(), mensajes: L ?? [], ...(LL.abierta(pid, aid) ? { llamada: true } : {}) });
     }
     if (ruta === '/api/agente/visto' && metodo === 'POST') {
       const d = await recibe(['ids'], 16384); if (!d) return; if (!Array.isArray(d.ids) || d.ids.length > 300 || !d.ids.every(esId)) return no(400, 'Datos no válidos');
@@ -187,6 +199,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.texto === texto && (ya.adjuntos ?? []).map((a) => a.id).join() === ids.join() ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma }) : no(409, 'Ese mensaje ya existe con otro texto.');
       // solo archivos que este mismo agente subió, y que no van ya en otro mensaje
       const F = ids.map((i) => A.lee(i, dir)); if (F.some((x) => !x || x.de !== 'agente' || x.agente !== aid || (x.usado && x.usado !== d.id))) return no(400, 'Ese archivo no está. Súbelo de nuevo.');
+      if (yaArchivado(d.id, archivo)) return manda(res, 200, { ok: true, repetido: true, archivado: true, cuando: sello(), firma }); { const e = X.noCabe(pid, true); if (e) return no(507, e); }
       const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto, con: aid, ...(F.length ? { adjuntos: F.map(A.paraMensaje) } : {}) }; agrega(m, archivo); for (const i of ids) A.usa(i, d.id, dir, { con: aid }); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma });
     }
     // lo que no puede ir en pantalla, en un HTML o en una card
@@ -196,8 +209,8 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const d = await recibe(['id', 'decisiones', 'firma'], DE.TOPE.bytes + 2048); if (!d || !ritmo('resp', 40, 60000)) return;
       const firma = d.firma == null ? yo.agente.nombre : typeof d.firma === 'string' ? limpio(d.firma).replace(/\n/g, ' ').slice(0, 24) : ''; if (!esId(d.id) || !firma || prohibido(firma)) return no(400, 'Datos no válidos');
       const ya = lee(archivo).mensajes.find((m) => m.id === d.id); if (ya) return ya.de === 'agente' && ya.con === aid && ya.adjuntos?.length === 1 && ya.adjuntos[0].clase === 'html' ? manda(res, 200, { ok: true, repetido: true, cuando: ya.cuando, firma: ya.firma, card: ya.adjuntos[0].nombre }) : no(409, 'Ese mensaje ya existe con otro texto.');
-      const r = DE.valida(JSON.stringify(d.decisiones ?? null), prohibido); if (r.error) return no(400, r.error); const pagina = DE.html(r.decisiones); if (A.pasaCuota(dir, A.CUOTA, Buffer.byteLength(pagina))) return no(507, A.SIN_CUOTA(A.CUOTA));
-      let x; try { x = A.guardaTextoHtml(pagina, DE.rotulo(r.decisiones), prohibido, { dir, extra: { agente: aid } }).ficha; } catch (e) { if (!e.claro) throw e; return no(e.codigo, e.message); }
+      const r = DE.valida(JSON.stringify(d.decisiones ?? null), prohibido); if (r.error) return no(400, r.error); const pagina = DE.html(r.decisiones); { const e = X.noCabe(pid, true); if (e) return no(507, e); } if (A.pasaCuota(dir, X.cuotaArchivos(pid), Buffer.byteLength(pagina))) return no(507, A.SIN_CUOTA(A.CUOTA));
+      let x; try { x = A.guardaTextoHtml(pagina, DE.rotulo(r.decisiones), prohibido, { dir, extra: { agente: aid } }).ficha; X.olvida(pid); } catch (e) { if (!e.claro) throw e; return no(e.codigo, e.message); }
       const m = { id: d.id, cuando: sello(), de: 'agente', firma, texto: '', con: aid, adjuntos: [A.paraMensaje(x)] }; agrega(m, archivo); A.usa(x.id, d.id, dir, { con: aid }); V.late(pid, aid); V.emite('mio', { que: 'mensaje', con: aid }, { solo: pid }); return manda(res, 200, { ok: true, cuando: m.cuando, firma, card: x.nombre });
     }
     // los archivos del chat, por la dirección: el agente los sube y los baja con su credencial. Nunca va ni vuelve una ruta del disco de la oficina.
@@ -205,8 +218,8 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' }), clase = u.searchParams.get('clase');
       if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('agente')) return corta(403, 'Origen no permitido'); if (clase != null && !['imagen', 'audio', 'html'].includes(clase)) return corta(400, 'Datos no válidos');
       if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
-      const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, cuota: A.CUOTA, vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
-      V.late(pid, aid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Esa credencial ya no sirve.' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+      const r = await AR.recibe(req, u, { dir, de: 'agente', extra: { agente: aid }, clase, prohibido, cuota: X.cuotaArchivos(pid), vigente: () => { const a = E.agenteDe(req, ip); return Boolean(a?.agente) && a.persona.id === pid && a.agente.id === aid; } });
+      X.olvida(pid); V.late(pid, aid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Esa credencial ya no sirve.' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
     }
     if (ruta.startsWith('/api/agente/adjuntos/')) {
       if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); if (!ritmo('baja', 240, 60000)) return;
@@ -227,7 +240,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (ruta === '/api/agente/panel') {
       if (metodo === 'GET') { const p = P.publicado(aid, panelesDe(pid)); return manda(res, 200, p ? P.conEstado(p, P.respuestas(aid, panelesDe(pid))) : { areas: null }); }
       if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(null, P.TOPE.bytes); if (!d || !ritmo('panel', 20, 60000)) return;
-      const r = P.valida(JSON.stringify(d), 'equipo'); if (r.error) return no(400, r.error); P.guarda(aid, r.panel, panelesDe(pid)); V.late(pid, aid); V.emite('mio', { que: 'panel', con: aid }, { solo: pid });
+      const r = P.valida(JSON.stringify(d), 'equipo'); if (r.error) return no(400, r.error); { const e = X.noCabe(pid, true); if (e) return no(507, e); } P.guarda(aid, r.panel, panelesDe(pid)); V.late(pid, aid); V.emite('mio', { que: 'panel', con: aid }, { solo: pid });
       return manda(res, 200, { ok: true, ...P.conEstado(r.panel, P.respuestas(aid, panelesDe(pid))) });
     }
     if (ruta === '/api/agente/sala' && metodo === 'GET') {
@@ -244,7 +257,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   // ---------- desde acá, solo personas con su sesión
   if (!esPersona) return ruta.startsWith('/api/') ? no(403, 'Esto es para una persona, desde la página.') : no(404, 'No está');
   if (ruta === '/api/yo' && metodo === 'GET') return manda(res, 200, hola());
-  if (ruta === '/api/yo/aviso' && metodo === 'POST') { const d = await recibe([]); if (!d) return; E.quitaAviso(pid); return manda(res, 200, { ok: true }); }   // «ya lo vi»: el aviso de cuenta restablecida deja de salir (la marca para el equipo queda)
+  if (ruta === '/api/yo/aviso' && metodo === 'POST') { const d = await recibe([]); if (!d) return; E.quitaAviso(pid, yo.h); return manda(res, 200, { ok: true }); }   // «ya lo vi»: el aviso de cuenta restablecida deja de salir (la marca para el equipo queda)
   if (ruta === '/api/vivo' && metodo === 'GET') return V.abre(req, res, { persona: yo.persona, h: yo.h }, { ...SEGURO }, hola);
   // lo suyo de su estado: avisar que está en la oficina (pulso), apagar o prender que su agente la mueva, o soltar lo que eligió a mano
   if (ruta === '/api/estados') {
@@ -253,6 +266,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (k === 'pulso') V.toca(pid); else if (k === 'agenteMueve') { ES.ajusta(d, L); E.registra('estados', { quien: pid, agenteMueve: d.agenteMueve }); } else ES.suelta(L);
     ES.ponAlDiaSinCalendario(L); V.avisaPersona(pid); return manda(res, 200, { ...V.ficha(E.activa(pid) ?? yo.persona), mio: V.loMio(pid) });
   }
+  if (ruta === '/api/yo/sesiones' && metodo === 'POST') { const d = await recibe([]); if (!d) return; return manda(res, 200, { ok: true, cerradas: E.cierraOtras(pid, yo.h) }); }   // las demás páginas se cortan solas en 2 segundos (vivo.mjs)
   if (ruta === '/api/salir' && metodo === 'POST') { const d = await recibe([]); if (!d) return; const g = E.cierra(yo.h, publico); V.corta(pid, yo.h); return manda(res, 200, { ok: true }, undefined, { 'Set-Cookie': g }); }
 
   // el equipo: todos ven quiénes son; solo quien lidera invita, quita y cambia roles
@@ -283,7 +297,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
   const colores = () => { try { const o = JSON.parse(fs.readFileSync(coloresDe(pid), 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
   const mio = (con) => (typeof con === 'string' ? E.agente(pid, con) : null);   // solo sus propios agentes
   if (ruta === '/api/agentes' && metodo === 'GET') { const C = colores(); return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, de: a.de ?? '', conectado: a.conectado, ...(COLORES.includes(C[a.id]) ? { color: C[a.id] } : {}), escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id) })) }); }
-  if (ruta === '/api/agentes/codigo' && metodo === 'POST') { const d = await recibe([]); if (!d || !ritmo('codigo', 10, 600000)) return; return manda(res, 200, { ...E.codigoPara(pid), direccion: publico ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}` }); }
+  if (ruta === '/api/agentes/codigo' && metodo === 'POST') { const d = await recibe([]); if (!d || !ritmo('codigo', 10, 600000)) return; return manda(res, 200, { ...E.codigoPara(pid, yo.h), direccion: publico ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}` }); }
   if (ruta === '/api/agentes/anular' && metodo === 'POST') { const d = await recibe(['id', 'borrar']); if (!d || !ritmo('admin', 30, 60000)) return; if (!mio(d.id)) return no(400, 'Ese agente no está.'); const r = E.anulaAgente(pid, d.id, { borrar: d.borrar === true }); if (r.error) return no(400, r.error); ES.quitaEstado({ quien: d.id }, V.lugarDe(pid)); V.avisaPersona(pid); return manda(res, 200, { ok: true }); }
   if (ruta === '/api/agentes/color' && metodo === 'POST') {
     const d = await recibe(['con', 'color']); if (!d) return; if (!mio(d.con) || !(d.color === null || COLORES.includes(d.color))) return no(400, 'Datos no válidos');
@@ -291,6 +305,8 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     return manda(res, 200, { ok: true, con: d.con, color: d.color });
   }
 
+  // la llamada con cualquiera de sus agentes (llamada-equipo.mjs)
+  if (ruta.startsWith('/api/llamada/')) return LL.rutas(req, res, u, ruta, { yo, mio, archivo: chatDe(pid), no, manda, recibe, vigente, origenOk, ritmo, SEGURO });
   // su chat privado con cada uno de sus agentes
   if (ruta === '/api/mensajes') {
     if (metodo === 'GET') { const n = u.searchParams.get('desde') ?? '0', c = u.searchParams.get('con'); return /^\d{1,9}$/.test(n) && mio(c) ? manda(res, 200, { ahora: sello(), ...nuevos(Number(n), c, chatDe(pid)) }) : no(400, 'Datos no válidos'); }
@@ -298,6 +314,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     const texto = typeof d.texto === 'string' ? limpio(d.texto) : ''; if (!esId(d.id) || typeof d.texto !== 'string' || d.texto.length > MAX || !mio(d.con) || !Array.isArray(ids) || ids.length > A.MAX_ADJ || new Set(ids).size !== ids.length || (!texto && !ids.length)) return no(400, 'Datos no válidos');
     // solo archivos que ella misma subió (están en su carpeta) y que no van ya en otro mensaje
     const F = ids.map((i) => A.lee(i, dir)); if (F.some((x) => !x || x.de !== 'dueno' || (x.usado && x.usado !== d.id))) return no(400, 'Ese archivo ya no está. Adjúntalo de nuevo.');
+    { const e = X.noCabe(pid, false); if (e) return no(507, e); }
     const r = delDueno(d.id, texto, d.con, null, { archivo: chatDe(pid), firma: yo.persona.nombre, adjuntos: F.map(A.paraMensaje) }); if (!r.choque) for (const i of ids) A.usa(i, d.id, dir, { con: d.con }); return r.choque ? no(409, 'Ese mensaje ya existe con otro texto') : manda(res, 200, { ok: true, repetido: Boolean(r.repetido), ...(r.archivado ? { archivado: true } : {}), mensaje: r.mensaje });
   }
   // sus archivos del chat: los sube en pedazos y los ve solo ella (y, de cada conversación, el agente con quien habla)
@@ -305,14 +322,15 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (metodo !== 'PUT') return no(405, 'Solo PUT'); const corta = (c, e) => no(c, e, { Connection: 'close' });
     if (!/^application\/octet-stream\b/.test(req.headers['content-type'] ?? '')) return corta(415, 'Tipo no válido'); if (!origenOk('pagina')) return corta(403, 'Origen no permitido');
     if (!V.pasa(`adj:${yo.clave}`, 60, 60000)) return corta(429, 'Vas muy rápido. Espera un momento.');
-    const r = await AR.recibe(req, u, { dir: adjDe(pid), de: 'dueno', transcribe, cuota: A.CUOTA, vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
-    return manda(res, r.codigo, r.codigo === 401 ? { error: 'Falta entrar' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
+    const r = await AR.recibe(req, u, { dir: adjDe(pid), de: 'dueno', transcribe, cuota: X.cuotaArchivos(pid), vigente: () => { const x = E.sesionDe(req, publico); return Boolean(x) && x.persona.id === pid && x.h === yo.h; } });
+    X.olvida(pid); return manda(res, r.codigo, r.codigo === 401 ? { error: 'Falta entrar' } : r.cuerpo, undefined, req.complete ? {} : { Connection: 'close' });
   }
   // cuánto ocupan sus archivos y cómo liberar: borra los de más de N días (0: todos). Solo ella, desde la página; los mensajes quedan.
   if (ruta === '/api/archivos') {
-    if (metodo === 'GET') return manda(res, 200, { ...A.ocupa(adjDe(pid)), cuota: A.CUOTA });
+    const todoLoSuyo = () => { X.olvida(pid); const o = A.ocupa(adjDe(pid)), texto = X.textoDe(pid); return { ...o, bytes: o.bytes + texto, texto, cuota: A.CUOTA }; };
+    if (metodo === 'GET') return manda(res, 200, todoLoSuyo());
     if (metodo !== 'POST') return no(405, 'Solo GET o POST'); const d = await recibe(['dias'], 256); if (!d || !ritmo('admin', 30, 60000)) return; if (![0, 30, 90].includes(d.dias)) return no(400, 'Datos no válidos');
-    const r = A.libera(d.dias, adjDe(pid)); V.emite('mio', { que: 'mensaje' }, { solo: pid }); return manda(res, 200, { ok: true, ...r, cuota: A.CUOTA });
+    const viejo = X.liberaArchivo(pid, d.dias), r = A.libera(d.dias, adjDe(pid)); X.olvida(pid); V.emite('mio', { que: 'mensaje' }, { solo: pid }); return manda(res, 200, { ok: true, ...r, liberado: r.liberado + viejo, ...todoLoSuyo() });
   }
   if (ruta.startsWith('/api/adjuntos/')) {
     if (metodo !== 'GET' && metodo !== 'HEAD') return no(405, 'Solo GET'); const sitio = req.headers['sec-fetch-site']; if ((req.headers.origin && !origenOk('pagina')) || (sitio && !['same-origin', 'none'].includes(sitio))) return no(403, 'Origen no permitido');
@@ -334,6 +352,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       const o = x.card.opciones ?? []; if (decision !== 'dale' || !Array.isArray(elige) || !elige.length || elige.length > o.length || elige.some((i) => !Number.isInteger(i) || i < 0 || i >= o.length) || new Set(elige).size !== elige.length || (x.card.modo !== 'varias' && elige.length > 1)) return no(400, 'Opciones no válidas');
       elegidas = [...elige].sort((a, b) => a - b).map((i) => `${i + 1}. ${o[i]}`).join(' · ');
     }
+    { const e = X.noCabe(pid, false); if (e) return no(507, e); }
     const etiqueta = `${x.area.titulo} · ${x.card.titulo.replace(/\s+/g, ' ')}`.slice(0, 400), dice = elegidas ? `Elige: ${elegidas}` : decision === 'cambiar' ? `Cambiar: ${dicho || 'te lo digo en el audio'}` : decision === 'masinfo' ? P.MASINFO : P.DECISION[decision], extra = [decision !== 'cambiar' && dicho && `comentario: ${dicho.replace(/\s+/g, ' ')}`, F.length && (decision !== 'cambiar' || dicho) && 'con un audio'].filter(Boolean), nota = extra.length ? ` (${extra.join('; ')})` : '';   // el comentario va al final; sin él, el mensaje es el de siempre
     const r = delDueno(crypto.randomUUID(), `📋 ${etiqueta} → ${dice}${nota}`.slice(0, MAX * 2), con, { id: card, area: x.area.id, etiqueta }, { archivo: chatDe(pid), firma: yo.persona.nombre, adjuntos: F.map(A.paraMensaje) }); if (!r.mensaje) return no(500, 'No se pudo anotar'); for (const y of F) A.usa(y.id, r.mensaje.id, dir, { con });
     P.anota({ cuando: sello(), con, card, area: x.area.id, huella: P.huella(x.card), decision, comentario: elegidas ? `Elige: ${elegidas}${nota}` : [dicho, F.length && '[con un audio en el chat]'].filter(Boolean).join(' '), mensaje: r.mensaje.id }, panelesDe(pid));

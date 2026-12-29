@@ -93,6 +93,9 @@ export function abre(req, res, { persona, h }, cabeceras, hola) {
   escribe(f, 'hola', hola()); if (!estaba) avisaPersona(persona.id);
   res.on('close', () => suelta(f));
 }
+// la oficina se está apagando (nube.mjs): se cierran las páginas abiertas, que se reconectan solas, y las esperas de los agentes responden al tiro
+let yendose = false; export const seVa = () => yendose;
+export function cierraTodo() { yendose = true; for (const f of [...flujos]) suelta(f); }
 // corta al tiro las conexiones de alguien (al quitarlo o al cerrar su sesión)
 export function corta(pid, h = null) { for (const f of [...flujos]) if (f.persona === pid && (!h || f.h === h)) suelta(f, 'adios'); }
 // cada 2 segundos: quien ya no tiene sesión o ya no está en la oficina, se va (también si lo quitaron con el comando); y un latido para que el túnel no cierre el flujo

@@ -10,6 +10,8 @@ const libre = () => { const s = fs.statfsSync(os.homedir()); return s.bavail * s
 const mal = (codigo, error) => ({ codigo, cuerpo: { error } });
 const mide = (f) => new Promise((ok) => execFile(process.env.OFICINA_FFPROBE || ['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find((f) => fs.existsSync(f)) || 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', f], { timeout: 15000 }, (e, s) => { try { const d = JSON.parse(s), v = d.streams?.[0]; ok({ ancho: v?.width ?? 0, alto: v?.height ?? 0, segundos: Math.round(Number(d.format?.duration) || 0) }); } catch { ok({}); } }));
 const ocupados = new Set();
+// el nombre del archivo viaja en una cabecera, no en la dirección, que puede quedar en los registros de un proxy. En la dirección lo mandan solo los programas de antes
+export const nombreDe = (req, u) => { const h = req.headers['x-nombre-archivo']; if (typeof h === 'string') try { return decodeURIComponent(h).slice(0, 400); } catch { return ''; } return u.searchParams.get('nombre') ?? ''; };
 // Recibe un pedazo y lo pega donde quedó. Devuelve { codigo, cuerpo } para responder. También lo usa el chat (adjuntos), con su carpeta y su tope.
 // vigente: ¿la sesión o la credencial sigue viva? Se pregunta después de recibir el pedazo.
 export async function pedazo(req, u, { partes, tope, muyGrande, hayEspacio, sinEspacio, vigente = () => true }, alListo) {
@@ -30,7 +32,7 @@ export async function pedazo(req, u, { partes, tope, muyGrande, hayEspacio, sinE
   } finally { ocupados.delete(parte); }
 }
 export async function subir(req, u, extra = {}, vigente = () => true) {   // extra: para qué pieza es y si es voz o video (lo resuelve piezas.mjs, nunca el navegador)
-  const nombre = path.basename((u.searchParams.get('nombre') ?? '').normalize('NFC')), ext = path.extname(nombre).toLowerCase(); if (!EXT.has(ext)) return mal(415, 'Ese tipo de archivo no lo recibo');
+  const nombre = path.basename(nombreDe(req, u).normalize('NFC')), ext = path.extname(nombre).toLowerCase(); if (!EXT.has(ext)) return mal(415, 'Ese tipo de archivo no lo recibo');
   return pedazo(req, u, { partes: PARTES, tope: TOPE, muyGrande: 'Pesa más de 1,2 GB', hayEspacio: (n) => libre() - n >= LIBRE, sinEspacio: 'Al computador le queda poco espacio. Avísale a tu agente.', vigente }, async (parte, id, total) => {
     const c = path.join(DIR, dia()); fs.mkdirSync(c, { recursive: true });
     const base = path.basename(nombre, path.extname(nombre)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'archivo';

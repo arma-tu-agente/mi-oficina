@@ -16,7 +16,7 @@ function cliente(args) {
 before(async () => {
   // el reloj de la oficina corre cada 150 ms y «un rato sin tocarla» son 1,5 segundos: así se prueba que todo vence sin esperar una hora
   o = await oficinaDeEquipo({ mas: { OFICINA_PRUEBA_TIC_MS: '150', OFICINA_PRUEBA_QUIETO_MS: '1500' } }); marta = o.marta; marta.usuario = (await marta.get('/api/yo')).json.yo.id;
-  ana = await suma(o, 'Ana Ficticia', 'clave-de-ana-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333');
+  ana = await suma(o, 'Ana Ficticia', 'clave-de-pincel-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333');
   agAna = await agente(o, ana, 'mi-agente', 'Ayudante de Ana'); agAna2 = await agente(o, ana, 'pedidos', 'Pedidos'); agBeto = await agente(o, beto, 'mi-agente', 'Agente de Beto');
   vivoBeto = await beto.vivo(); vivoMarta = await marta.vivo(); await dormir(150);   // Beto y Marta tienen la oficina abierta; Ana no
   carpeta = path.join(o.tmp, 'computador-de-ana', 'mi-agente'); fs.mkdirSync(carpeta, { recursive: true });

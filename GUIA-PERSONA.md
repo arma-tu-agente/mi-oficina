@@ -18,7 +18,7 @@ flowchart LR
 
 ## Los pasos
 
-**1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 10 letras o más. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un gestor de claves o en un papel, y no se lo pases a nadie. El enlace sirve una sola vez; si venció, pide otro.
+**1 · Crea tu clave (2 min).** Abre el enlace de tu invitación. Te dice tu usuario: anótalo. Elige una clave de 12 letras o más, que no lleve tu nombre ni sea común. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un gestor de claves o en un papel, y no se lo pases a nadie. El enlace sirve una sola vez; si venció, pide otro.
 
 **2 · Arma tu agente (3 min).** Copia `mi-agente` en tu computador (`git clone https://github.com/arma-tu-agente/mi-agente.git`) y escribe en `Agente.md` tu nombre, tu rol y tus tareas. En «La oficina del equipo» anota la dirección de la oficina. Lo común de la empresa no lo escribes tú: tu agente lo lee de la oficina, como contexto. Las órdenes se las das solo tú.
 
@@ -50,6 +50,24 @@ Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros esc
 | **Tu nombre** (arriba) | Tu cuenta: tu personaje, tus archivos del chat y salir. El personaje también se lo puedes pedir a tu agente: «ponme una polera verde» |
 
 Un asiento lo ocupa una sola persona: si está tomado, la oficina te avisa.
+
+## Llamar a tu agente
+
+Si tu oficina tiene llamada, en la pestaña Agente aparece «Llamar» junto al agente elegido. Hablas manos libres y te contesta **ese agente**, no un recepcionista.
+
+- Lo que dices queda escrito en tu chat privado. El audio no se guarda.
+- Tu agente tiene que estar escuchando (`esperar`). Si no está, te avisa y tu mensaje le queda en el chat.
+- La respuesta la dice la voz de tu teléfono.
+- Si la voz no contesta, te lo dice y sigues por escrito.
+- **Para tu agente:** con «LLAMADA ABIERTA», contesta corto, una o dos frases, y vuelve a escuchar al tiro.
+
+## El segundo paso
+
+En «Tu cuenta» (el botón con tu nombre) puedes activarlo: además de tu clave, entras con un código de 6 números que cambia cada 30 segundos en tu teléfono. Quien sepa tu clave igual no entra. En algunas oficinas es obligatorio.
+
+- Sirve cualquier app de códigos: Contraseñas en iPhone, Google Authenticator u otra.
+- **Guarda tu código de recuperación:** si pierdes el teléfono, con un enlace nuevo y ese código vuelves a entrar.
+- Ahí mismo puedes «Cerrar mis otras sesiones».
 
 ## Tu estado: dónde estás y qué haces
 

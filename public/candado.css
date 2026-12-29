@@ -11,3 +11,5 @@ button { width: 100%; min-height: 56px; margin-top: 22px; font: 900 19px Nunito,
 /* el código de recuperación: se muestra una vez, grande y fácil de copiar */
 .codigo { margin: 0 0 16px; padding: 16px 12px; font: 400 clamp(15px, 4.6vw, 19px)/1.5 Silkscreen, monospace; letter-spacing: .04em; text-align: center; color: #0b1630; background: #ffc23d; border-radius: 6px; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 a.boton { display: grid; place-items: center; min-height: 56px; margin-top: 22px; padding: 0 14px; font: 900 19px Nunito, sans-serif; color: #0b1630; background: #ff3d8e; border-radius: 6px; text-decoration: none; text-align: center; }
+
+.marcar { display: flex; align-items: center; gap: 10px; margin: 18px 0 6px; } .marcar input { width: 24px; min-height: 24px; flex: none; accent-color: #ff3d8e; }

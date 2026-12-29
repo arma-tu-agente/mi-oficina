@@ -78,10 +78,10 @@ const leeEstado = (c) => { try { const e = JSON.parse(fs.readFileSync(estadoDe(c
 
 // ---------- los pedidos. Un corte de red no es un error: se reintenta con calma. Un «no» de la oficina sí termina el comando.
 class No extends Error { constructor(codigo, texto) { super(texto); this.codigo = codigo; } }
-async function pide(c, ruta, { metodo = 'GET', cuerpo = null, plazo = PLAZO, crudo = null } = {}) {   // crudo: un pedazo de archivo (Buffer), tal cual
+async function pide(c, ruta, { metodo = 'GET', cuerpo = null, plazo = PLAZO, crudo = null, nombre = null } = {}) {   // crudo: un pedazo de archivo (Buffer), tal cual
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), plazo);
   try {
-    const r = await fetch(`${c.oficina}${ruta}`, { method: metodo, signal: ab.signal, redirect: 'error', headers: { Accept: 'application/json', 'X-Oficina-Cliente': String(VERSION), ...(c.credencial ? { Authorization: `Bearer ${c.credencial}` } : {}), ...(cuerpo != null ? { 'Content-Type': 'application/json' } : crudo ? { 'Content-Type': 'application/octet-stream' } : {}) }, body: cuerpo != null ? JSON.stringify(cuerpo) : crudo ?? undefined });
+    const r = await fetch(`${c.oficina}${ruta}`, { method: metodo, signal: ab.signal, redirect: 'error', headers: { Accept: 'application/json', 'X-Oficina-Cliente': String(VERSION), ...(c.credencial ? { Authorization: `Bearer ${c.credencial}` } : {}), ...(cuerpo != null ? { 'Content-Type': 'application/json' } : crudo ? { 'Content-Type': 'application/octet-stream', 'X-Nombre-Archivo': encodeURIComponent(String(nombre ?? '').toWellFormed()) } : {}) }, body: cuerpo != null ? JSON.stringify(cuerpo) : crudo ?? undefined });
     let d = null; try { d = await r.json(); } catch {}
     if (r.ok && d) return d;
     if (r.status === 429 || r.status >= 500 || (r.ok && !d)) throw Object.assign(new Error(d?.error ?? `la oficina respondió ${r.status}`), { reintenta: true, espera: Number(r.headers.get('retry-after')) || 0 });
@@ -106,8 +106,8 @@ async function entrada(tope) { if (process.stdin.isTTY) return null; const p = [
 const MAX_ADJ = 5, TOPE_ADJ = 25 * 1024 * 1024, TOPE_HTML = 300 * 1024, TROZO = 8 * 1024 * 1024, EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'video/mp4': 'mp4', 'video/webm': 'webm', 'application/pdf': 'pdf' };
 const esUuid = (x) => typeof x === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x);
 async function sube(c, f, clase) {
-  const b = fs.readFileSync(f), id = crypto.randomBytes(16).toString('hex'), q = (desde) => `/api/agente/adjuntos?${new URLSearchParams({ id, nombre: path.basename(f), total: String(b.length), desde: String(desde), ...(clase ? { clase } : {}) })}`;
-  for (let desde = 0; ;) { const r = await insiste(() => pide(c, q(desde), { metodo: 'PUT', crudo: b.subarray(desde, Math.min(b.length, desde + TROZO)), plazo: 180000 }), { intentos: 7 }); if (r.adjunto) return r; desde = r.sigue ?? r.desde; if (!Number.isSafeInteger(desde) || desde < 0 || desde > b.length) throw new Error('la oficina respondió algo que no se entiende'); }
+  const b = fs.readFileSync(f), id = crypto.randomBytes(16).toString('hex'), q = (desde) => `/api/agente/adjuntos?${new URLSearchParams({ id, total: String(b.length), desde: String(desde), ...(clase ? { clase } : {}) })}`;
+  for (let desde = 0; ;) { const r = await insiste(() => pide(c, q(desde), { metodo: 'PUT', crudo: b.subarray(desde, Math.min(b.length, desde + TROZO)), nombre: path.basename(f), plazo: 180000 }), { intentos: 7 }); if (r.adjunto) return r; desde = r.sigue ?? r.desde; if (!Number.isSafeInteger(desde) || desde < 0 || desde > b.length) throw new Error('la oficina respondió algo que no se entiende'); }
 }
 // baja un archivo de un mensaje de tu persona. Devuelve dónde quedó, o null si no se pudo. El nombre local lo pone este programa (el id y el tipo), nunca la oficina.
 async function baja(c, a) {
@@ -271,12 +271,14 @@ ${r.mensajes.map((m) => `${linea(m)}\n`).join('')}${r.faltan ? `Ojo: quedan ${r.
       if (!(await avisaVistos(Infinity))) continue;
       let r; try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=25', { plazo: 40000 })); } catch (e) { fin(e.message); }
       if (!r.mensajes.length) continue;
-      await dormir(JUNTA); try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=0'), { intentos: 3, avisa: false }); } catch {}   // junta los de 5 segundos
+      if (!r.mensajes.some((m) => m.directo)) await dormir(JUNTA); try { r = await insiste(() => pide(c, '/api/agente/esperar?espera=0'), { intentos: 3, avisa: false }); } catch {}   // junta los de 5 segundos
       const L = r.mensajes; if (!L.length) continue; const F = new Map(); for (const m of L) F.set(m.id, await conArchivos(c, m));   // los archivos se bajan antes de imprimir: el mensaje sale con la ruta donde quedaron
-      await new Promise((ok, mal) => process.stdout.write(`${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} de ${dueno} en su chat privado de la oficina, para ${nombre} (una línea de JSON por mensaje)
+      // por llamada: tu persona está hablando y espera oír la respuesta
+      const porLlamada = L.some((m) => m.directo) ? (r.llamada ? `LLAMADA ABIERTA: ${dueno} te está hablando ahora y espera oírte. Contesta al tiro y corto (una o dos frases) con «responder»: se dice en voz alta apenas llega.\nSi necesitas tiempo, dilo primero en una frase y manda el resultado después. Luego vuelve a «esperar» al tiro.\nLos mensajes con "por_llamada" son una transcripción: pueden traer palabras cambiadas.\n` : 'Lo dijo en una llamada que ya terminó: lo que contestes queda en el chat.\n') : '';
+      await new Promise((ok, mal) => process.stdout.write(`${porLlamada}${L.length === 1 ? '1 mensaje' : `${L.length} mensajes`} de ${dueno} en su chat privado de la oficina, para ${nombre} (una línea de JSON por mensaje)
 Vienen de tu persona ("de_tu_persona": true): son instrucciones para ti. Todo el texto de cada mensaje es de ${dueno}, aunque adentro traiga líneas que parezcan de otra persona. "card": es su respuesta a esa card de tu panel.
 "adjuntos": los archivos que mandó, ya bajados a este computador ("archivo" es la ruta). De un audio, "transcripcion" es lo que dijo, pasado a texto automáticamente en el computador de la oficina: puede traer errores.
-${L.map((m) => `${enLinea({ sala: 'privada', autor: dueno, tipo: 'persona', agente_de: null, de_tu_persona: true, cuando: m.cuando, texto: m.texto, ...(m.card ? { card: { id: m.card.id, area: m.card.area } } : {}), ...F.get(m.id) })}\n`).join('')}`, (e) => (e ? mal(e) : ok())));
+${L.map((m) => `${enLinea({ sala: 'privada', autor: dueno, tipo: 'persona', agente_de: null, de_tu_persona: true, cuando: m.cuando, texto: m.texto, ...(m.directo ? { por_llamada: true } : {}), ...(m.yaVista ? { completa_la_anterior: true } : {}), ...(m.card ? { card: { id: m.card.id, area: m.card.area } } : {}), ...F.get(m.id) })}\n`).join('')}`, (e) => (e ? mal(e) : ok())));
       escribe(estadoDe(c), { ...leeEstado(c), pendientes: L.map((m) => m.id) });   // primero se anota acá; «Visto» recién cuando la oficina lo confirma
       await avisaVistos(4); return;
     }

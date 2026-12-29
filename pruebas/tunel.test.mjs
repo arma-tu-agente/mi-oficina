@@ -27,13 +27,13 @@ describe('qué túnel hay delante', () => {
   test('sin Cloudflare, inventar cf-connecting-ip no multiplica los intentos: cuenta la dirección que anota el túnel', async () => {
     const malo = navegador(o), entra = (n, clave, falsa, desde) => n.form('/entrar', { usuario: 'marta', clave }, { 'cf-connecting-ip': falsa, 'x-forwarded-for': desde });
     for (let i = 0; i < 5; i++) assert.equal((await entra(malo, `adivino-${i}-la-clave`, `198.51.100.${i + 1}`, '100.64.0.50')).status, 401);
-    assert.equal((await entra(malo, 'clave-de-marta-1', '198.51.100.99', '100.64.0.50')).status, 429, 'la sexta, con otra dirección inventada, igual queda frenada');
-    assert.equal((await entra(navegador(o), 'clave-de-marta-1', '198.51.100.1', '100.64.0.51')).status, 303, 'desde otro aparato de la red, la clave buena entra');
+    assert.equal((await entra(malo, 'clave-de-tornillo-1', '198.51.100.99', '100.64.0.50')).status, 429, 'la sexta, con otra dirección inventada, igual queda frenada');
+    assert.equal((await entra(navegador(o), 'clave-de-tornillo-1', '198.51.100.1', '100.64.0.51')).status, 303, 'desde otro aparato de la red, la clave buena entra');
   });
   test('de una lista en x-forwarded-for vale la última, la que anota el túnel; las anteriores las escribe quien llama', async () => {
     const malo = navegador(o), entra = (clave, lista) => malo.form('/entrar', { usuario: 'marta', clave }, { 'x-forwarded-for': lista });
     for (let i = 0; i < 5; i++) assert.equal((await entra(`otra-clave-mala-${i}`, `203.0.113.${i + 1}, 100.64.0.60`)).status, 401);
-    assert.equal((await entra('clave-de-marta-1', '203.0.113.200, 100.64.0.60')).status, 429);
+    assert.equal((await entra('clave-de-tornillo-1', '203.0.113.200, 100.64.0.60')).status, 429);
   });
 });
 
@@ -42,13 +42,13 @@ describe('el comprobador (comprueba.mjs)', () => {
     const { R, llega, equipo } = await comprueba(t.base, { origen: `https://${RED}`, freno: true });
     assert.equal(llega, true); assert.equal(equipo, true); assert.deepEqual(R.filter((r) => r.ok !== true), [], JSON.stringify(R.filter((r) => r.ok !== true))); assert.ok(R.length >= 7);
     assert.match(R.find((r) => r.que === 'El tope de intentos').detalle, /cortó al intento [2-6]\./);
-    const otra = await tunel(o, { desde: '100.64.0.8' }); try { const n = navegador(o); assert.equal((await n.form('/entrar', { usuario: 'marta', clave: 'clave-de-marta-1' }, { 'x-forwarded-for': '100.64.0.8' })).status, 303, 'el equipo sigue entrando: el tope gastado fue contra un usuario inventado'); } finally { await otra.cierra(); }
+    const otra = await tunel(o, { desde: '100.64.0.8' }); try { const n = navegador(o); assert.equal((await n.form('/entrar', { usuario: 'marta', clave: 'clave-de-tornillo-1' }, { 'x-forwarded-for': '100.64.0.8' })).status, 303, 'el equipo sigue entrando: el tope gastado fue contra un usuario inventado'); } finally { await otra.cierra(); }
   });
   test('contra una oficina de una persona publicada: todo bien, y por http no se atiende', async () => {
     const u = await oficina({ publico: 'oficina.pasteleria.test', mas: { OFICINA_TUNEL: 'otro' } }); await u.prende(); const tu = await tunel(u);
     try {
       const antes = await comprueba(tu.base, { origen: 'https://oficina.pasteleria.test' }); assert.equal(antes.llega, true); assert.deepEqual(antes.R.filter((r) => r.ok !== true).map((r) => r.que), ['Todavía no hay clave creada'], 'sin clave creada no se ve nada, y lo avisa');
-      const token = /crear-clave#(\S+)/.exec((await corre(['candado.mjs', 'enlace'], { env: u.env })).salida)?.[1], n = navegador(u); assert.equal((await n.form('/crear-clave', { token, clave: 'clave-larga-de-prueba', otra: 'clave-larga-de-prueba' })).status, 303);
+      const token = /crear-clave#(\S+)/.exec((await corre(['candado.mjs', 'enlace'], { env: u.env })).salida)?.[1], n = navegador(u); assert.equal((await n.form('/crear-clave', { token, clave: 'clave-larga-de-greda', otra: 'clave-larga-de-greda' })).status, 303);
       const { R, llega, equipo } = await comprueba(tu.base, { origen: 'https://oficina.pasteleria.test', freno: true }); assert.equal(llega, true); assert.equal(equipo, false); assert.deepEqual(R.filter((r) => r.ok !== true), [], JSON.stringify(R.filter((r) => r.ok !== true)));
       const plano = await tunel(u, { pone: (c) => ({ ...c, 'x-forwarded-proto': 'http' }) }); try { const r = await fetch(`${plano.base}/entrar`); assert.equal(r.status, 403); assert.match(await r.text(), /Solo por HTTPS/); } finally { await plano.cierra(); }
     } finally { await tu.cierra(); await u.borra(); }

@@ -57,7 +57,7 @@ describe('1 · un audio chico no llena el disco al prepararlo', { skip: sinFfmpe
 describe('2 · el HTML de un agente solo existe dentro del marco aislado del chat', () => {
   const MARCO = { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin' }, FALSA = '<title>Tu sesión venció</title><h1>PAGINA-FALSA</h1><p>Escribe tu clave</p>';
   test('equipo: abierto directo, con un enlace o con fetch responde 403; solo sale para el marco de la misma oficina, enjaulado', async () => {
-    const o = await deEquipo({ publico: 'oficina.ejemplo.test' }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), ag = await agente(o, ana, 'mio', 'Ayudante');
+    const o = await deEquipo({ publico: 'oficina.ejemplo.test' }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), ag = await agente(o, ana, 'mio', 'Ayudante');
     const h = await subido(ag, o, Buffer.from(FALSA), 'aviso.html', { clase: 'html' }); assert.equal((await ag.post('/api/agente/responder', { id: uuid(), texto: 'mira', adjuntos: [h.id] })).status, 200);
     const ruta = `/api/adjuntos/${h.id}`;
     for (const [como, cab] of [['en una pestaña, sin decir para qué', {}], ['como documento', { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate' }], ['siguiendo un enlace de la misma oficina', { 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Site': 'same-origin' }], ['con fetch', { 'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Site': 'same-origin' }], ['en un marco de otro sitio', { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'cross-site' }], ['en un marco sin decir de dónde', { 'Sec-Fetch-Dest': 'iframe' }], ['como objeto', { 'Sec-Fetch-Dest': 'object', 'Sec-Fetch-Site': 'same-origin' }]]) {
@@ -67,7 +67,7 @@ describe('2 · el HTML de un agente solo existe dentro del marco aislado del cha
     const g = await ana.pide(`${ruta}?tema=dia`, { cabeceras: MARCO }); assert.equal(g.status, 200); assert.ok(g.texto.includes('PAGINA-FALSA')); const csp = g.cabeceras['content-security-policy'], caja = /(?:^|;)\s*sandbox([^;]*)/.exec(csp)?.[1].trim().split(/\s+/);
     assert.deepEqual(caja, ['allow-scripts'], 'la jaula no deja navegar la pestaña (allow-top-navigation), abrir ventanas (allow-popups), enviar formularios ni ser del origen de la oficina'); assert.match(csp, /frame-ancestors 'self'/); assert.match(csp, /form-action 'none'/); assert.match(csp, /default-src 'none'/);
     // al marco, lo que no está (o es de otra persona) se le dice con una línea fija de la oficina, en la misma jaula; nunca con lo del agente
-    const beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333'); for (const r of [await ana.pide(`/api/adjuntos/${uuid()}`, { cabeceras: MARCO }), await beto.pide(ruta, { cabeceras: MARCO }), await o.marta.pide(ruta, { cabeceras: MARCO })]) { assert.equal(r.status, 404); assert.ok(r.texto.includes('Esta vista ya no está') && !r.texto.includes('PAGINA-FALSA')); assert.match(r.cabeceras['content-security-policy'], /sandbox allow-scripts$/); }
+    const beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333'); for (const r of [await ana.pide(`/api/adjuntos/${uuid()}`, { cabeceras: MARCO }), await beto.pide(ruta, { cabeceras: MARCO }), await o.marta.pide(ruta, { cabeceras: MARCO })]) { assert.equal(r.status, 404); assert.ok(r.texto.includes('Esta vista ya no está') && !r.texto.includes('PAGINA-FALSA')); assert.match(r.cabeceras['content-security-policy'], /sandbox allow-scripts$/); }
     assert.equal((await beto.get(ruta)).status, 404); assert.ok((await beto.get(ruta)).json.error, 'fuera del marco, el 404 de siempre');
     // la página que lo muestra: el marco con la misma jaula, y la oficina no deja que un marco suyo se vaya a otro sitio
     const marcos = [...fs.readFileSync(path.join(RAIZ, 'public', 'snippet.js'), 'utf8').matchAll(/sandbox: '([^']*)'/g)].map((m) => m[1]); assert.deepEqual(marcos, ['allow-scripts'], 'el marco se crea en un solo lugar, con esa jaula');
@@ -91,7 +91,7 @@ describe('2 · el HTML de un agente solo existe dentro del marco aislado del cha
 describe('4 · cada persona tiene un espacio para archivos, y lo que está a medias cuenta', () => {
   let o, ana, beto, ag, primero, idMsj;
   test('al llenarse no entra más, ni de ella ni de su agente, y el mensaje dice cómo liberar; a otra persona no le afecta', async () => {
-    o = await deEquipo({ publico: 'oficina.ejemplo.test', mas: { OFICINA_CUOTA_MB: '1' } }); ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-beto-333'); ag = await agente(o, ana, 'mio', 'Ayudante');
+    o = await deEquipo({ publico: 'oficina.ejemplo.test', mas: { OFICINA_CUOTA_MB: '1' } }); ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'); beto = await suma(o, 'Beto Imaginario', 'clave-de-martillo-333'); ag = await agente(o, ana, 'mio', 'Ayudante');
     primero = await subido(ana, o, pdf(900 * 1024), 'grande.pdf'); idMsj = uuid(); assert.equal((await ana.post('/api/mensajes', { id: idMsj, texto: 'guárdalo', con: 'mio', adjuntos: [primero.id] })).status, 200);
     const r = await sube(ana, o, pdf(200 * 1024), 'otro.pdf'); assert.equal(r.status, 507, r.texto); assert.equal(r.json.cuota, true); assert.match(r.json.error, /1 MB por persona/); assert.match(r.json.error, /Tu cuenta/); assert.match(r.json.error, /borra/);
     const a = await sube(ag, o, pdf(200 * 1024), 'del-agente.pdf'); assert.equal(a.status, 507, 'su agente escribe en el mismo espacio'); assert.match(a.json.error, /liberar/i);
@@ -139,7 +139,7 @@ describe('5 · una foto con miles de segmentos, una descarga a medias y un nombr
     }); r.on('error', () => ok({ status: 0, n: 0, total: 0, entero: false })); r.end();
   });
   test('al anular al agente o quitar a la persona, lo que venía bajando se corta', async () => {
-    const o = await deEquipo({ publico: 'oficina.ejemplo.test' }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), ag = await agente(o, ana, 'mio', 'Ayudante');
+    const o = await deEquipo({ publico: 'oficina.ejemplo.test' }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), ag = await agente(o, ana, 'mio', 'Ayudante');
     const TOTAL = 24 * 1024 * 1024, b = pdf(TOTAL - pdf().length), id = hex(), mitad = 12 * 1024 * 1024; assert.equal((await sube(ana, o, b.subarray(0, mitad), 'pesado.pdf', { id, total: TOTAL })).status, 200);
     const f = (await sube(ana, o, b.subarray(mitad), 'pesado.pdf', { id, total: TOTAL, desde: mitad })).json.adjunto; assert.equal((await ana.post('/api/mensajes', { id: uuid(), texto: 'toma', con: 'mio', adjuntos: [f.id] })).status, 200);
     const entero = await bajaLenta(o, `/api/agente/adjuntos/${f.id}`, { Authorization: `Bearer ${ag.credencial}` }, async () => {}); assert.equal(entero.status, 200); assert.equal(entero.n, TOTAL, 'sin quitar nada, baja entero aunque se detenga un momento');
@@ -149,7 +149,7 @@ describe('5 · una foto con miles de segmentos, una descarga a medias y un nombr
     assert.equal(deAna.status, 200); assert.ok(deAna.n < TOTAL, `a la persona quitada le llegaron ${deAna.n} de ${TOTAL}`); assert.equal(deAna.entero, false);
   });
   test('un agente no se llama «Rnarta» si en la oficina está Marta: «rn» se lee «m»', async () => {
-    const o = await deEquipo(), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22');
+    const o = await deEquipo(), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22');
     for (const n of ['Rnarta', 'rnarta ficticia', 'R-narta', 'RNARTA', 'Rnart4']) await assert.rejects(agente(o, ana, 'copia', n), /confunde/, n);
     await agente(o, ana, 'fer', 'Fernanda'); await agente(o, ana, 'horno', 'Hornero Moderno');   // nombres con «rn» que no imitan a nadie siguen sirviendo
   });

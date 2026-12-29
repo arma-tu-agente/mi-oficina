@@ -1,0 +1,8 @@
+# Entra solo lo que está en esta lista. Lo demás (datos, muestras, capturas, pruebas, guías, git, claves) queda afuera aunque aparezca mañana.
+*
+!*.mjs
+!public
+!datos-ejemplo/ejemplo.mjs
+public/portadas
+**/.DS_Store
+**/*.log

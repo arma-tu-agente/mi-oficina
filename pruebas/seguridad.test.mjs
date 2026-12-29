@@ -3,7 +3,7 @@
 import { test, before, after, describe } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { oficinaDeEquipo, navegador, suma, agente, conCredencial, uuid, dormir, archivos } from './ayuda.mjs';
 
-const CLAVES = { marta: 'clave-de-marta-1', ana: 'clave-de-ana-22', beto: 'clave-de-beto-333' };
+const CLAVES = { marta: 'clave-de-tornillo-1', ana: 'clave-de-pincel-22', beto: 'clave-de-martillo-333' };
 const SECRETO_ANA = 'la receta secreta lleva cardamomo', SECRETO_CARD = 'Subir el precio de la torta de mil hojas';
 let o, marta, ana, beto, agMarta, agAna, agBeto, vivoAna, vivoBeto, vivoMarta, idSecreto;
 const usados = [];   // todo lo secreto que pasó por las pruebas: al final se busca en los archivos y en lo que imprimió el servidor
@@ -141,12 +141,12 @@ describe('invitaciones', () => {
   test('vencida no sirve', async () => {
     const r = await marta.post('/api/equipo/invitar', { nombre: 'Carla Ficticia' }), token = r.json.enlace.split('#')[1]; usados.push(token);
     const f = path.join(o.datos, 'equipo', 'invitaciones.json'), L = JSON.parse(fs.readFileSync(f, 'utf8')); L.at(-1).vence = Date.now() - 1000; fs.writeFileSync(f, JSON.stringify(L)); await dormir(30);
-    const n = navegador(o), x = await n.unirse(token, 'clave-de-carla-4'); assert.equal(x.status, 400); assert.ok(!n.galleta); assert.equal((await navegador(o).entra('carla', 'clave-de-carla-4')).status, 401);
+    const n = navegador(o), x = await n.unirse(token, 'clave-de-farol-4'); assert.equal(x.status, 400); assert.ok(!n.galleta); assert.equal((await navegador(o).entra('carla', 'clave-de-farol-4')).status, 401);
   });
   test('una inventada no sirve, y la clave corta tampoco', async () => {
     assert.equal((await navegador(o).unirse('A'.repeat(43), 'clave-larga-de-nadie')).status, 400);
     const r = await marta.post('/api/equipo/invitar', { nombre: 'Dani Ficticio' }), token = r.json.enlace.split('#')[1]; usados.push(token);
-    assert.equal((await navegador(o).unirse(token, 'corta')).status, 400); assert.equal((await navegador(o).unirse(token, 'clave-de-dani-55')).status, 200, 'con una clave buena, sí (y le muestra su código de recuperación)');
+    assert.equal((await navegador(o).unirse(token, 'corta')).status, 400); assert.equal((await navegador(o).unirse(token, 'clave-de-ventana-55')).status, 200, 'con una clave buena, sí (y le muestra su código de recuperación)');
   });
   test('solo queda la huella del enlace', () => { const t = fs.readFileSync(path.join(o.datos, 'equipo', 'invitaciones.json'), 'utf8'); assert.ok(!t.includes(ana.token)); });
 });
@@ -215,7 +215,7 @@ describe('origen, tipo, tamaño y frecuencia', () => {
   });
   test('la cookie de sesión es HttpOnly y SameSite', () => { assert.match(ana.puesta, /HttpOnly/); assert.match(ana.puesta, /SameSite=Strict/); assert.match(ana.puesta, /Path=\//); assert.match(ana.puesta, /Max-Age=\d+/); });
   test('hay tope de frecuencia por persona: en el chat común y al moverse', async () => {
-    const dani = navegador(o); assert.equal((await dani.entra('dani', 'clave-de-dani-55')).status, 303);
+    const dani = navegador(o); assert.equal((await dani.entra('dani', 'clave-de-ventana-55')).status, 303);
     const S = []; for (let i = 0; i < 12; i++) S.push((await dani.post('/api/sala', { id: uuid(), texto: `ráfaga ${i}` })).status); assert.ok(S.includes(429), `chat: ${S}`); assert.equal(S.filter((s) => s === 200).length, 8);
     const M = await Promise.all(Array.from({ length: 60 }, () => dani.post('/api/avatar', { sala: 'lobby', x: 13.2, y: 10.8 }))); assert.ok(M.some((r) => r.status === 429)); assert.ok(M.filter((r) => r.status === 200).length <= 40);
     assert.equal((await ana.post('/api/sala', { id: uuid(), texto: 'yo sigo pudiendo' })).status, 200, 'el tope es de cada persona');
@@ -237,7 +237,7 @@ describe('quitar el acceso', () => {
     assert.ok(vivoAna.eventos.some((e) => e.tipo === 'fuera' && e.datos.id === 'beto'), 'el resto lo ve salir'); assert.ok(!(await ana.get('/api/yo')).json.personas.some((p) => p.id === 'beto'));
   });
   test('quitada con el comando del líder, también se corta sola', async () => {
-    const carla = await suma(o, 'Carla Dos', 'clave-de-carla-dos'), v = await carla.vivo(); await dormir(100);
+    const carla = await suma(o, 'Carla Dos', 'clave-de-farol-azul'), v = await carla.vivo(); await dormir(100);
     const r = await o.equipo('quitar', carla.usuario); assert.equal(r.codigo, 0, r.error);
     for (let i = 0; i < 40 && !v.cerrado; i++) await dormir(100); assert.ok(v.cerrado, 'en menos de 4 segundos'); assert.equal((await carla.get('/api/yo')).status, 401);
   });

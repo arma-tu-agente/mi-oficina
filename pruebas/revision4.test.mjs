@@ -26,7 +26,7 @@ describe('1 · la fila de conversiones va por turnos, y ninguna ocupa el turno m
   test('Ana manda cuatro audios juntos y Beto uno después: el de Beto se prepara en el segundo turno, no al final', async () => {
     const F = ffmpegFalso();
     try {
-      const o = await deEquipo({ mas: F.env(0.7) }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Inventado', 'clave-de-beto-22');
+      const o = await deEquipo({ mas: F.env(0.7) }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), beto = await suma(o, 'Beto Inventado', 'clave-de-martillo-22');
       const deAna = Promise.all([1, 2, 3, 4].map((i) => sube(ana, o, wav(i), `nota ${i}.wav`)));
       await hasta(() => lineas(F.registro).length >= 1, 5000, 'la primera conversión no partió'); await dormir(250);   // la primera de Ana ya está en su turno y las otras tres, esperando
       const deBeto = await sube(beto, o, wav(1), 'la de beto.wav'), R = await deAna; assert.equal(deBeto.status, 200, deBeto.texto); for (const r of R) assert.equal(r.status, 200, r.texto);
@@ -38,7 +38,7 @@ describe('1 · la fila de conversiones va por turnos, y ninguna ocupa el turno m
   test('tres personas con la fila cargada: se atiende una de cada una, en ronda', async () => {
     const F = ffmpegFalso();
     try {
-      const o = await deEquipo({ mas: F.env(0.5) }), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22'), beto = await suma(o, 'Beto Inventado', 'clave-de-beto-22');
+      const o = await deEquipo({ mas: F.env(0.5) }), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22'), beto = await suma(o, 'Beto Inventado', 'clave-de-martillo-22');
       const uno = sube(ana, o, wav(1), 'a1.wav'); await hasta(() => lineas(F.registro).length >= 1, 5000, 'la primera conversión no partió');
       const mas = [sube(ana, o, wav(1), 'a2.wav'), sube(ana, o, wav(1), 'a3.wav')]; await dormir(120); mas.push(sube(beto, o, wav(1), 'b1.wav'), sube(beto, o, wav(1), 'b2.wav')); await dormir(120); mas.push(sube(o.marta, o, wav(1), 'm1.wav'));
       for (const r of [await uno, ...(await Promise.all(mas))]) assert.equal(r.status, 200, r.texto);
@@ -78,7 +78,7 @@ describe('2 · una imagen con miles de trozos no entra, sea JPG, PNG o WebP', ()
     const n = await sube(yo, o, hace(0), `normal.${ext}`); assert.equal(n.status, 200, n.texto);
   });
   test('equipo: lo mismo en la carpeta de cada persona', async () => {
-    const o = await deEquipo(), ana = await suma(o, 'Ana Inventada', 'clave-de-ana-22');
+    const o = await deEquipo(), ana = await suma(o, 'Ana Inventada', 'clave-de-pincel-22');
     for (const [hace, ext] of [[png, 'png'], [webp, 'webp']]) { const r = await sube(ana, o, hace(5000), `tramposa.${ext}`); assert.equal(r.status, 422, r.texto); assert.match(r.json.error, /demasiados pedazos/); assert.equal((await sube(ana, o, hace(3), `normal.${ext}`)).status, 200); }
     assert.equal(visibles(path.join(o.datos, 'personas', ana.usuario, 'adjuntos')).filter((f) => f.endsWith('.json')).length, 2);
   });

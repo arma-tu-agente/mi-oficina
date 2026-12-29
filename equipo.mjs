@@ -6,13 +6,15 @@
 //   invitaciones.json  [{ h, persona, vence, creada }]            un solo uso
 //   sesiones.json      [{ h, persona, vence, creada }]
 //   agentes.json       [{ persona, id, nombre, de, h, creada }]   h: la huella de su credencial (null: todavía no se conecta)
+//   segundo.json       { <persona>: { secreto, ultimo, desde } }: el segundo paso de quien lo activó. El secreto va tal cual (hace falta para comprobar): quien lea este archivo lo tiene
+//   voz-gasto.json     los segundos de voz de hoy por persona (gasto-voz.mjs)
 //   empresa.md         lo común de la empresa, que cada agente lee al conectarse
-//   registro.jsonl     quién hizo qué (sin claves, credenciales ni textos)
+//   registro.jsonl     quién hizo qué (sin claves, credenciales ni textos)   ·   intentos.jsonl   las entradas y códigos que no sirvieron. Cada uno guarda sus últimos 5 a 10 MB
 //   personas/<id>/archivo/   lo que esa persona tenía antes de un restablecimiento sin su clave ni su código (o, para quien lidera, la sala y las metas de antes de ser equipo). Ninguna ruta lo sirve.
 // Mientras no existan las carpetas equipo/ ni personas/, la oficina es de una sola persona y nada de esto se usa. Si existen y las cuentas no se pueden leer, la oficina se cierra (modo «roto»).
 // Comandos del líder, en el computador de la oficina:   node equipo.mjs   (sin argumentos muestra el uso)
 import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { DATOS, PUBLICO, PUERTO } from './ajustes.mjs'; import { revisa, limpia, DE_PARTIDA } from './public/personaje.js'; import { SALAS, ESTADOS } from './public/iso-mapa.js'; import { sinInvisibles } from './mensajes.mjs'; import { scrypt } from './candado.mjs';
+import { CLIENTE, DATOS, NUBE, PUBLICO, PUERTO } from './ajustes.mjs'; import { sueltaRoot } from './privilegios.mjs'; import { revisa, limpia, DE_PARTIDA } from './public/personaje.js'; import { SALAS, ESTADOS } from './public/iso-mapa.js'; import { sinInvisibles } from './mensajes.mjs'; import { COSTO, scrypt } from './candado.mjs'; import { calza, enlaceApp, revisaClave, secretoNuevo } from './claves.mjs';
 
 export const DIR = path.join(DATOS, 'equipo'), PERSONAS = path.join(DATOS, 'personas');
 const F = (n) => path.join(DIR, n), DIA = 864e5, HORA = 36e5;
@@ -36,8 +38,10 @@ function guarda(n, d) {
   const t = `${F(n)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`; fs.writeFileSync(t, `${JSON.stringify(d, null, 1)}\n`, { mode: 0o600 }); fs.renameSync(t, F(n)); cache.delete(n);
 }
 // el registro: quién y qué. Nunca una clave, una credencial, un código ni un texto de chat.
+const TOPE_REGISTRO = Number(process.env.OFICINA_PRUEBA_TOPE_REGISTRO) || 5 * 1048576;
 export function registra(que, d = {}) {
-  try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); const fd = fs.openSync(F('registro.jsonl'), 'a', 0o600); try { fs.writeSync(fd, `${JSON.stringify({ cuando: sello(), que, ...d })}\n`); } finally { fs.closeSync(fd); } } catch {}
+  const f = /no-vale$/.test(que) ? 'intentos' : 'registro';   // los intentos fallidos los puede escribir cualquiera desde afuera: van aparte, para que no empujen lo demás
+  try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); if (fs.statSync(F(`${f}.jsonl`), { throwIfNoEntry: false })?.size > TOPE_REGISTRO) fs.renameSync(F(`${f}.jsonl`), F(`${f}-anterior.jsonl`)); const fd = fs.openSync(F(`${f}.jsonl`), 'a', 0o600); try { fs.writeSync(fd, `${JSON.stringify({ cuando: sello(), que, ...d })}\n`); } finally { fs.closeSync(fd); } } catch {}
 }
 
 // ---------- ¿es de equipo?
@@ -63,8 +67,16 @@ export const activa = (id) => { const p = persona(id); return p?.estado === 'act
 const personajeDe = (p) => limpia(Number.isInteger(p.personaje) ? DE_PARTIDA[p.personaje] : p.personaje);
 export const publica = (p) => ({ id: p.id, nombre: p.nombre, rol: p.rol, personaje: personajeDe(p) });
 // lo que solo ve ella: además, el aviso pendiente (su clave se cambió con un enlace, su cuenta se restableció, o alguien probó su clave anterior con un enlace)
-export const propia = (p) => ({ ...publica(p), usuario: p.id, aviso: p.aviso ?? null });
-export function quitaAviso(id) { return cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p) delete p.aviso; }); }
+// h: la sesión que pregunta. Si el agente nuevo lo conectó ella misma desde esta sesión, no hace falta avisarle; a sus otras sesiones, sí
+//   agentes: [{ nombre, cuando, de }], uno por cada conexión · adentro: { n, ultima, de }, claves malas probadas desde una sesión abierta. «de» es la sesión que lo hizo y no sale de acá
+const mia = (x, h) => Boolean(h && x?.de && x.de === h.slice(0, 16)), SUELTOS = ['agente', 'adentro', 'entradas', 'clave-debil'];
+const avisoDe = (p, h) => {
+  const { agentes = [], adentro = null, ...a } = p.aviso ?? {}; if (!a.que) return null; const A = agentes.filter((x) => !mia(x, h)).map(({ de, ...x }) => x), D = adentro && !mia(adentro, h) ? { n: adentro.n, ultima: adentro.ultima } : null;
+  const que = !SUELTOS.includes(a.que) ? a.que : a.entradas || a.claveSabida || a.cerrada ? 'entradas' : A.length ? 'agente' : D ? 'adentro' : a.debil ? 'clave-debil' : null; return que ? { ...a, que, ...(A.length ? { agentes: A } : {}), ...(D ? { adentro: D } : {}) } : null;
+};
+export const propia = (p, h = null) => ({ ...publica(p), usuario: p.id, aviso: avisoDe(p, h), segundo: { activo: tieneSegundo(p.id), obligatorio: segundoObligatorio(), falta: faltaSegundo(p.id) } });
+// quien conectó un agente, o probó claves desde adentro, no puede borrar el aviso para las demás sesiones: si fue una sesión robada, su dueña se entera igual
+export function quitaAviso(id, h = null) { malos.delete(id); return cambia((b) => { const p = b.personas.find((x) => x.id === id), a = p?.aviso; if (!a) return; const agentes = (a.agentes ?? []).filter((x) => mia(x, h)), adentro = mia(a.adentro, h) ? a.adentro : null; if (agentes.length || adentro) p.aviso = { que: 'agente', cuando: a.cuando, ...(agentes.length ? { agentes } : {}), ...(adentro ? { adentro } : {}) }; else delete p.aviso; }); }
 const lideres = (L) => L.filter((p) => p.rol === 'lider' && p.estado !== 'quitada');
 function usuarioPara(nombre, L) {
   const s = limpio(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(' ').map((x) => x.replace(/[^a-z0-9]/g, '')).filter(Boolean);
@@ -128,8 +140,9 @@ const LLENO = { error: 'La oficina está atendiendo muchos intentos a la vez. Pr
 
 // ---------- invitaciones: un enlace de un solo uso, que vence. Solo se guarda su huella.
 const direccion = () => (PUBLICO ? `https://${PUBLICO}` : `http://127.0.0.1:${PUERTO}`);
-function invitacion(id, horas) {
-  const t = crypto.randomBytes(32).toString('base64url'), vence = Date.now() + horas * HORA;
+// t: el código de un solo uso; lo trae hecho solo la oficina en la nube (nube.mjs), para no escribirlo nunca en sus registros
+function invitacion(id, horas, t = crypto.randomBytes(32).toString('base64url')) {
+  const vence = Date.now() + horas * HORA;
   guarda('invitaciones.json', [...(lee('invitaciones.json', []) ?? []).filter((x) => x.persona !== id && x.vence > Date.now()), { h: huella(t), persona: id, vence, creada: sello() }]);
   return { enlace: `${direccion()}/unirse#${t}`, vence: new Date(vence).toISOString() };
 }
@@ -152,9 +165,9 @@ export function invitar({ nombre, usuario = null, rol = 'equipo', horas = 72, po
 //   · con su clave anterior o su código de recuperación, la persona cambia la clave y sigue con todo;
 //   · sin eso, la cuenta parte de cero: su chat y sus cards de antes se archivan (ninguna página los muestra), sus agentes quedan sin credencial y todo el equipo ve que la cuenta se restableció y cuándo.
 // En los dos casos sus sesiones abiertas se cierran.
-export function reinvitar(id, { horas = 72, por = 'líder' } = {}) {
+export function reinvitar(id, { horas = 72, por = 'líder', token = undefined } = {}) {
   const p = persona(id); if (!p || p.estado === 'quitada') return { error: 'Esa persona no está en la oficina.' }; if (!horasOk(horas)) return { error: 'La invitación dura entre 1 y 168 horas.' };
-  registra('reinvitar', { por, sobre: id }); return { persona: publica(p), tenia: Boolean(p.clave), ...invitacion(id, horas) };
+  registra('reinvitar', { por, sobre: id }); return { persona: publica(p), tenia: Boolean(p.clave), ...invitacion(id, horas, token) };
 }
 const deInvitacion = (token) => { if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null; const h = huella(token), x = (lee('invitaciones.json', []) ?? []).find((i) => igual(i.h, h)); if (!x || x.vence < Date.now()) return null; const p = persona(x.persona); return p && p.estado !== 'quitada' ? { x, p } : null; };
 // para saludar por su nombre antes de que cree la clave. tenia: ya tenía una clave (la página le pide entonces la anterior o su código)
@@ -167,7 +180,7 @@ const LETRAS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 function alAzar(n) { let t = ''; while (t.length < n) for (const b of crypto.randomBytes(n * 2)) if (b < 240 && t.length < n) t += LETRAS[b % 30]; return t; }
 const enGrupos = (t) => t.match(/.{5}/g).join('-'), soloLetras = (t) => String(t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // lo privado de una persona pasa a su archivo: personas/<id>/archivo/<fecha>/. Queda en el computador de la oficina y ninguna ruta lo lee.
-const PRIVADO = ['mensajes.jsonl', 'paneles', 'colores.json', 'adjuntos'];
+const PRIVADO = ['mensajes.jsonl', 'mensajes-archivo', 'paneles', 'colores.json', 'adjuntos'];
 function archiva(id, cuando) {
   const de = carpetaDe(id), a = path.join(de, 'archivo', cuando.replace(/[^0-9A-Za-z-]/g, '-')); let n = 0;
   for (const f of PRIVADO) { const o = path.join(de, f); if (!fs.existsSync(o)) continue; fs.mkdirSync(a, { recursive: true, mode: 0o700 }); fs.renameSync(o, path.join(a, f)); n++; }
@@ -181,23 +194,75 @@ function cuentaPrueba(h, d) { const L = lee('invitaciones.json', []) ?? [], x = 
 function anulaEnlace(h, id) { guarda('invitaciones.json', (lee('invitaciones.json', []) ?? []).filter((i) => i.h !== h)); registra('enlace-anulado', { quien: id, por: 'pruebas' }); }
 // la persona se entera al entrar: alguien probó su clave anterior o su código con un enlace nuevo (pudo ser ella)
 function avisaIntento(id) { const cuando = sello(); cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p) p.aviso = { ...(p.aviso ?? { que: 'intentos', cuando }), intentos: (p.aviso?.intentos ?? 0) + 1, ultimo: cuando }; }); }
+// lo que alguien tiene que saber de su cuenta, sin tapar un aviso que todavía no lee
+function avisa(id, que, mas) { cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p) p.aviso = { ...(p.aviso ?? { que, cuando: sello() }), ...mas }; }); }
+// los intentos de entrar a cada cuenta con una clave que no era, desde aparatos que esa persona no usa. Avisa a los 5 y después cada 50. En memoria: se olvidan al leer el aviso o al reiniciar
+const malos = new Map();
+function cuentaMalo(id) { const n = (malos.get(id) ?? 0) + 1; malos.set(id, n); if (n !== 5 && n % 50) return null; avisa(id, 'entradas', { entradas: n, entradaUltima: sello() }); return id; }
+
+// ---------- el segundo paso (claves.mjs): además de la clave, el código de la app de su teléfono. Opcional; obligatorio si la oficina es de un cliente (OFICINA_CLIENTE) o, en la nube, si hay más de una persona y nadie dijo que no
+const segundos = () => { const s = lee('segundo.json', null); return s && typeof s === 'object' && !Array.isArray(s) ? s : null; };
+// si el archivo existe y no se entiende, nadie se queda sin su segundo paso por eso: la entrada se cierra
+const segundoRoto = () => fs.existsSync(F('segundo.json')) && !segundos(), SEGUNDO_ROTO = 'La oficina no puede leer equipo/segundo.json, así que no lo toca. Quien administra tiene que restaurarlo desde un respaldo, o moverlo a otra carpeta y sacarle el segundo paso, una por una, a cada persona que lo tenía.';
+// también queda anotado en la cuenta (p.segundo): si el archivo desaparece, quien lo tenía no entra sin él
+export const tieneSegundo = (id) => segundoRoto() || Object.hasOwn(segundos() ?? {}, id) || persona(id)?.segundo === true;
+export const segundoObligatorio = () => CLIENTE ?? (NUBE && personas().filter((p) => p.estado === 'activa').length > 1);
+export const faltaSegundo = (id) => segundoObligatorio() && !tieneSegundo(id);
+function ponSegundo(id, x) {
+  if (segundoRoto()) throw new Error(SEGUNDO_ROTO); const s = { ...segundos() }; if (x) s[id] = x; else delete s[id]; guarda('segundo.json', s);
+  if (Boolean(persona(id)?.segundo) !== Boolean(x)) cambia((b) => { const p = b.personas.find((y) => y.id === id); if (p) { if (x) p.segundo = true; else delete p.segundo; } });
+}
+// ¿es el código de ahora? Cada código sirve una sola vez
+function vale2(id, codigo) { if (segundoRoto()) return false; const s = segundos()?.[id], p = s && calza(s.secreto, codigo, s.ultimo); if (!p) return false; ponSegundo(id, { ...s, ultimo: p }); return true; }
+// Un código malo CON la clave buena solo lo escribe quien ya sabe la clave. A los 10 en una hora desde aparatos que no son suyos, esa cuenta queda cerrada 24 horas para los aparatos desconocidos
+// (o hasta que cambie la clave). En los suyos entra igual, y desde uno nuevo, con un enlace y su código de recuperación. Va en segundo.json: un reinicio no lo olvida.
+const CODIGOS = 10, CERRADA = 24 * HORA;
+const cerradaA = (id) => Date.now() - (segundos()?.[id]?.cerrada ?? 0) < CERRADA;
+function codigoMalo(id) {
+  const s = segundos()?.[id]; if (!s) return; const malos = [...(s.malos ?? []).filter((t) => Date.now() - t < HORA), Date.now()], cierra = malos.length >= CODIGOS;
+  ponSegundo(id, { ...s, malos: cierra ? [] : malos, ...(cierra ? { cerrada: Date.now() } : {}) }); if (cierra) { registra('cuenta-cerrada', { quien: id }); avisa(id, 'entradas', { cerrada: sello() }); }
+}
+// la clave de quien ya está adentro, para lo delicado: una sesión robada no alcanza. Devuelve true, false o { frenado }
+export async function esSuClave(id, clave, ip, h = '') {
+  if (frenado('adentro', ip, id) || cuenta(`adentro:cuenta:${id}`) >= 10) return { frenado: true }; const suelta = reserva('adentro', ip, id), p = activa(id); if (!p?.clave || typeof clave !== 'string' || clave.length > 200) return false;
+  try {
+    if (!igual(await scrypt(clave, p.clave.sal, true, p.clave.p ?? 1), p.clave.h)) { registra('clave-adentro-no-vale', { quien: id }); const n = cuenta(`adentro:cuenta:${id}`); if (n >= 3) avisa(id, 'adentro', { adentro: { n, ultima: sello(), de: h.slice(0, 16) } }); return false; } suelta(); return true; } catch (e) { suelta(); if (e.lleno) return { frenado: true }; throw e; }
+}
+const enPrueba = new Map();   // persona → { secreto, vence, van }: lo que está activando, en memoria y por 10 minutos
+export async function iniciaSegundo(id, clave, ip, h) {
+  if (tieneSegundo(id)) return { error: 'Ya tienes activo el segundo paso.' }; const r = await esSuClave(id, clave, ip, h); if (r?.frenado) return MUCHOS; if (!r) return { error: 'Esa no es tu clave.' };
+  const secreto = secretoNuevo(); enPrueba.set(id, { secreto, vence: Date.now() + 6e5, van: 0 }); return { secreto: secreto.match(/.{4}/g).join(' '), app: enlaceApp(secreto, id, oficina().nombre) };
+}
+export function activaSegundo(id, codigo, h) {
+  const x = enPrueba.get(id); if (!x || x.vence < Date.now() || ++x.van > 5) { enPrueba.delete(id); return { error: 'Se venció. Parte de nuevo.', vencido: true }; } if (tieneSegundo(id)) return { error: 'Ya tienes activo el segundo paso.' };
+  const p = calza(x.secreto, codigo); if (!p) return { error: 'Ese código no calza. Mira que la hora de tu teléfono esté bien y escribe el que sale ahora.' };
+  enPrueba.delete(id); ponSegundo(id, { secreto: x.secreto, ultimo: p, desde: sello() }); registra('segundo-activo', { quien: id }); cierraOtras(id, h); return { ok: true };
+}
+export async function quitaSegundo(id, clave, codigo, ip, h) {
+  if (!tieneSegundo(id)) return { error: 'No tienes activo el segundo paso.' }; if (segundoObligatorio()) return { error: 'En esta oficina el segundo paso es obligatorio.' };
+  const r = await esSuClave(id, clave, ip, h); if (r?.frenado) return MUCHOS; if (!r || !vale2(id, codigo)) { if (r) reserva('adentro', ip, id); return { error: 'Tu clave o el código no calzan.' }; } ponSegundo(id, null); registra('segundo-fuera', { quien: id }); return { ok: true };
+}
+export const sinSegundo = (id) => { if (!persona(id)) return { error: 'Esa persona no está en la oficina.' }; if (segundoRoto()) return { error: SEGUNDO_ROTO }; ponSegundo(id, null); registra('segundo-fuera', { quien: id, por: 'comando' }); return { ok: true }; };
+export function cierraOtras(id, h) { const L = lee('sesiones.json', []) ?? [], q = L.filter((s) => s.persona !== id || s.h === h); guarda('sesiones.json', q); return L.length - q.length; }
 // prueba: (solo si ya tenía clave) su clave anterior o su código de recuperación. Devuelve además el código de recuperación nuevo: se muestra una sola vez.
-export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
+// desconecta: corta también a sus agentes, aunque siga con su chat
+export async function aceptar(token, clave, otra, ip, publico, prueba = '', desconecta = false) {
   if (frenado('invitacion', ip)) return MUCHOS;
   const sueltaI = reserva('invitacion', ip);
   try {
     if (!(await calma('invitacion'))) { sueltaI(); return LLENO; }
     const i = deInvitacion(token); if (!i) { registra('invitacion-no-vale'); return { error: NO_VALE }; } sueltaI();
-    if (typeof clave !== 'string' || clave.length < 10 || clave.length > 200) return { error: 'La clave necesita 10 letras o más.' };
+    const mala = revisaClave(clave, [i.p.nombre, i.p.id, oficina().nombre]); if (mala) return { error: mala };
     if (clave !== otra) return { error: 'Las dos claves no son iguales.' };
+    if (i.p.clave && segundoRoto()) return { error: 'La oficina no puede leer sus datos de seguridad. Avísale a quien la administra; tu enlace sigue sirviendo.' };
     const id = i.p.id, tenia = Boolean(i.p.clave), trae = typeof prueba === 'string' && prueba.trim() !== ''; let conserva = !tenia;
     if (tenia && trae) {
       if (prueba.length > 200) return { error: PRUEBA_MAL }; if (frenado('prueba', ip, id)) return MUCHOS;
       const suelta = reserva('prueba', ip, id); if (!(await calma('prueba', id))) { suelta(); return LLENO; }
       // cada enlace aguanta 5 pruebas malas y se anula: con él no se adivina la clave anterior de nadie. Se cuenta antes de probar (dos a la vez no pasan las dos) y se avisa a la persona.
       const van = cuentaPrueba(i.x.h, 1); if (van == null) return { error: NO_VALE }; if (van > PRUEBAS) { anulaEnlace(i.x.h, id); return { error: ANULADO }; }
-      const c = soloLetras(prueba), ok = (c.length === 20 && i.p.recupera && igual(huella(c), i.p.recupera)) || igual(await scrypt(prueba.trim(), i.p.clave.sal), i.p.clave.h);
-      if (!ok) { registra('prueba-no-vale', { quien: id, van }); avisaIntento(id); if (van >= PRUEBAS) { anulaEnlace(i.x.h, id); return { error: ANULADO }; } return { error: `${PRUEBA_MAL} Te quedan ${PRUEBAS - van} ${PRUEBAS - van === 1 ? 'intento' : 'intentos'} con este enlace.` }; }
+      const c = soloLetras(prueba), porCodigo = Boolean(c.length === 20 && i.p.recupera && igual(huella(c), i.p.recupera)), dos = tieneSegundo(id), ok = porCodigo || (igual(await scrypt(prueba.trim(), i.p.clave.sal, false, i.p.clave.p ?? 1), i.p.clave.h) && !dos);   // con segundo paso, un enlace y la clave anterior no alcanzan: tiene que ser el código de recuperación
+      if (!ok) { registra('prueba-no-vale', { quien: id, van }); avisaIntento(id); if (van >= PRUEBAS) { anulaEnlace(i.x.h, id); return { error: ANULADO }; } return { error: `${PRUEBA_MAL}${dos ? ' Como tienes el segundo paso, acá va tu código de recuperación, no tu clave anterior.' : ''} Te quedan ${PRUEBAS - van} ${PRUEBAS - van === 1 ? 'intento' : 'intentos'} con este enlace.` }; }
       suelta(); cuentaPrueba(i.x.h, -1); conserva = true;
     }
     const sal = crypto.randomBytes(16).toString('hex'), h = await scrypt(clave, sal), codigo = alAzar(20), cuando = sello();
@@ -207,15 +272,16 @@ export async function aceptar(token, clave, otra, ip, publico, prueba = '') {
     const r = cambia((b) => {
       const p = b.personas.find((x) => x.id === id); if (!p || p.estado === 'quitada') return { error: 'Esa persona ya no está en la oficina.' };
       if (tenia && conserva && p.clave?.h !== i.p.clave.h) return { error: NO_VALE };   // su clave cambió mientras tanto: lo que se probó ya no vale
-      p.clave = { sal, h }; p.estado = 'activa'; p.activada ??= cuando; p.recupera = huella(codigo);
+      p.clave = { sal, h, p: COSTO }; p.estado = 'activa'; p.activada ??= cuando; p.recupera = huella(codigo);
       // todo cambio de clave por enlace se avisa a la persona al entrar y queda a la vista del equipo con su fecha, también si conservó su historial
-      if (tenia) { const intentos = p.aviso?.intentos ? { intentos: p.aviso.intentos, ultimo: p.aviso.ultimo } : {}; if (conserva) { p.claveCambiada = cuando; p.aviso = { que: 'clave-cambiada', cuando, ...intentos }; } else { p.restablecida = cuando; delete p.claveCambiada; p.aviso = { que: 'restablecida', cuando, ...intentos }; } }
+      if (tenia) { const { que: _q, cuando: _c, debil: _d, cerrada: _x, ...intentos } = p.aviso ?? {}; if (conserva) { p.claveCambiada = cuando; p.aviso = { que: 'clave-cambiada', cuando, ...intentos }; } else { p.restablecida = cuando; delete p.claveCambiada; p.aviso = { que: 'restablecida', cuando, ...intentos }; } }
     });
     if (r.error) return r;
     guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== id));
+    if (tenia) { ponSegundo(id, null); enPrueba.delete(id); for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k); }   // llegó con su código de recuperación o parte de cero: el segundo paso se activa de nuevo
+    if (!conserva || desconecta) guarda('agentes.json', todosAgentes().map((a) => (a.persona === id && a.h ? { ...a, h: null, anulada: cuando } : a)));
     if (!conserva) {
-      const n = archiva(id, cuando); guarda('agentes.json', todosAgentes().map((a) => (a.persona === id && a.h ? { ...a, h: null, anulada: cuando } : a)));
-      for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k);
+      const n = archiva(id, cuando);
       registra('restablecida', { quien: id, archivados: n });
     }
     registra('clave-creada', { quien: id, ...(tenia ? { conserva } : {}) }); olvida(id); recuerda('ip', id, ip);   // los aparatos de antes dejan de ser conocidos: parte de nuevo desde este
@@ -242,7 +308,8 @@ function nuevaSesion(id, publico) {
   guarda('sesiones.json', [...otras, ...suyas, { h: huella(t), persona: id, vence: Date.now() + 30 * DIA, creada: sello() }]); return receta(publico, t, 30 * 86400);
 }
 // aparato: la galleta de aparato que trae el pedido (aparatoDe). Devuelve { galleta } (la de sesión y, si el aparato es nuevo, la suya), { frenado, corto? } o {}.
-export async function entra(usuario, clave, ip, publico, aparato = '') {
+// codigo: el del segundo paso, si lo tiene. El error es el mismo falle lo que falle: quien prueba no se entera de que la clave era buena, pero su dueña sí.
+export async function entra(usuario, clave, ip, publico, aparato = '', codigo = '') {
   const u = typeof usuario === 'string' ? usuario.trim().toLowerCase() : '', k = esUsuario(u) ? u : 'otro';
   // ¿viene de un aparato o de una red desde donde esa persona ya entró bien? El aparato cuenta aparte; los dos se saltan la fila de los desconocidos.
   const ap = aparato && k !== 'otro' && conoce('ap', k, aparato) ? hc('ap', k, aparato).slice(0, 16) : null, suyo = Boolean(ap) || (k !== 'otro' && conoce('ip', k, ip)), [tipo, quien] = ap ? ['aparato', ap] : ['entrar', k];
@@ -252,11 +319,16 @@ export async function entra(usuario, clave, ip, publico, aparato = '') {
     if (!suyo && !(await calma('entrar', k))) { suelta(); return { frenado: true, corto: true }; }
     const p = esUsuario(u) ? activa(u) : null, ok = typeof clave === 'string' && clave.length <= 200;
     // sin esa persona se calcula igual, con una sal cualquiera: así no se nota quién existe
-    const h = ok ? await scrypt(clave, p?.clave?.sal ?? '00000000000000000000000000000000', suyo) : null, q = p ? activa(p.id) : null;   // se mira de nuevo: pudo salir o cambiar su clave mientras tanto
-    if (q?.clave && h && q.clave.sal === p.clave?.sal && igual(h, q.clave.h)) { suelta(); registra('entra', { quien: q.id }); recuerda('ip', q.id, ip); return { galleta: [nuevaSesion(q.id, publico), ...(ap ? [] : [nuevoAparato(q.id, publico)])] }; }
+    const h = ok ? await scrypt(clave, p?.clave?.sal ?? '00000000000000000000000000000000', suyo, p?.clave ? p.clave.p ?? 1 : COSTO) : null, q = p ? activa(p.id) : null;   // se mira de nuevo: pudo salir o cambiar su clave mientras tanto
+    if (q?.clave && h && q.clave.sal === p.clave?.sal && igual(h, q.clave.h)) {
+      const trae = String(codigo ?? '').trim() !== '', cerrada = !ap && cerradaA(q.id);
+      if (tieneSegundo(q.id) && (cerrada || !vale2(q.id, codigo))) { registra('segundo-no-vale', { quien: q.id, ...(trae ? {} : { vacio: true }), ...(cerrada ? { cerrada } : {}) }); if (trae || !suyo) avisa(q.id, 'entradas', { claveSabida: sello() }); if (trae && !ap && !cerrada) codigoMalo(q.id); return { avisa: q.id }; }
+      suelta(); registra('entra', { quien: q.id }); if ((q.clave.p ?? 1) < COSTO) await rehace(q.id, clave, q.clave.h); if (!q.aviso?.debil && revisaClave(clave, [q.nombre, q.id, oficina().nombre])) avisa(q.id, 'clave-debil', { debil: true }); recuerda('ip', q.id, ip); return { galleta: [nuevaSesion(q.id, publico), ...(ap ? [] : [nuevoAparato(q.id, publico)])] }; }
   } catch (e) { suelta(); if (e.lleno) return { frenado: true, corto: true }; throw e; }
-  registra('clave-no-vale', { usuario: k }); return {};
+  registra('clave-no-vale', { usuario: k }); const a = !ap && activa(k) ? cuentaMalo(k) : null; return a ? { avisa: a } : {};
 }
+// una clave de antes, con una huella más liviana: ahora que se sabe cuál es, se rehace
+async function rehace(id, clave, h) { try { const sal = crypto.randomBytes(16).toString('hex'), n = await scrypt(clave, sal, true); cambia((b) => { const p = b.personas.find((x) => x.id === id); if (p?.clave?.h === h) p.clave = { sal, h: n, p: COSTO }; }); } catch (e) { if (!e.lleno) throw e; } }
 // quién pide. Devuelve { h, persona } solo si la sesión vive y la persona sigue activa.
 export function sesionDe(req, publico) {
   const n = galleta(publico), c = (req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(`${n}=`))?.slice(n.length + 1); if (!c || !/^[A-Za-z0-9_-]{43}$/.test(c)) return null;
@@ -278,6 +350,7 @@ export function quitar(id, por = 'líder') {
   guarda('sesiones.json', (lee('sesiones.json', []) ?? []).filter((s) => s.persona !== id)); guarda('invitaciones.json', (lee('invitaciones.json', []) ?? []).filter((s) => s.persona !== id));
   guarda('agentes.json', (lee('agentes.json', []) ?? []).map((a) => (a.persona === id ? { ...a, h: null, anulada: sello() } : a)));
   for (const [k, c] of codigos) if (c.persona === id) codigos.delete(k); olvida(id);
+  if (!segundoRoto() && tieneSegundo(id)) ponSegundo(id, null);
   registra('quitar', { por, sobre: id }); return { ok: true };
 }
 export function cambiaRol(id, rol, por = 'líder') {
@@ -291,6 +364,7 @@ export function cambiaRol(id, rol, por = 'líder') {
 }
 // cómo se ve en el mapa: cada persona cambia solo el suyo (ella desde la página, o su agente). textos: ['polera=verde', …]
 export function ponPersonaje(id, textos) { const r = revisa(textos); if (r.error) return r; let nuevo = null; const x = cambia((b) => { const p = b.personas.find((y) => y.id === id); if (!p) return { error: 'No está.' }; p.personaje = nuevo = limpia({ ...personajeDe(p), ...r.cambios }); }); return x?.error ? x : { personaje: nuevo, cambios: r.cambios }; }
+export const conInvitacion = (id) => (lee('invitaciones.json', []) ?? []).some((i) => i.persona === id && i.vence > Date.now());
 // lo que ve quien lidera: además, si la invitación sigue viva
 export function lista() { const I = lee('invitaciones.json', []) ?? []; return personas().filter((p) => p.estado !== 'quitada').map((p) => ({ ...publica(p), estado: p.estado, restablecida: p.restablecida ?? null, claveCambiada: p.claveCambiada ?? null, invitacion: I.find((i) => i.persona === p.id && i.vence > Date.now())?.vence ?? null })); }
 // lo que ve el resto del equipo de cada cuenta: quién es y, si su cuenta se restableció sin su clave ni su código, cuándo
@@ -303,10 +377,10 @@ export const agentesDe = (id) => todosAgentes().filter((a) => a.persona === id &
 export const agente = (pid, aid) => agentesDe(pid).find((a) => a.id === aid) ?? null;
 // el código para conectar un agente: lo pide la persona en la página, dura 10 minutos y sirve una vez. Vive en memoria.
 const codigos = new Map();
-export function codigoPara(pid) {
+export function codigoPara(pid, h = '') {
   for (const [k, c] of codigos) if (c.vence < Date.now() || c.persona === pid) codigos.delete(k);
   const t = alAzar(10);
-  codigos.set(huella(t), { persona: pid, vence: Date.now() + 10 * 6e4 }); registra('codigo', { quien: pid }); return { codigo: `${t.slice(0, 5)}-${t.slice(5)}`, vence: new Date(Date.now() + 10 * 6e4).toISOString() };
+  codigos.set(huella(t), { persona: pid, de: h.slice(0, 16), vence: Date.now() + 10 * 6e4 }); registra('codigo', { quien: pid }); return { codigo: `${t.slice(0, 5)}-${t.slice(5)}`, vence: new Date(Date.now() + 10 * 6e4).toISOString() };
 }
 // Un agente no se puede llamar como una persona ni como un cargo: en el chat común su firma la arma la oficina («Nombre · de Persona»), y el nombre no debe poder imitarla.
 //   Se comparan las palabras sin mayúsculas, sin acentos y con los números que hacen de letra (0, 1, 3, 4, 5, 7). Letras de otros alfabetos no van: hay varias idénticas a las nuestras.
@@ -341,6 +415,7 @@ export async function altaAgente(codigo, { id, nombre, de = '' }, ip) {
   codigos.delete(k);
   const credencial = `ofa_${crypto.randomBytes(32).toString('base64url')}`, antes = L.find((a) => a.persona === c.persona && a.id === id);
   guarda('agentes.json', [...L.filter((a) => !(a.persona === c.persona && a.id === id)), { persona: c.persona, id, nombre: n, de: d, h: huella(credencial), creada: antes?.creada ?? sello(), conectada: sello() }]);
+  { const A = [...(persona(c.persona)?.aviso?.agentes ?? []), { nombre: n, cuando: sello(), de: c.de }]; avisa(c.persona, 'agente', { agentes: A.length > 20 ? [...A.slice(0, 10), ...A.slice(-10)] : A }); }
   registra('agente-conectado', { quien: c.persona, agente: id }); return { credencial, persona: publica(persona(c.persona)), agente: { id, nombre: n, de: d } };
 }
 // quién pide, por su credencial (Authorization: Bearer ofa_…). Devuelve { persona, agente } solo si la persona sigue activa.
@@ -359,7 +434,7 @@ export function anulaAgente(pid, aid, { borrar = false, por = pid } = {}) {
 // ---------- partir: la oficina pasa a ser de equipo. Lo que había era de una sola persona, así que todo queda en lo privado de quien lidera:
 //   su chat con sus agentes, sus paneles, colores y avatar se copian a su carpeta (los originales no se tocan);
 //   el chat de la sala y las metas se MUEVEN a su archivo (personas/<id>/archivo/antes-de-equipo/): desde ahora esos dos son de todo el equipo y parten de cero.
-export function iniciar({ nombre, lider, usuario = null, horas = 72 }) {
+export function iniciar({ nombre, lider, usuario = null, horas = 72, token = undefined }) {
   if (fs.existsSync(F('personas.json'))) return { error: 'Esta oficina ya es de equipo. Para sumar gente: node equipo.mjs invitar "Nombre".' };
   if (fs.existsSync(DIR) || fs.existsSync(PERSONAS)) return { error: `En ${DATOS} ya hay carpetas de una oficina de equipo (equipo/ o personas/) pero falta equipo/personas.json. No se parte de nuevo encima: restaura ese archivo desde tu respaldo.` };
   if (!process.env.OFICINA_DATOS) return { error: 'Falta OFICINA_DATOS: la carpeta propia donde la oficina guarda todo. Los datos de ejemplo no sirven para un equipo.' };
@@ -378,7 +453,7 @@ export function iniciar({ nombre, lider, usuario = null, horas = 72 }) {
   guarda('agentes.json', A); guarda('sesiones.json', []); guarda('invitaciones.json', []);
   guarda('personas.json', { version: 1, oficina: { nombre: n, salas: {} }, personas: [{ id, nombre: l, rol: 'lider', estado: 'invitada', clave: null, personaje: suyo, creada: sello() }] });
   visto = { t: 0, v: 'una' }; registra('iniciar', { quien: id, archivo });
-  return { usuario: id, trajo, archivo, agentes: A.map((a) => a.id), ...invitacion(id, horas) };
+  return { usuario: id, trajo, archivo, agentes: A.map((a) => a.id), ...invitacion(id, horas, token) };
 }
 
 // ---------- los comandos del líder (en el computador de la oficina, con las mismas variables que el servidor)
@@ -386,6 +461,7 @@ const USO = `Uso (con OFICINA_DATOS y, si sale a internet, OFICINA_PUBLICO):
   node equipo.mjs iniciar "Nombre de la oficina" --lider "Tu nombre" [--usuario tu-usuario]
   node equipo.mjs invitar "Nombre" [--usuario su-usuario] [--rol equipo|lider] [--horas 72]
   node equipo.mjs reinvitar <usuario>        un enlace nuevo: para quien lo perdió u olvidó su clave (sin su clave anterior o su código de recuperación, parte de cero)
+  node equipo.mjs sin-segundo <usuario>      le saca el segundo paso, si perdió el teléfono (vuelve a activarlo al entrar)
   node equipo.mjs quitar <usuario>           corta su acceso y el de sus agentes al tiro
   node equipo.mjs rol <usuario> <equipo|lider>
   node equipo.mjs lista
@@ -393,6 +469,7 @@ const USO = `Uso (con OFICINA_DATOS y, si sale a internet, OFICINA_PUBLICO):
   node equipo.mjs sala <id> "Nombre" ["Estado"]     ids: ${SALAS.map((s) => s.id).join(', ')}
   node equipo.mjs empresa < empresa.md       lo común de la empresa, que lee cada agente   ·   node equipo.mjs empresa --ver`;
 async function comandos([orden, ...resto]) {
+  if (NUBE) sueltaRoot(DATOS);   // en la nube el comando puede entrar como root: sin esto dejaría archivos que la oficina no puede leer
   const sale = (t) => { console.error(t); process.exit(2); }, muestra = (r) => (r.error ? sale(r.error) : r);
   const opcion = (n) => { const i = resto.indexOf(`--${n}`); if (i < 0) return null; const v = resto[i + 1]; if (v == null || v.startsWith('--')) sale(USO); resto.splice(i, 2); return v; };
   const dia = (s) => new Date(s).toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
@@ -415,6 +492,7 @@ async function comandos([orden, ...resto]) {
   } else if (orden === 'reinvitar' && resto.length === 1) {
     const r = muestra(reinvitar(resto[0], { horas, por: 'comando' })); console.log(`Enlace nuevo para ${r.persona.nombre} (usuario: ${r.persona.id}). Sirve una vez y vence el ${dia(r.vence)}:\n  ${r.enlace}\nAl usarlo crea una clave nueva y sus sesiones abiertas se cierran.${r.tenia ? `\nPara seguir con su chat y sus cards, ${r.persona.nombre} tiene que escribir ahí su clave anterior o su código de recuperación.\nSin eso la cuenta parte de cero: lo anterior se archiva sin acceso por la página, sus agentes quedan desconectados y todo el equipo ve que la cuenta se restableció.` : ''}`);
   } else if (orden === 'quitar' && resto.length === 1) { muestra(quitar(resto[0], 'comando')); console.log(`Listo: ${resto[0]} ya no entra, y sus agentes tampoco. Su carpeta de datos queda en personas/${resto[0]} por si hay que respaldarla o borrarla.`);
+  } else if (orden === 'sin-segundo' && resto.length === 1) { muestra(sinSegundo(resto[0])); console.log(`Listo: ${resto[0]} entra solo con su clave${segundoObligatorio() ? ', y la oficina le pide activar el segundo paso de nuevo' : ''}.`);
   } else if (orden === 'rol' && resto.length === 2) { muestra(cambiaRol(resto[0], resto[1], 'comando')); console.log(`Listo: ${resto[0]} ahora es ${resto[1]}.`);
   } else if (orden === 'lista' && !resto.length) {
     console.log(`${oficina().nombre}`); for (const p of lista()) console.log(`  ${p.id.padEnd(16)} ${p.nombre.padEnd(26)} ${p.rol.padEnd(7)} ${p.estado === 'activa' ? `activa${p.restablecida ? `, restablecida el ${dia(p.restablecida)}` : ''}` : p.invitacion ? `invitada, vence el ${dia(p.invitacion)}` : 'invitada, enlace vencido'}  · agentes: ${agentesDe(p.id).map((a) => `${a.id}${a.conectado ? '' : ' (sin conectar)'}`).join(', ') || 'ninguno'}`);

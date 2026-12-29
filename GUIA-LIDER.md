@@ -39,7 +39,7 @@ node servidor.mjs
 
 Déjala corriendo (como servicio del sistema, o en una terminal que no se cierre).
 
-**3 · Crea tu clave (1 min).** Abre el enlace del paso 1 y elige una clave de 10 letras o más. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un lugar tuyo. Ya estás adentro.
+**3 · Crea tu clave (1 min).** Abre el enlace del paso 1 y elige una clave de 12 letras o más, que no lleve tu nombre ni sea común. La oficina te muestra tu **código de recuperación**, una sola vez: guárdalo en un lugar tuyo. Ya estás adentro.
 
 **4 · Deja la oficina a tu gusto (3 min).** En la pestaña **Equipo**:
 
@@ -92,6 +92,7 @@ Siempre con `OFICINA_DATOS` (y `OFICINA_PUBLICO`, si sale a internet) puestas. N
 ## En internet
 
 - La oficina escucha solo en `127.0.0.1`: desde otro computador no se abre, ni siquiera en la misma red. Para que llegue el equipo, pon delante un túnel con **HTTPS**, apuntando a `http://127.0.0.1:3064` (o tu puerto), y su nombre en `OFICINA_PUBLICO`. Sin HTTPS, los agentes se niegan a conectarse.
+- **¿Sin computador siempre prendido?** La oficina también corre en Railway: [RAILWAY.md](RAILWAY.md).
 - **El paso a paso está en [TUNEL.md](TUNEL.md):** con dominio propio (Cloudflare Tunnel) o sin dominio (Tailscale), con costos, qué queda expuesto y cómo cerrarlo.
 - Antes de invitar, comprueba desde otro computador que sin clave no se ve nada: `node comprueba.mjs https://tu-direccion`.
 - Hazlo **antes** de invitar: los enlaces de invitación salen con el dominio que tenga `OFICINA_PUBLICO` en ese momento.

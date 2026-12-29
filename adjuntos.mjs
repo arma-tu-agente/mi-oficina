@@ -11,11 +11,11 @@
 // mirando antes el espacio del disco contra esa salida y borrando lo que se pase. En la oficina de equipo cada persona tiene además una cuota (CUOTA), que cuenta también lo que está a medias.
 // Herramientas: ffmpeg y ffprobe para audio y video (sin ellas, esos archivos se rechazan con un mensaje claro). sips (solo macOS) para leer HEIC y hacer miniaturas: sin él, no hay HEIC ni miniatura.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFile } from 'node:child_process';
-import { DIR, ADJ_CLASES, adjunto, esId, limpio, sello } from './mensajes.mjs'; import { filtra } from './datos.mjs';
+import { DIR, ADJ_CLASES, adjunto, esId, limpio, sello } from './mensajes.mjs'; import { filtra } from './datos.mjs'; import { NUBE } from './ajustes.mjs';
 export const ADJ = path.join(DIR, 'adjuntos'), partesDe = (dir = ADJ) => path.join(dir, '.partes'), PARTES = partesDe(), TOPE = 25 * 1024 * 1024, MAX_ADJ = 5;
 // OFICINA_PRUEBA_SALIDA_KB: solo para pruebas, y solo sirve para bajar el tope de la salida, nunca para subirlo
-export const SALIDA_MAX = Math.min(2 * TOPE, (Number(process.env.OFICINA_PRUEBA_SALIDA_KB) || Infinity) * 1024), SEG_MAX = 2 * 3600, CUOTA = (Number(process.env.OFICINA_CUOTA_MB) || 1024) * 1048576, MAX_SEGMENTOS = 4096;   // OFICINA_CUOTA_MB: la cuota de archivos de cada persona en la oficina de equipo (1 GB)
-const LIBRE = Number(process.env.OFICINA_LIBRE_CHAT) || 5 * 1024 ** 3;   // piso del disco. OFICINA_LIBRE_CHAT solo para pruebas
+export const SALIDA_MAX = Math.min(2 * TOPE, (Number(process.env.OFICINA_PRUEBA_SALIDA_KB) || Infinity) * 1024), SEG_MAX = 2 * 3600, CUOTA = ((n) => (n > 0 && n <= 1024 * 1024 ? n : 1024))(Number(process.env.OFICINA_CUOTA_MB)) * 1048576, MAX_SEGMENTOS = 4096;   // OFICINA_CUOTA_MB: la cuota de archivos de cada persona en la oficina de equipo (1 GB)
+const LIBRE = Number(process.env.OFICINA_LIBRE_CHAT) || (NUBE ? 0.25 : 5) * 1024 ** 3;   // piso del disco: 5 GB en tu computador; en la nube el volumen es solo de la oficina y basta con 256 MB. OFICINA_LIBRE_CHAT solo para pruebas
 const busca = (n, v) => process.env[v] || [`/opt/homebrew/bin/${n}`, `/usr/local/bin/${n}`, `/usr/bin/${n}`].find((f) => fs.existsSync(f)) || null;
 const FFMPEG = busca('ffmpeg', 'OFICINA_FFMPEG'), FFPROBE = busca('ffprobe', 'OFICINA_FFPROBE'), SIPS = fs.existsSync('/usr/bin/sips') ? '/usr/bin/sips' : null, DIA = 864e5, MAX_PIX = 120e6, MINI = 720;
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', html: 'text/html; charset=utf-8' };
@@ -168,7 +168,7 @@ export const paraMensaje = (x) => adjunto(x);   // lo que viaja dentro del mensa
 export function ocupa(dir = ADJ) { let bytes = 0, archivos = 0; const mira = (d) => { let L = []; try { L = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of L) { if (e.isDirectory()) mira(path.join(d, e.name)); else try { bytes += fs.statSync(path.join(d, e.name)).size; archivos++; } catch {} } }; mira(dir); return { bytes, archivos }; }
 export const MAX_ARCHIVOS = 20000;   // junto con la cuota en bytes: miles de archivos mínimos también llenan un disco y hacen lenta la cuenta
 export const pasaCuota = (dir, cuota, mas = 0) => { if (!cuota) return false; const o = ocupa(dir); return o.bytes + mas > cuota || o.archivos > MAX_ARCHIVOS; };
-export const SIN_CUOTA = (cuota = CUOTA) => `Se llenó el espacio para archivos de este chat (${cuota >= 2 ** 30 ? `${Math.round(cuota / 2 ** 30)} GB` : `${Math.round(cuota / 2 ** 20)} MB`} por persona). Para liberar espacio, la persona abre «Tu cuenta» en la oficina (el botón con su nombre) y borra sus archivos antiguos; los mensajes quedan.`;
+export const SIN_CUOTA = (cuota = CUOTA) => `Se llenó el espacio de este chat (${cuota >= 2 ** 30 ? `${Math.round(cuota / 2 ** 30)} GB` : `${Math.round(cuota / 2 ** 20)} MB`} por persona). Para liberar espacio, la persona abre «Tu cuenta» en la oficina (el botón con su nombre) y borra sus archivos antiguos; los mensajes que se ven quedan.`;
 export function borra(id, dir = ADJ) { if (!esId(id)) return; let L = []; try { L = fs.readdirSync(dir); } catch {} for (const m of L) if (m.startsWith(`${id}.`) || m.startsWith(`.${id}.`)) fs.rmSync(path.join(dir, m), { force: true }); }
 // borra los archivos de más de «dias» días (0: todos) y lo que quedó a medias hace más de 2 minutos. Los mensajes siguen; donde iba el archivo, el chat dice que ya no está.
 export function libera(dias, dir = ADJ) {
