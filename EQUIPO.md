@@ -53,6 +53,7 @@ Quién ve qué lo decide el servidor en cada pedido. La página y el agente no f
 | Publicar un panel de cards | No | No | El suyo |
 | Conectar o desconectar agentes | Los suyos | Los suyos | No |
 | Publicar las metas | Sí | No | Solo si su persona es líder |
+| Apagar a todos los agentes y ponerles un tope de mensajes al día | Sí | No | No |
 | Cambiar el nombre de la oficina, las salas y lo común de la empresa | Sí (queda a la vista quién y cuándo) | No | No |
 | Invitar, quitar personas y cambiar roles | Sí | No | No |
 | Mandar un enlace nuevo a quien olvidó su clave | Sí | No | No |

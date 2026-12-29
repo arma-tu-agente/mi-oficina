@@ -1,0 +1,12 @@
+{
+  "explica": "Todo lo que el agente del servidor puede usar. No hay nada más: sin comandos, sin internet, sin conectores. El servicio se niega a partir si acá aparece algo que no está en la lista permitida de servicio.mjs.",
+  "usa": ["Read", "Glob", "Grep", "Write", "Edit"],
+  "significa": {
+    "Read": "leer archivos de su carpeta",
+    "Glob": "buscar archivos por nombre en su carpeta",
+    "Grep": "buscar texto dentro de su carpeta",
+    "Write": "crear o reemplazar archivos en su carpeta",
+    "Edit": "corregir archivos de su carpeta"
+  },
+  "no_cambia": ["Agente.md", "CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json"]
+}

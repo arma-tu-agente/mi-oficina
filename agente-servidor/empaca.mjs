@@ -1,0 +1,17 @@
+// Prepara, en el computador de la persona, lo que se sube al servidor: el servicio y una copia de la carpeta de su agente. No sube nada.
+//   node agente-servidor/empaca.mjs <carpeta del agente> <carpeta nueva>
+// Deja afuera git y lo que git ignora, credenciales, ajustes de Claude Code y programas. Si encuentra algo que parece una llave, dice en qué archivo y no arma nada.
+import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { enCarpeta } from './llaves.mjs';
+const AQUI = path.dirname(fileURLToPath(import.meta.url)), RAIZ = path.dirname(AQUI), FUERA = new Set(['.git', '.gitignore', '.oficina', '.claude', '.mcp.json', 'node_modules', '.DS_Store', '.venv', '__pycache__']), TOPE = 200 * 1024 * 1024;
+const fin = (t) => { console.error(t); process.exit(2); }, [de, a, ...mas] = process.argv.slice(2);
+if (!de || !a || mas.length) fin('Uso: node agente-servidor/empaca.mjs <carpeta del agente> <carpeta nueva>');
+const D = path.resolve(de), A = path.resolve(a); if (!fs.existsSync(path.join(D, 'Agente.md'))) fin('En esa carpeta no hay un Agente.md: no parece la carpeta de un agente.'); if (fs.existsSync(A)) fin('La carpeta nueva ya existe. Elige otro nombre.'); if (`${A}/`.startsWith(`${fs.realpathSync(D)}/`) || `${A}/`.startsWith(`${D}/`)) fin('La carpeta nueva va fuera de la del agente.');
+// lo que su git ignora tampoco sube: suele ser privado
+let ignorados = new Set(); try { ignorados = new Set(execFileSync('git', ['-C', D, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '.'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6 }).split('\0').filter(Boolean).map((x) => path.join(D, x.replace(/\/$/, '')))); } catch {}
+const entra = (f) => !ignorados.has(f) && !FUERA.has(path.basename(f)) && !fs.lstatSync(f).isSymbolicLink();
+let peso = 0, n = 0; const omitidos = []; (function mide(d) { for (const x of fs.readdirSync(d)) { const f = path.join(d, x); if (!entra(f)) { omitidos.push(path.relative(D, f)); continue; } const s = fs.statSync(f); if (s.isDirectory()) mide(f); else { peso += s.size; n++; } } })(D);
+if (peso > TOPE) fin(`La carpeta pesa ${Math.round(peso / 1048576)} MB y el tope es 200. Deja afuera videos y archivos grandes.`);
+const L = enCarpeta(D).filter((f) => !omitidos.some((x) => f === x || f.startsWith(`${x}${path.sep}`))); if (L.length) fin(`No armé nada: ${L.length} archivo(s) parecen tener una llave.\n${L.slice(0, 40).map((f) => `  ${f}`).join('\n')}\nSácala de ahí (y cámbiala, si era real) y corre esto de nuevo.`);
+fs.mkdirSync(path.join(A, 'agente-servidor'), { recursive: true, mode: 0o700 }); for (const f of ['conexion.mjs', 'privilegios.mjs']) fs.copyFileSync(path.join(RAIZ, f), path.join(A, f)); for (const f of ['servicio.mjs', 'llaves.mjs', 'herramientas.json']) fs.copyFileSync(path.join(AQUI, f), path.join(A, 'agente-servidor', f)); fs.copyFileSync(path.join(AQUI, 'Dockerfile'), path.join(A, 'Dockerfile'));
+fs.cpSync(D, path.join(A, 'carpeta'), { recursive: true, filter: entra });
+console.log(`Listo: ${A}\n${n} archivos del agente, ${(peso / 1048576).toFixed(1)} MB. No encontré llaves.${omitidos.length ? `\nQuedó afuera: ${omitidos.slice(0, 15).join(', ')}${omitidos.length > 15 ? ` y ${omitidos.length - 15} más` : ''}.` : ''}\nRevisa «carpeta»: todo lo que está ahí sube al servidor.`);

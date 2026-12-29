@@ -167,7 +167,9 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
     if (!esAgente) return no(403, 'Esto es para un agente, con su credencial.');
     const archivo = chatDe(pid), dir = adjDe(pid), sinVer = () => lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && !m.visto).map(({ id, cuando, texto, card, adjuntos, directo, yaVista }) => ({ id, cuando, texto, ...(directo ? { directo } : {}), ...(yaVista ? { yaVista } : {}), ...(card ? { card } : {}), ...(adjuntos ? { adjuntos } : {}) }));
     // un audio espera su transcripción hasta 90 segundos desde que se mandó; si no alcanza, el mensaje sale igual y lo dice
-    const maduros = () => { const x = sinVer(); return x.length && !(!x.some((m) => m.directo) && AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
+    // apagados por quien lidera, o con el tope del día usado: no se entrega nada y los mensajes esperan en el chat
+    const cupo = () => { const { pausa, tope } = E.oficina().uso; if (pausa) return 0; if (!tope) return Infinity; const dia = sello().slice(0, 10); return Math.max(0, tope - lee(archivo).mensajes.filter((m) => m.de === 'dueno' && m.con === aid && String(m.visto ?? '').startsWith(dia)).length); };
+    const maduros = () => { const n = cupo(), x = n ? sinVer().slice(0, n) : []; return x.length && !(!x.some((m) => m.directo) && AR.enCurso(x, dir) && Date.now() - Math.max(...x.map((m) => Date.parse(m.cuando) || 0)) < 90000) ? x.map((m) => (m.adjuntos ? { ...m, adjuntos: m.adjuntos.map((a) => AR.paraAgente(a, dir)) } : m)) : null; };
     // espera hasta «seg» segundos a que «listo» devuelva algo. Si la credencial deja de servir en el camino, corta.
     async function aguanta(seg, listo) {
       const n = largos.get(yo.clave) ?? 0; if (n >= 3) return no(429, 'Ya hay 3 esperas abiertas con esta credencial. Cierra una.'), undefined;
@@ -180,7 +182,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       } finally { const k = (largos.get(yo.clave) ?? 1) - 1; if (k > 0) largos.set(yo.clave, k); else largos.delete(yo.clave); }
     }
     const segundos = () => { const s = u.searchParams.get('espera') ?? '0'; return /^\d{1,2}$/.test(s) ? Math.min(25, Number(s)) : null; };
-    if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), empresa: E.empresa(), empresaCambio: E.empresaCambio() }); }
+    if (ruta === '/api/agente/yo' && metodo === 'GET') { V.late(pid, aid); return manda(res, 200, { version: VERSION, agente: yo.agente, persona: E.publica(yo.persona), oficina: E.oficina(), uso: { ...E.oficina().uso, quedan: Number.isFinite(cupo()) ? cupo() : null }, empresa: E.empresa(), empresaCambio: E.empresaCambio() }); }
     if (ruta === '/api/agente/agentes' && metodo === 'GET') return manda(res, 200, { agentes: E.agentesDe(pid).map((a) => ({ id: a.id, nombre: a.nombre, conectado: a.conectado, escucha: V.escucha(pid, a.id), ultima: V.ultima(pid, a.id), yo: a.id === aid })) });
     if (ruta === '/api/agente/esperar' && metodo === 'GET') {
       const s = segundos(); if (s == null) return no(400, 'Datos no válidos'); const L = await aguanta(s, maduros); if (L === undefined) return;
@@ -282,6 +284,7 @@ export async function rutasEquipo(req, res, { manda, cuerpo, SEGURO, PUB, TIPO, 
       }
       E.registra('oficina', { quien: pid }); V.emite('oficina', {}); return manda(res, 200, { ok: true, oficina: E.oficina() });
     }
+    if (ruta === '/api/equipo/uso') { const d = await recibe(['pausa', 'tope'], 256, true); if (!d) return; const r = E.ponUso(d); if (r.error) return no(400, r.error); E.registra('uso', { quien: pid, ...E.oficina().uso }); V.emite('oficina', {}); return manda(res, 200, { ok: true, uso: E.oficina().uso }); }
     if (ruta === '/api/equipo/invitar') {
       const d = await recibe(['nombre', 'rol', 'usuario'], 1024, true); if (!d) return; if (typeof d.nombre !== 'string' || (d.usuario != null && typeof d.usuario !== 'string') || filtra(d.nombre) !== d.nombre) return no(400, 'Datos no válidos');
       const r = E.invitar({ nombre: d.nombre, rol: d.rol ?? 'equipo', usuario: d.usuario || null, por: pid }); if (r.error) return no(400, r.error); V.emite('equipo', {}); return manda(res, 200, r);

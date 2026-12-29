@@ -80,6 +80,8 @@ node conexion.mjs esperar
 
 El agente siempre llama hacia afuera. No abre ningún puerto en tu computador.
 
+¿Que el agente también quede siempre despierto? Va en otro servicio, uno por persona, con su propio token: [AGENTE-EN-SERVIDOR.md](AGENTE-EN-SERVIDOR.md).
+
 ## La llamada
 La persona habla con **su agente**, no con un recepcionista. Su teléfono manda una frase, el oído la pasa a texto, el texto le llega al agente por el chat y la respuesta la dice el teléfono.
 
@@ -185,7 +187,7 @@ Las dos imágenes base van fijas por su huella (`@sha256`). No se actualizan sol
 | 9 | Registro de lo que hizo | **A medias:** entradas, claves malas, segundo paso, agentes conectados y permisos. Guarda los últimos 5 a 10 MB, y los intentos fallidos aparte | Lo que hace el agente en su tarea |
 | 10 | Un respaldo que sirve | **Cumple aquí**, de ida y vuelta | Restaurar en Railway; que salga solo cada noche |
 | 11 | Doble verificación en las cuentas | No | La prendes tú, en Railway, GitHub, DNS y el proveedor de voz |
-| 12 | Topes y botón de apagado | **A medias:** `OFICINA_MANTENCION` cierra con cualquier valor; topes de voz por día y de espacio | Tope de gasto en Railway y en el proveedor; tope de la API del agente |
+| 12 | Topes y botón de apagado | **A medias:** `OFICINA_MANTENCION` cierra con cualquier valor; topes de voz por día y de espacio; quien lidera apaga a los agentes y les pone tope de mensajes desde Equipo | Tope de gasto en Railway y en el proveedor; tope de la API del agente |
 
 **La regla:** sin los 12 en verde y una revisión independiente, no entra un cliente.
 

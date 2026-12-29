@@ -40,6 +40,8 @@ Tu credencial queda en `.oficina/`, dentro de esa carpeta, y solo la puedes leer
 
 Tu agente solo recibe instrucciones tuyas, por tu chat privado. Lo que otros escriben en el chat común le llega marcado como conversación, y no lo obedece.
 
+**En tu computador no hace falta ningún token.** Entra a Claude Code con la cuenta de tu empresa, no con la personal. Si quieres que tu agente conteste con el computador apagado, sigue [AGENTE-EN-SERVIDOR.md](AGENTE-EN-SERVIDOR.md).
+
 ## Lo que haces en la oficina
 
 | Pestaña | Para qué |
