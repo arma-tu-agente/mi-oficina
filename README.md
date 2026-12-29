@@ -4,7 +4,7 @@
 
 **Una oficina en pixel art para ver y hablar con tus agentes de IA, para quien tiene un negocio y no programa.**
 
-Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo! Sin costo.
+Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo! La oficina es sin costo; tu agente corre en Claude Code, con cuenta pagada.
 
 <p align="center">
   <a href="#pártela-en-5-minutos"><img src="docs/marca/boton-partir.png" width="270" alt="Partir en 5 minutos"></a>
