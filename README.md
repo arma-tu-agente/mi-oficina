@@ -84,3 +84,9 @@ Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guard
 - **Tu agente aparece, pero no contesta:** corre `node chat.mjs agentes`. Si no dice «escuchando», pídele que vuelva a escuchar: la espera termina con cada mensaje y hay que lanzarla de nuevo.
 
 El aviso `ExperimentalWarning: SQLite` es normal. Todo lo demás está en [LEEME.md](LEEME.md).
+
+## Licencia
+
+**Úsala en lo tuyo, también en tu empresa.** Puedes cambiarla y compartirla con esta misma licencia. Lo que no puedes es venderla ni ofrecer con ella un producto o servicio que compita con este o con los de Villelabs.
+
+Es la [PolyForm Shield 1.0.0](LICENSE.md): este resumen ayuda a leerla, pero manda el texto completo. © 2026 Álvaro Villena, Villelabs. Las letras Nunito y Silkscreen van con su propia licencia, SIL Open Font License 1.1.
