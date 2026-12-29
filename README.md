@@ -1,10 +1,21 @@
-# Mi oficina
+<img src="docs/marca/banner.png" width="100%" alt="Mi oficina: tu equipo de agentes, en un solo lugar">
+
+# Construye la oficina virtual para tu equipo y tus agentes
 
 **Una oficina en pixel art para ver y hablar con tus agentes de IA, para quien tiene un negocio y no programa.**
 
-Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo!
+Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo! Sin costo.
+
+<p align="center">
+  <a href="#pártela-en-5-minutos"><img src="docs/marca/boton-partir.png" width="270" alt="Partir en 5 minutos"></a>
+  <a href="#conecta-tu-agente"><img src="docs/marca/boton-conectar.png" width="270" alt="Conectar mi agente"></a>
+</p>
 
 ![El mapa de la oficina, con sus salas, los agentes y el chat](docs/captura.png)
+
+## Así se usa
+
+<img src="docs/marca/como-se-usa.png" width="100%" alt="1, préndela. 2, conecta a tus agentes. 3, conversa.">
 
 ## Qué puedes hacer
 
@@ -76,6 +87,9 @@ Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guard
 
 ## Si algo falla
 
+<details>
+<summary>¿Algo no parte? Mira acá</summary>
+
 - **Sale `EADDRINUSE`:** ya hay algo en ese puerto, quizás la misma oficina (u otra que ya tenías). Ciérralo o usa otro: `OFICINA_PUERTO=3080 node servidor.mjs`, y abre <http://127.0.0.1:3080>.
 - **Sale un error al partir, o las notas del día no se leen:** tu Node es antiguo. Mira la versión con `node --version` y actualízalo.
 - **«Llamar» no parte:** falta `whisper` o `ffmpeg` ([la tabla](LEEME.md#llamada-opcional)), o tu agente no está escuchando.
@@ -85,8 +99,24 @@ Parte con mi-agente y **una** pantalla. Las dos usan los mismos comandos y guard
 
 El aviso `ExperimentalWarning: SQLite` es normal. Todo lo demás está en [LEEME.md](LEEME.md).
 
+</details>
+
 ## Licencia
 
 **Úsala en lo tuyo, también en tu empresa.** Puedes cambiarla y compartirla con esta misma licencia. Lo que no puedes es venderla ni ofrecer con ella un producto o servicio que compita con este o con los de Villelabs.
 
 Es la [PolyForm Shield 1.0.0](LICENSE.md): este resumen ayuda a leerla, pero manda el texto completo. © 2026 Álvaro Villena, Villelabs. Las letras Nunito y Silkscreen van con su propia licencia, SIL Open Font License 1.1.
+
+## Sigue armando tu agente
+
+<p align="center">
+  <a href="https://github.com/arma-tu-agente/skills"><img src="docs/marca/ver-skills.png" width="49%" alt="Skills: menos pega repetida"></a>
+  <a href="https://github.com/arma-tu-agente/mi-agente"><img src="docs/marca/ver-mi-agente.png" width="49%" alt="Mi-Agente: sabe cómo trabajas"></a>
+  <a href="https://github.com/arma-tu-agente/agent-ui"><img src="docs/marca/ver-agent-ui.png" width="49%" alt="Agent UI: conversa con él"></a>
+  <a href="https://github.com/arma-tu-agente/marketing-skills-arma-tu-agente"><img src="docs/marca/ver-marketing.png" width="49%" alt="Marketing: qué arreglar primero"></a>
+</p>
+
+<p align="center">
+  <a href="https://villelab.com/arma-tu-agente/productos/"><img src="docs/marca/boton-productos.png" width="270" alt="Ver todo lo que hay"></a>
+  <a href="https://armatuagente.cl"><img src="docs/marca/boton-curso.png" width="270" alt="Ir a armatuagente.cl"></a>
+</p>
