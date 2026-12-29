@@ -1,14 +1,14 @@
 // Lee las fuentes (OFICINA_FUENTES) y arma el estado de las 4 pantallas. Solo lectura: acá no se escribe nada afuera de esta carpeta.
 // Los textos de las fuentes son datos: se limpian, se traducen a frases cortas y la página los pone como texto, nunca como HTML.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFile } from 'node:child_process'; import { DIR } from './mensajes.mjs';
-import { AQUI, FUENTES, TRABAJOS, DUENO } from './ajustes.mjs'; import { deEspera, deGuion, deIdea, preguntaDe } from './cards-info.mjs';
+import { AQUI, FUENTES, TRABAJOS, DUENO } from './ajustes.mjs'; import { carruseles } from './carruseles.mjs'; import { deEspera, deGuion, deIdea, preguntaDe } from './cards-info.mjs';
 // cada fuente es un archivo dentro de OFICINA_FUENTES; las formas están en datos-ejemplo/fuentes (y en LEEME.md, «Las fuentes»)
 const F = (n) => path.join(FUENTES, n);
 export const RUTAS = {
   checklist: process.env.OFICINA_CHECKLIST || F('checklist.txt'), calendario: F('calendario.md'), rutina: F('rutina.log'), piezas: F('tablero/calendario.json'),
   leads: F('interesados.md'), gasto: F('anuncios.json'), registros: F('numeros'), ideas: F('ideas.md'),
   cola: F('publicaciones.json'), resultados: F('resultados'), guiones: F('guiones.md'),
-  tendencias: F('ideas'), grabar: F('para-grabar.json'), nombres: F('nombres-ocultos.json'), decisiones: `${DIR}/decisiones.jsonl`, cards: process.env.OFICINA_CARDS || F('cards-del-turno.json'),
+  tendencias: F('ideas'), grabar: F('para-grabar.json'), cifras: F('cifras.json'), nombres: F('nombres-ocultos.json'), decisiones: `${DIR}/decisiones.jsonl`, cards: process.env.OFICINA_CARDS || F('cards-del-turno.json'),
 };
 export const PORTADAS = `${AQUI}/public/portadas`;
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), D = esc(DUENO);   // tu nombre, tal como lo escriben tus agentes en las fuentes
@@ -258,6 +258,9 @@ export async function estado() {
   // números
   const c = cn.ok ? cn.j : null, cH = c ? corta(new Date(`${c.fecha}T${c.hora}:00`), ahora) : 'sin leer', seg = [...log.todas].reverse().map((x) => ({ h: x.hora, m: x.l.match(/seguidores \(\+\d+; hoy ([\d.]+)\)/) })).find((x) => x.m), dG = gs.ok ? Object.keys(gs.j).filter((k) => /^\d{4}-\d\d-\d\d$/.test(k)).sort().at(-1) : null, g = dG && gs.j[dG], nv = (rx) => { const m = (g?.nota ?? '').match(rx); return m ? { n: +m[1], costo: m[2] } : null; };
   const correos = (chk.t.match(/Correos nuevos ayer: (\d+)/) ?? [])[1], reelsN = chk.t.match(/Reels programados: (\d+) de (\d+)/), segN = seg ? +seg.m[1].replace(/\./g, '') : c?.seguidores?.total;
+  // las cifras de tu negocio (cifras.json): si está, mandan en Hoy; si no, van las de siempre (ventas del curso, reels, seguidores y correos)
+  const cf = json(RUTAS.cifras), cifra = (x) => { const n = typeof x?.n === 'number' && Number.isFinite(x.n) ? miles(x.n) : typeof x?.n === 'string' ? filtra(x.n).slice(0, 12) : '', t = typeof x?.texto === 'string' ? limpia(x.texto).slice(0, 40) : ''; return n && t ? { n, v: typeof x.n === 'number' ? x.n : null, de: Number.isInteger(x.de) && x.de > 0 && x.de <= 1e9 ? x.de : null, texto: t, detalle: typeof x.detalle === 'string' ? limpia(x.detalle).slice(0, 60) : '' } : null; };
+  const pral = cf.ok ? cifra(cf.j?.principal) : null, cifras = pral ? { principal: pral, otras: (Array.isArray(cf.j.otras) ? cf.j.otras : []).map(cifra).filter(Boolean).slice(0, 4), hora: h(cf) } : null;
   const menciona = (rx) => log.todas.filter((x) => rx.test(x.l));
   const grab = gr.ok ? gr.j.guiones.map((x) => { const f = lee(path.resolve(FUENTES, x.fuente)), pal = x.frases.join(' ').split(/\s+/).length; return con({ id: huella('grabar', x.id), tipo: 'grabar', etiqueta: x.como, titulo: x.titulo, segundos: x.segundos ?? Math.round(pal / 2.65), frases: x.frases, aCamara: x.aCamara ?? [], consejo: x.consejo, listo: !!x.pieza && dias.some((d) => ['manana', 'tarde'].some((k) => (d[k]?.t ?? '').includes(x.pieza) && ['programado', 'publicado', 'producir', 'qa', 'listo'].includes(d[k].e))), plazo: x.hasta && new Date(x.hasta) < ahora ? `Ya pasó la hora límite (${corta(new Date(x.hasta), ahora)}). Avísame si igual lo grabas.` : x.plazo, hora: f.ok ? corta(f.m, ahora) : 'sin leer', cambio: f.ok && f.m > new Date(gr.j.armado) }); }) : [];
   const esNoche = M0 >= 20 * 60 + 45 || M0 < 6 * 60 + 30, vir = viral(ahora), nSi = si.filter((x) => !x.decidido).length, hoyCorto = `${ahora.getDate()}-${MESES[ahora.getMonth()].slice(0, 3)}`, asi = asistente({ rut, log, linea, sigue: sigue ? { ...sigue, en: Math.max(0, min(sigue.hora) - M0) } : null, manana, noche: esNoche, M0, nSi, horaCal: h(cal) }), { equipo, ...asis } = asi;
@@ -265,13 +268,13 @@ export async function estado() {
   return {
     hora: H0, minuto: M0, fecha: `${DIAS_L[ahora.getDay()]} ${ahora.getDate()} de ${MESES[ahora.getMonth()]}`, saludo: saluda, noche: esNoche,
     asistente: { ...asis, avisos: { si: cal.ok ? nSi : null, interesados: ld.ok ? { n: ints.filter((x) => !x.decidido && !x.cerrado).length, hoy: ints.filter((x) => !x.decidido && !x.cerrado && x.cuando === hoyCorto).length } : null }, noticias: { ok: rut.ok || vir.ok, items: [...equipo.slice(0, 1), ...vir.items.slice(0, 1), ...equipo.slice(1), ...vir.items.slice(1)] } },
-    meta: { alumnos: c ? { n: c.ventas_curso?.total ?? null, de: c.ventas_curso?.meta ?? 10, hora: cH } : null, seguidores: segN ? { n: segN, texto: miles(segN), mas: seg && c ? segN - c.seguidores.total : c?.seguidores?.nuevos, desde: seg ? 'desde anoche' : 'ese día', hora: seg ? `hoy ${seg.h}` : cH } : null, correos: correos != null ? { n: +correos, hora: `hoy ${H0}` } : null, reels: reelsN ? { n: +reelsN[1], de: +reelsN[2] } : null },
+    meta: { cifras, alumnos: c ? { n: c.ventas_curso?.total ?? null, de: c.ventas_curso?.meta ?? 10, hora: cH } : null, seguidores: segN ? { n: segN, texto: miles(segN), mas: seg && c ? segN - c.seguidores.total : c?.seguidores?.nuevos, desde: seg ? 'desde anoche' : 'ese día', hora: seg ? `hoy ${seg.h}` : cH } : null, correos: correos != null ? { n: +correos, hora: `hoy ${H0}` } : null, reels: reelsN ? { n: +reelsN[1], de: +reelsN[2] } : null },
     espera: { ok: cal.ok, hora: h(cal), items: si }, dia: { ok: chk.ok && linea.length > 0, hora: `hoy ${H0}`, items: linea, sigue: sigue ? { ...sigue, en: Math.max(0, min(sigue.hora) - M0) } : null },
     agentes, okLog: rut.ok, horaLog: h(rut), pedidos: log.pedidos.reverse().slice(0, 5), totalPedidos: log.pedidos.length,
     reels: { ok: pz.ok, hora: h(pz), listos: slots.filter((s) => s.clase === 'listo').length, de: 14, dias: prox.map((d) => ({ ...d, slots: d.slots.map(({ n, ...s }) => s) })) }, tarjetasReel: deReels.map(con), interesados: { ok: ld.ok, hora: h(ld), items: ints }, ideas: { ok: id.ok, hora: h(id), items: ids },
     numeros: { ok: !!(g || c), anuncios: g ? { dia: `${+dG.slice(8)}-${MESES[+dG.slice(5, 7) - 1].slice(0, 3)}`, hora: gs.m && corta(gs.m, ahora), gasto: `$${miles((g.meta_clp ?? 0) + (g.google_clp ?? 0))}`, perfil: nv(/(\d+) visitas al perfil a (\$\d[\d.]*\d|\$\d)/), pagina: nv(/(\d+) visitas a la página a (\$\d[\d.]*\d|\$\d)/) } : null, pagina: c?.pagina_curso ? { hora: cH, entradas: c.pagina_curso.entradas, bajaron: c.pagina_curso.bajaron_un_cuarto, comprar: c.pagina_curso.clics_comprar } : null },
     otros: [['El que cuida tu voz', 'Mira que todo suene a ti', /\bvoz-de-marca\b/], ['El dueño de la oferta', 'Cuida la oferta y la página', /\bdueno-oferta\b/]].map(([nombre, oficio, rx]) => { const m = menciona(rx); return { nombre, oficio, texto: !rut.ok ? 'Registro sin leer' : m.length ? `Hoy ayudó en ${m.length} ${m.length === 1 ? 'tarea' : 'tareas'}, la última a las ${m.at(-1).hora}` : 'Hoy todavía no deja registro' }; }),
-    studio: { grabar: { ok: gr.ok, items: grab }, publicaciones: co.ok ? await publicaciones(Array.isArray(co.j) ? co.j : [], dias, ahora) : { ok: false, items: [] }, guiones: { ok: gu.ok, hora: h(gu), items: gu.ok ? guiones(gu.t, h(gu)).map(con) : [] } },
+    studio: { grabar: { ok: gr.ok, items: grab }, publicaciones: co.ok ? await publicaciones(Array.isArray(co.j) ? co.j : [], dias, ahora) : { ok: false, items: [] }, guiones: { ok: gu.ok, hora: h(gu), items: gu.ok ? guiones(gu.t, h(gu)).map(con) : [] }, carruseles: carruseles(con) },
     fuentes: [['Calendario', cal], ['Registro del día', rut], ['Tablero de reels', pz], ['Interesados', ld], ['Anuncios', gs], ['Números', cn], ['Ideas', id], ['Publicaciones', co], ['Guiones', gu], ['Para grabar', gr], ['Tendencias', vir], ['Checklist', { ...chk, m: ahora }]].map(([n, x]) => ({ n, ok: !!x.ok, hora: h(x) })),
   };
 }
@@ -287,7 +290,7 @@ export function tapado(e) {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), rxN = new RegExp(`(?<![\\p{L}])(?:${[...nombres].map(esc).join('|')})(?![\\p{L}])`, 'gu'), rxC = new RegExp(`(?<![\\w])(?:${[...cuentas].filter((x) => x.length > 4).map(esc).join('|')})(?![\\w])`, 'g');
   const tapa = (s) => s.replace(/@[\w.]+/g, 'alguien').replace(rxC, 'alguien').replace(rxN, 'alguien').replace(/(?:USD|CLP|US\$|\$)\s?[\d.,]*\d/g, '$•••').replace(/\d[\d.,]*\s?(?:CLP|USD|pesos|lucas|dólares)/gi, '$•••');
   const anda = (v, k) => (typeof v === 'string' ? (['id', 'frases', 'enlace', 'portada', 'fecha', 'clase'].includes(k) ? v : tapa(v)) : Array.isArray(v) ? v.map((x) => (k === 'frases' ? x : anda(x, k))) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, anda(b, a)])) : v);
-  const s = anda(e); s.grabar = true;
+  const s = anda({ ...e, studio: { ...e.studio, carruseles: { ok: true, items: [] } } }); s.grabar = true;   // en modo Grabar los carruseles de verdad no salen
   s.interesados.items = s.interesados.items.map((x, i) => ({ ...x, titulo: `Interesado ${i + 1}`, cuenta: '', detalle: x.detalle.split('. ')[0], falta: x.falta.replace(/«[^»]*»/g, 'por mensaje') }));
   s.pedidos = s.pedidos.map((p) => ({ hora: p.hora, texto: 'Mandaste un pedido por WhatsApp' })); s.agentes.forEach((a) => { a.hizo = a.hizo.map((x) => (x.libre ? { ...x, texto: 'Dejó un avance anotado' } : x)); });
   for (const L of [s.espera.items, s.tarjetasReel, s.interesados.items, s.ideas.items, s.studio.guiones.items, s.studio.grabar.items]) for (const x of L) if (x.decidido) x.decidido.comentario = '';

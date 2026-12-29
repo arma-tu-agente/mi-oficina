@@ -10,6 +10,7 @@
 //   OFICINA_CANDADO    dónde se guarda la huella de la clave y las sesiones (por defecto <OFICINA_DATOS>/candado)
 //   OFICINA_SUBIDAS    dónde quedan los archivos que subes (por defecto <OFICINA_DATOS>/subidas)
 //   OFICINA_TRABAJOS   la carpeta de las piezas en producción, una subcarpeta con ficha.json por pieza (por defecto <OFICINA_FUENTES>/trabajos)
+//   OFICINA_CARRUSELES la carpeta de los carruseles, una subcarpeta con sus láminas por carrusel (por defecto <OFICINA_FUENTES>/carruseles)
 //   OFICINA_CANAL_YT   la dirección de tu canal de YouTube, para «node chat.mjs meta --actualizar-youtube» (opcional)
 //   OFICINA_NUBE       «railway»: la oficina corre en Railway (RAILWAY.md). Escucha en 0.0.0.0 y en PORT, solo atiende a OFICINA_PUBLICO por HTTPS, y no parte abierta. Vacío: en tu computador, como siempre
 //   OFICINA_MANTENCION cualquier valor que no sea vacío o 0: no atiende a nadie, para restaurar un respaldo o cerrar la oficina sin borrarla
@@ -35,6 +36,7 @@ export const DOMINIO_UI = (process.env.OFICINA_DOMINIO_UI || '').trim().toLowerC
 export const CANDADO = ruta(process.env.OFICINA_CANDADO, path.join(DATOS, 'candado'));
 export const SUBIDAS = ruta(process.env.OFICINA_SUBIDAS, path.join(DATOS, 'subidas'));
 export const TRABAJOS = ruta(process.env.OFICINA_TRABAJOS, path.join(FUENTES, 'trabajos'));
+export const CARRUSELES = ruta(process.env.OFICINA_CARRUSELES, path.join(FUENTES, 'carruseles'));
 export const CANAL_YT = (process.env.OFICINA_CANAL_YT || '').trim();
 // sin carpetas propias (y fuera de la nube), la oficina arma (y cada día corre a hoy) los datos de ejemplo
 if (!NUBE && (!process.env.OFICINA_FUENTES || !process.env.OFICINA_DATOS)) preparaEjemplo({ fuentes: process.env.OFICINA_FUENTES ? null : FUENTES, oficina: process.env.OFICINA_DATOS ? null : DATOS, zona: process.env.OFICINA_ZONA || 'America/Santiago' });

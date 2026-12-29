@@ -10,6 +10,7 @@ function copia(de, a, zona, pisa) {
   for (const e of fs.readdirSync(de, { withFileTypes: true })) {
     const o = path.join(de, e.name), d = path.join(a, cambia(e.name, zona));
     if (e.isDirectory()) copia(o, d, zona, pisa);
+    else if (/\.(?:png|jpe?g)$/i.test(e.name)) { if (pisa || !fs.existsSync(d)) fs.copyFileSync(o, d); }
     else if (pisa || !fs.existsSync(d)) fs.writeFileSync(d, cambia(fs.readFileSync(o, 'utf8'), zona));
   }
 }

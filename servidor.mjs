@@ -6,7 +6,7 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import { estado, tapado, RUTAS } from './datos.mjs';
 import { agentes, delDueno, esCon, esId, limpio, nuevos, sello, pinta as pintaAgente, CON, COLORES, MAX } from './mensajes.mjs';
 import { subir, desdeDe } from './subidas.mjs'; import * as EN from './envios.mjs'; import * as A from './adjuntos.mjs'; import * as AR from './adjuntos-rutas.mjs';
-import { conPiezas, rutaPiezas, destino, destinoDe } from './piezas.mjs';
+import { conPiezas, rutaPiezas, destino, destinoDe, sirve } from './piezas.mjs'; import { rutaLamina } from './carruseles.mjs';
 import { sesion, entra, crea, cierra, frenado, ipDe, aparatoDe, pEntrar, pCrear } from './candado.mjs';
 import { llamada, transcribe as oye } from './llamada.mjs'; import { leeMetas, ejemplo as metasEjemplo } from './metas.mjs';
 import { agenda } from './agenda.mjs';
@@ -23,7 +23,7 @@ const manda = (res, codigo, cuerpo, tipo = 'application/json; charset=utf-8', ex
 // caché de 20 segundos; una decisión la borra
 let cache = null, cuando = 0, enCurso = null;
 async function lee() { if (cache && Date.now() - cuando < 20000) return cache; enCurso ??= estado().then(conPiezas).then((e) => { e.dueno = DUENO; cache = e; cuando = Date.now(); return e; }).finally(() => { enCurso = null; }); return enCurso; }
-const tarjetas = (e) => [...e.espera.items, ...e.tarjetasReel, ...e.interesados.items, ...e.ideas.items, ...e.studio.guiones.items, ...e.studio.grabar.items];
+const tarjetas = (e) => [...e.espera.items, ...e.tarjetasReel, ...e.interesados.items, ...e.ideas.items, ...e.studio.guiones.items, ...e.studio.grabar.items, ...e.studio.carruseles.items];
 const DECISIONES = ['dale', 'cambiar', 'despues', 'descartar', 'deshacer'];
 // Un pedido (JSON o formulario) tiene 15 segundos para terminar de llegar; si no, se responde 408 y se corta. Así nadie deja un pedido a medias esperando su momento.
 // (Las subidas de archivos y de audio van por su propio camino y tienen su propio control.) OFICINA_PRUEBA_CUERPO_MS: solo para las pruebas.
@@ -214,6 +214,7 @@ const servidor = http.createServer(async (req, res) => {
       const d = await recibe(req, res, ['id', 'aparato', 'archivos', 'texto', 'audio', 'pieza', 'enviar', 'cancela'], 65536); if (!d) return; const r = d.cancela === true ? EN.cancela(d) : await EN.anota(d, (p, t) => destinoDe(p, t, lee)); return manda(res, r.codigo, r.cuerpo);
     }
     if (ruta === '/api/pieza' || ruta === '/api/pieza/medio' || ruta === '/api/recibidos') return await rutaPiezas(req, res, u, ruta, { lee, manda, SEGURO, MIOS });   // la pieza de cada tarjeta y sus archivos: piezas.mjs; la puerta ya pidió la clave
+    if (ruta === '/api/pieza/lamina') return await rutaLamina(req, res, u, { lee, manda, sirve, SEGURO, MIOS });   // las láminas de un carrusel: carruseles.mjs; la puerta ya pidió la clave
     if (req.method !== 'GET' && req.method !== 'HEAD') return manda(res, 405, { error: 'No' });
     if (ruta.startsWith('/ver/')) return ver(req, res, ruta);   // un video para mirar entero; la puerta ya pidió la clave
     const f = path.normalize(path.join(PUB, ruta === '/' ? 'index.html' : ruta)), t = TIPO[path.extname(f)]; if (!f.startsWith(PUB + path.sep) || !t || !fs.existsSync(f)) return manda(res, 404, 'No está', 'text/plain; charset=utf-8');

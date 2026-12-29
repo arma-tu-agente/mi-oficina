@@ -22,7 +22,7 @@ Es parte de Arma tu Agente. ¡Préndela y saluda a tu equipo! La oficina es sin 
 - **Hoy:** ver tu calendario, tus metas y lo que espera tu sí. Dos minutos antes de cada reunión, la oficina te avisa.
 - **Oficina:** ver dónde está cada uno y qué hace, mover tu avatar por las salas (disponible, en focus, grabando), y escribirle a todo el equipo. Tu agente mantiene tu estado al día: «En reunión hasta las 17:30». Tu personaje se cambia por partes: pídeselo a tu agente («ponme una polera verde»).
 - **Operaciones:** ver qué hizo cada agente y qué le toca después.
-- **Studio:** ordenar tus videos, ideas y guiones, y grabarte con el guion en pantalla, por partes.
+- **Studio:** ordenar tus videos, carruseles, ideas y guiones, revisar un carrusel lámina por lámina, y grabarte con el guion en pantalla, por partes.
 - **Llamar:** hablar por voz con tu agente, sin escribir. Necesita dos programas más: [cómo se activa](LEEME.md#llamada-opcional).
 - **Agente:** conversar con cada agente, mandarle fotos, audios, videos y PDF, y responder sus cards con «Dale», «Cambiar», «Más info», «Después» o «Descartar».
 - **En equipo:** la misma oficina para varias personas, cada una con su clave, su avatar y su chat privado con su agente.

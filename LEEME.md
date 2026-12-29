@@ -37,6 +37,7 @@ Todo se configura con variables de entorno (ver `ajustes.mjs`):
 | `OFICINA_FUENTES` | la carpeta que leen las pantallas (ver «Las fuentes») | `datos-ejemplo/fuentes` |
 | `OFICINA_DATOS` | donde la oficina guarda lo suyo: chat, decisiones, metas, paneles, llamadas | `datos-ejemplo/oficina` |
 | `OFICINA_TRABAJOS` | las piezas en producción, una subcarpeta con `ficha.json` por pieza | `<fuentes>/trabajos` |
+| `OFICINA_CARRUSELES` | los carruseles, una subcarpeta con sus láminas por carrusel | `<fuentes>/carruseles` |
 | `OFICINA_EVENTOS` | el archivo de reuniones | `<fuentes>/agenda/eventos.json` |
 | `OFICINA_ZONA` | tu zona horaria | la de `config/bloques.json` |
 | `OFICINA_CUOTA_MB` | en una oficina de equipo, el espacio de cada persona para los archivos de su chat, en megas | 1024 (1 GB) |
@@ -61,6 +62,8 @@ Las pantallas leen archivos que dejan tus agentes. La oficina **nunca los escrib
 | Qué le toca a cada agente | `calendario.md`, sección «Todos los días» («lo hace `<agente>`») |
 | Qué hizo cada agente, qué pediste | `rutina.log` de hoy: una línea `AAAA-MM-DD HH:MM ETIQUETA texto` por cosa hecha; lo que pides va como `PEDIDO: «…»` |
 | Ventas, seguidores, página | el último `numeros/cinco-numeros-*.json` |
+| Las cifras de tu negocio en Hoy | `cifras.json` (opcional; si está, reemplaza a la fila de arriba en Hoy) |
+| Carruseles | `carruseles/<nombre>/`: `lamina-1.png`, `lamina-2.png`…, `pie.txt` y `ficha.json` |
 | Siete días de reels | `tablero/calendario.json` |
 | Interesados | `interesados.md`, últimos 3 días, cruzado con `rutina.log` |
 | Anuncios | `anuncios.json`, el último día cerrado |
@@ -72,6 +75,24 @@ Las pantallas leen archivos que dejan tus agentes. La oficina **nunca los escrib
 | Tu calendario | `agenda/eventos.json` |
 
 Los nombres de los agentes del ejemplo (Productor, Revisor, Conector, Radar, Contador, Archivero) se cambian en `datos.mjs` (`AGENTES`) y sus retratos en `public/arte/`.
+
+**Carruseles.** Studio tiene arriba «Todo · Videos · Carruseles». Cada subcarpeta es un carrusel: hasta 20 láminas PNG o JPG numeradas desde la 1, el pie en `pie.txt` y, si quieres, su ficha:
+
+```json
+{ "titulo": "¿Tu pan de masa madre queda chato?", "fecha": "2027-01-10", "hora": "12:00", "estado": "revisar", "revision": "Pasó la revisión" }
+```
+
+- `estado` es `revisar`, `programado` o `publicado`. Si falta una lámina en medio, dice cuál y no pide tu sí.
+- **Tu sí es por lo que viste:** si después cambia una lámina o el pie, el carrusel vuelve a esperar tu sí. Tus respuestas quedan en `decisiones.jsonl`, y «Cambiar» anota en qué lámina («Lámina 4: más corta»).
+- Las láminas viajan en una copia liviana, guardada en `OFICINA_DATOS/laminas`. La página solo manda un id y un número: nunca una ruta, y no se siguen enlaces hacia afuera.
+- En una oficina de equipo no aparecen: Studio lee archivos de una sola persona. Código: `carruseles.mjs` y `public/laminas.js`. Pruebas: `pruebas/carruseles.test.mjs`.
+
+**Las cifras de tu negocio.** Con `cifras.json`, Hoy muestra lo tuyo en vez de alumnos, reels y seguidores. Una principal y hasta 4 más; `de` y `detalle` son opcionales:
+
+```json
+{ "principal": { "n": 12, "de": 20, "texto": "tortas vendidas", "detalle": "Esta semana" },
+  "otras": [ { "n": 1450, "texto": "seguidores" }, { "n": "$48.000", "texto": "en encargos" } ] }
+```
 
 ## La agenda
 
